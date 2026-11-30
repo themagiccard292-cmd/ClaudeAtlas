@@ -1,4 +1,30 @@
-# Claude OS Agent  `v1.1`
+# Claude OS Agent
+
+<p align="center">
+  <b>Let Claude use your Windows PC — with your own Claude Pro account. No API key.</b><br/>
+  <i>By DZA devs</i>
+</p>
+
+## ⬇️ Download
+
+<p align="center">
+  <a href="https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/themagiccard292-cmd/ClaudeAtlas?label=latest%20version&style=for-the-badge&color=D97757"/></a>
+  <a href="https://github.com/themagiccard292-cmd/ClaudeAtlas/releases"><img alt="All releases" src="https://img.shields.io/badge/all%20versions-Releases%20page-1f1e1d?style=for-the-badge"/></a>
+</p>
+
+| | Download | Best for |
+|---|---|---|
+| 🪟 **Installer** (recommended) | [**Claude-OS-Agent-Setup.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/Claude-OS-Agent-Setup.exe) | Everyday use. Installs normally, adds a shortcut, and **updates itself automatically** — you never download again. |
+| 💼 **Portable** | [**Claude-OS-Agent-Portable.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/Claude-OS-Agent-Portable.exe) | No install: double-click and run (USB stick, locked-down PC). Does **not** auto-update. |
+
+➡️ **[Open the Releases page](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases)** to see every version and what changed in each.
+
+**First launch:** the app helps you install Claude Code if needed, then you sign in with your Claude Pro account in your browser.
+**Windows warning?** The app is not code-signed yet. On the blue SmartScreen screen choose **More info → Run anyway**.
+If *Smart App Control* blocks it (Windows 11, no "Run anyway" button) you must turn Smart App Control off, or use a PC without it.
+Requires Windows 10/11 (64-bit) and a Claude Pro (or higher) subscription.
+
+---
 
 A Windows desktop app (Electron + React) that looks like the Claude desktop app and lets Claude operate your PC —
 mouse, keyboard, screen, Windows UI Automation, PowerShell — **using your Claude Pro subscription, with no API key.**

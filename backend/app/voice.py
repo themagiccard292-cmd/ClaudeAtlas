@@ -54,6 +54,28 @@ def strip_wake_word(text: str, wake: str) -> str | None:
     return " ".join(words[i:]).strip(" ,.!?:;-")
 
 
+def wav_to_array(wav: bytes):
+    """Our UI always sends 16-bit PCM WAV, so decode it directly to float32 and skip PyAV entirely.
+
+    (faster-whisper's own decoder calls `av.open(..., metadata_errors=...)`, which PyAV 19 removed:
+    "open() got an unexpected keyword argument 'metadata_errors'".) Returns None for anything else.
+    """
+    import wave
+
+    import numpy as np
+
+    try:
+        with wave.open(io.BytesIO(wav), "rb") as w:
+            if w.getsampwidth() != 2 or w.getframerate() != 16000 or w.getnchannels() not in (1, 2):
+                return None
+            raw = w.readframes(w.getnframes())
+            ch = w.getnchannels()
+    except (wave.Error, EOFError):
+        return None
+    pcm = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
+    return pcm.reshape(-1, ch).mean(axis=1) if ch == 2 else pcm
+
+
 class SpeechToText:
     def __init__(self, models_dir: Path, model: Callable[[], str], language: Callable[[], str]):
         self.models_dir, self._model_name, self._language = models_dir, model, language
@@ -91,7 +113,8 @@ class SpeechToText:
     def transcribe(self, wav: bytes) -> str:
         model = self._load()
         lang = self._language().strip() or None
-        segments, _info = model.transcribe(io.BytesIO(wav), language=lang, vad_filter=True, beam_size=1, condition_on_previous_text=False)
+        audio = wav_to_array(wav)
+        segments, _info = model.transcribe(audio if audio is not None else io.BytesIO(wav), language=lang, vad_filter=True, beam_size=1, condition_on_previous_text=False)
         parts = [s.text.strip() for s in segments if getattr(s, "no_speech_prob", 0.0) < 0.6]
         return clean_transcript(" ".join(parts))
 

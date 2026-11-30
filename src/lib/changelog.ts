@@ -7,6 +7,14 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '1.4.1',
+    title: 'Speech recognition fix',
+    items: [
+      'Fixed “Speech recognition failed: open() got an unexpected keyword argument ‘metadata_errors’” — talking to Claude works again.',
+      'Download page: every version is now on the GitHub Releases page (installer or portable).',
+    ],
+  },
+  {
     version: '1.4.0',
     title: 'Voice fixes, search, shortcuts and a bigger update button',
     items: [
