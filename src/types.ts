@@ -125,7 +125,7 @@ export interface Toast {
 }
 
 export interface UpdateStatus {
-  state: 'idle' | 'checking' | 'downloading' | 'ready' | 'error'
+  state: 'idle' | 'checking' | 'none' | 'downloading' | 'ready' | 'error' | 'unsupported'
   version?: string
   percent?: number
   message?: string

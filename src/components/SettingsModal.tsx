@@ -41,6 +41,37 @@ function Select<T extends string | number>({ value, onChange, options, label }: 
   )
 }
 
+function UpdateControl() {
+  const u = useStore((s) => s.update)
+  const setUpdate = useStore((s) => s.setUpdate)
+  const check = () => {
+    setUpdate({ state: 'checking' })
+    // if the main process never answers (e.g. a stale build without the handler) don't spin forever
+    const t = setTimeout(() => useStore.getState().update.state === 'checking' && setUpdate({ state: 'error', message: 'No answer from the updater.' }), 40_000)
+    void Promise.resolve(window.api?.checkForUpdates()).catch((e: unknown) => setUpdate({ state: 'error', message: e instanceof Error ? e.message : 'Update check failed.' })).finally(() => clearTimeout(t))
+  }
+  const msg =
+    u.state === 'checking' ? 'Checking for updates…'
+    : u.state === 'none' ? `You’re up to date${u.version ? ` (v${u.version})` : ''}.`
+    : u.state === 'downloading' ? `Downloading update${u.version ? ` ${u.version}` : ''}… ${u.percent ?? 0}%`
+    : u.state === 'ready' ? `Update ${u.version ?? ''} is ready to install.`
+    : u.state === 'unsupported' ? (u.message ?? 'Updates are not available in this build.')
+    : u.state === 'error' ? `Couldn’t check for updates: ${u.message ?? 'unknown error'}`
+    : 'Updates download automatically and install when you’re idle or restart.'
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {u.state === 'ready' ? (
+        <Button size="sm" variant="primary" onClick={() => void window.api?.installUpdate()}>Restart to update</Button>
+      ) : (
+        <Button size="sm" onClick={check} disabled={u.state === 'checking' || u.state === 'downloading'}>
+          {u.state === 'checking' ? 'Checking…' : 'Check for updates'}
+        </Button>
+      )}
+      <span className={cx('text-[12.5px]', u.state === 'error' ? 'text-danger' : u.state === 'none' ? 'text-ok' : 'text-muted')} role="status">{msg}</span>
+    </div>
+  )
+}
+
 export function SettingsModal() {
   const { ui, settings, auth, ready, setUi } = useStore(useShallow((s) => ({ ui: s.ui, settings: s.settings, auth: s.auth, ready: s.ready, setUi: s.setUi })))
   const set = (patch: Partial<Settings>) => client.send({ type: 'settings.set', patch })
@@ -184,8 +215,7 @@ export function SettingsModal() {
             <div className="space-y-3 py-4 text-[13.5px] leading-relaxed">
               <div className="font-serif text-xl font-semibold">Claude OS Agent {ready?.version}</div>
               <div className="flex items-center gap-3">
-                <Button size="sm" onClick={() => void window.api?.checkForUpdates()}>Check for updates</Button>
-                <span className="text-[12.5px] text-muted">Updates download automatically and install when you restart (installed version only).</span>
+                <UpdateControl />
               </div>
               <p className="text-muted">Operates Windows through the official Claude Code app signed in with your Claude subscription. OS control (mouse, keyboard, screen, UI Automation, PowerShell) runs locally in a sidecar process and is exposed to Claude Code over a private, token-protected local MCP bridge.</p>
               <div className="rounded-xl border border-line bg-card p-3 font-mono text-[12px] text-muted">

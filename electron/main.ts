@@ -188,25 +188,40 @@ function applyTitleBarTheme(): void {
 
 /** Auto-update from GitHub Releases (installed build only; the portable exe cannot self-update). */
 function setupUpdater(): void {
-  if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR) return
-  autoUpdater.autoDownload = true
-  autoUpdater.autoInstallOnAppQuit = true // also installs silently the next time the app is closed
-  let version = ''
-  const send = (s: Record<string, unknown>) => mainWin?.webContents.send('update:status', s)
-  autoUpdater.on('checking-for-update', () => send({ state: 'checking' }))
-  autoUpdater.on('update-available', (i) => { version = i.version; send({ state: 'downloading', version, percent: 0 }) })
-  autoUpdater.on('update-not-available', () => send({ state: 'idle' }))
-  autoUpdater.on('download-progress', (p) => send({ state: 'downloading', version, percent: Math.round(p.percent) }))
-  autoUpdater.on('update-downloaded', (i) => send({ state: 'ready', version: i.version }))
-  autoUpdater.on('error', (e) => send({ state: 'error', message: e.message }))
-  const check = () => void autoUpdater.checkForUpdates().catch(() => undefined)
-  setTimeout(check, 8000)
-  setInterval(check, 30 * 60_000) // every 30 min
-  ipcMain.handle('update:check', () => check())
+  const send = (st: Record<string, unknown>) => mainWin?.webContents.send('update:status', st)
+  const supported = app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR
+  const reason = !app.isPackaged ? 'Updates only work in the installed app, not in development.' : 'The portable version cannot update itself. Install the Setup version to get automatic updates.'
+
+  // Handlers are ALWAYS registered so the button never throws; unsupported builds say why.
+  ipcMain.handle('update:check', async () => {
+    if (!supported) return send({ state: 'unsupported', message: reason })
+    send({ state: 'checking' })
+    try {
+      const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error('The update server did not answer in time.')), 30_000))
+      await Promise.race([autoUpdater.checkForUpdates(), timeout])
+    } catch (e) {
+      send({ state: 'error', message: e instanceof Error ? e.message.split('\n')[0] : String(e) })
+    }
+  })
   ipcMain.handle('update:install', () => {
+    if (!supported) return
     backend?.stop() // free backend.exe so the installer can replace it
     autoUpdater.quitAndInstall(true, true)
   })
+  if (!supported) return
+
+  autoUpdater.autoDownload = true
+  autoUpdater.autoInstallOnAppQuit = true // also installs silently the next time the app is closed
+  let version = ''
+  autoUpdater.on('checking-for-update', () => send({ state: 'checking' }))
+  autoUpdater.on('update-available', (i) => { version = i.version; send({ state: 'downloading', version, percent: 0 }) })
+  autoUpdater.on('update-not-available', () => send({ state: 'none', version: app.getVersion() }))
+  autoUpdater.on('download-progress', (p) => send({ state: 'downloading', version, percent: Math.round(p.percent) }))
+  autoUpdater.on('update-downloaded', (i) => send({ state: 'ready', version: i.version }))
+  autoUpdater.on('error', (e) => send({ state: 'error', message: String(e.message).split('\n')[0] }))
+  const check = () => void autoUpdater.checkForUpdates().catch(() => undefined)
+  setTimeout(check, 8000)
+  setInterval(check, 30 * 60_000) // every 30 min
 }
 
 function registerIpc(): void {
