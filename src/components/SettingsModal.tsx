@@ -323,7 +323,11 @@ export function SettingsModal() {
             <div className="space-y-3 py-4 text-[13.5px] leading-relaxed">
               <div className="font-serif text-xl font-semibold">Claude OS Agent {ready?.version}</div>
               <div className="-mt-2 text-[12px] font-medium uppercase tracking-[0.25em] text-muted">By DZA devs</div>
-              <Button size="sm" onClick={() => { setUi({ settingsOpen: false, whatsNew: true }) }}>What’s new in this version</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => { setUi({ settingsOpen: false, whatsNew: true }) }}>What’s new in this version</Button>
+                <Button size="sm" onClick={() => setUi({ legal: 'privacy' })}>Privacy Policy</Button>
+                <Button size="sm" onClick={() => setUi({ legal: 'terms' })}>Terms &amp; Conditions</Button>
+              </div>
               <div className="rounded-xl border border-line bg-card p-3 text-[12.5px] leading-relaxed text-muted">
                 <b className="text-ink">Shortcuts</b> · Ctrl+Shift+P command palette · Ctrl+N new chat · Ctrl+K search chats · Ctrl+B sidebar · Ctrl+, settings · Alt+Space talk · Esc Esc stop · Ctrl+Alt+Y / N approve / deny
               </div>

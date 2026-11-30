@@ -69,7 +69,7 @@ interface State {
   voice: { mode: VoiceMode; level: number; micError: string; lastTranscript: string; modelState: 'idle' | 'loading' | 'ready' | 'error'; modelMessage: string }
   hud: { status: string; steps: number }
   toasts: Toast[]
-  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; palette: boolean; scheduleFor: string | null }
+  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; palette: boolean; scheduleFor: string | null; legal: 'privacy' | 'terms' | null }
 
   setUpdate(u: UpdateStatus): void
   setConn(c: ConnState): void
@@ -104,7 +104,7 @@ export const useStore = create<State>((set, get) => ({
   voice: { mode: 'idle', level: 0, micError: '', lastTranscript: '', modelState: 'idle', modelMessage: '' },
   hud: { status: '', steps: 0 },
   toasts: [],
-  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, palette: false, scheduleFor: null },
+  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, palette: false, scheduleFor: null, legal: null },
 
   setUpdate: (update) => set({ update }),
   setConn: (conn) => set({ conn }),

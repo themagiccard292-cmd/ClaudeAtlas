@@ -38,6 +38,8 @@ export function CommandPalette() {
       { id: 'search', group: 'Chat', label: 'Search chats', hint: 'Ctrl+K', run: () => { setUi({ sidebarOpen: true }); setTimeout(() => document.getElementById('chat-search')?.focus(), 80) } },
       { id: 'new-workflow', group: 'Workflows', label: 'New workflow', run: () => setUi({ workflowDraft: { name: '', prompt: '' } }) },
       tab('general', 'General'), tab('appearance', 'Appearance'), tab('account', 'Claude account'), tab('safety', 'Safety & control'), tab('voice', 'Voice'), tab('about', 'About'),
+      { id: 'privacy', group: 'Go to', label: 'Privacy Policy', run: () => setUi({ legal: 'privacy' }) },
+      { id: 'terms', group: 'Go to', label: 'Terms & Conditions', run: () => setUi({ legal: 'terms' }) },
       { id: 'whatsnew', group: 'Go to', label: 'What’s new in this version', run: () => setUi({ whatsNew: true }) },
       { id: 'update', group: 'App', label: 'Check for updates', run: () => { useStore.getState().setUpdate({ state: 'checking' }); void window.api?.checkForUpdates() } },
       { id: 'theme-light', group: 'Appearance', label: 'Theme: Light', run: () => set({ theme: 'light' }) },
