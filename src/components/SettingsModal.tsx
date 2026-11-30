@@ -163,6 +163,9 @@ export function SettingsModal() {
               <Row title="Start with Windows" hint="Open Claude OS Agent automatically when you sign in to Windows (installed version).">
                 <AutoLaunch />
               </Row>
+              <Row title="Minimize this window while Claude works" hint="Smart: it only steps aside when it is covering most of your screen. The Mini-HUD stays available either way.">
+                <Select label="Minimize while Claude works" value={settings.minimize_mode} onChange={(v) => set({ minimize_mode: v })} options={[['auto', 'Only if it’s in the way'], ['always', 'Always'], ['never', 'Never']]} />
+              </Row>
               <Row title="Floating Mini-HUD while Claude works" hint="Shrinks this window into an always-on-top pill with a STOP / TAKE OVER button.">
                 <Toggle label="Mini-HUD" checked={settings.hud_enabled} onChange={(v) => set({ hud_enabled: v })} />
               </Row>

@@ -429,10 +429,11 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
     elif t == "schedules.dismiss":
         svc.scheduler.dismiss(str(msg.get("id", "")))
     elif t == "diagnostics.get":
+        auth = await asyncio.to_thread(svc.cli.auth)  # probes the Claude CLI: never on the event loop
         text = await asyncio.to_thread(
             build_report, ready={"screen": screen_info(svc), "uia": svc.uia.available, "stt": SpeechToText.available()[0], "hotkeys": svc.hotkeys_ok, "os_errors": svc.os_errors},
-            settings=svc.settings.value.model_dump(), auth=svc.cli.auth().to_event(), schedules=svc.schedules.view(svc.scheduler.now()), workflows=len(svc.workflows.list()), chats=len(svc.chats.list()),
-            log_file=svc.paths.logs / "backend.log", extra_private=(svc.cli.auth().email.split("@")[0] if svc.cli.auth().email else "",),
+            settings=svc.settings.value.model_dump(), auth=auth.to_event(), schedules=svc.schedules.view(svc.scheduler.now()), workflows=len(svc.workflows.list()), chats=len(svc.chats.list()),
+            log_file=svc.paths.logs / "backend.log", extra_private=(auth.email.split("@")[0] if auth.email else "",),
         )
         hub.send_to(client, "diagnostics", text=text)
     elif t == "workflows.delete":

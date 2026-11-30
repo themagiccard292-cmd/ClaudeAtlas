@@ -7,6 +7,11 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '1.5.2',
+    title: 'Bug fixes',
+    items: ['Bug fixes and reliability improvements.'],
+  },
+  {
     version: '1.5.1',
     title: 'Reliability: schedules, chats and diagnostics',
     items: [

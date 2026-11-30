@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS: Settings = {
   blocked_keywords: '',
   draw_cursor: true,
   hud_enabled: true,
+  minimize_mode: 'auto',
   accent: '',
   surface: 'warm',
   font_scale: 'medium',

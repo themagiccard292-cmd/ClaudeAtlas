@@ -4,6 +4,7 @@ type Unsub = () => void
 type Rect = { x: number; y: number; width: number; height: number }
 export interface WindowState {
   main: boolean
+  mainMinimized?: boolean
   hud: boolean
   overlay: boolean
   hudBounds?: Rect | null
@@ -23,7 +24,8 @@ declare global {
       onBackendStatus(cb: (info: BackendInfo) => void): Unsub
       openExternal(url: string): Promise<void>
       setTheme(theme: 'light' | 'dark' | 'system'): Promise<void>
-      setRunUi(o: { active: boolean; hud: boolean; overlay: boolean; minimizeMain: boolean; hudPosition: 'bottom' | 'top' }): Promise<void>
+      setRunUi(o: { active: boolean; hud: boolean; overlay: boolean; minimize: 'auto' | 'always' | 'never'; hudPosition: 'bottom' | 'top' }): Promise<void>
+      runAction?(): Promise<void>
       setChrome?(bg: string, fg: string): Promise<void>
       notify?(title: string, body: string, force?: boolean): Promise<void>
       setApprovalKeys(armed: boolean): Promise<void>

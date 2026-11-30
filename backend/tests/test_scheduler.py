@@ -210,3 +210,16 @@ async def test_diagnostics_report_is_redacted(live_backend):
         assert private not in text, private
     assert "blocked_keywords=<set>" in text
     await ws.close()
+
+
+# ---- v1.5.2: a corrupt schedule entry never takes the others (or the connection) down
+def test_corrupt_entries_are_ignored(tmp_path):
+    path = tmp_path / "s.json"
+    good = {"id": "g", "workflow_id": "w", "time": "09:00", "days": [0], "enabled": True, "last_run": None, "created": "2020-01-01 00:00"}
+    bad = [{"id": "x"}, {"id": "y", "workflow_id": "w", "time": "bogus", "days": [0], "enabled": True, "created": "nope", "last_run": "garbage"}, "not-a-dict", good]
+    path.write_text(json.dumps(bad), encoding="utf-8")
+    st = ScheduleStore(path)
+    view = st.view(datetime(2026, 11, 30, 12, 0))
+    assert [v["id"] for v in view] in (["y", "g"], ["g"])
+    assert [v["missed"] for v in view if v["id"] == "g"] == ["2026-11-30 09:00"]
+    assert [x["id"] for x in due([x for x in bad if isinstance(x, dict)], MON.replace(second=5))] == ["g"]

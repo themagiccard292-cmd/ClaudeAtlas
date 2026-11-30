@@ -21,6 +21,7 @@ export function DiagnosticsPanel() {
   const [report, setReport] = useState('')
   const [copying, setCopying] = useState(false)
   const stepsRef = useRef<Step[]>([])
+  const busy = useStore((s) => s.agentState !== 'idle')
 
   const push = (s: Step) => {
     stepsRef.current = [...stepsRef.current, s]
@@ -46,10 +47,10 @@ export function DiagnosticsPanel() {
       push({ name: 'Desktop notification', state: before.notifications === false ? 'fail' : 'check', detail: before.notifications === false ? 'Windows reports notifications as unsupported for this app.' : 'A test notification was sent — look at the bottom-right corner (or the notification centre).' })
 
       const position = useStore.getState().settings.hud_position
-      await api.setRunUi({ active: true, hud: true, overlay: true, minimizeMain: false, hudPosition: position })
+      await api.setRunUi({ active: true, hud: true, overlay: true, minimize: 'never', hudPosition: position })
       await sleep(2500)
       const w = await api.windowState()
-      await api.setRunUi({ active: false, hud: true, overlay: true, minimizeMain: false, hudPosition: position })
+      await api.setRunUi({ active: false, hud: true, overlay: true, minimize: 'never', hudPosition: position })
       push({ name: 'Mini-HUD window', state: w.hud ? 'pass' : 'fail', detail: w.hud ? 'The HUD pill opened.' : 'The HUD pill did not open.' })
       push({ name: 'Orange glow / cursor overlay', state: w.overlay ? 'pass' : 'fail', detail: w.overlay ? 'The full-screen overlay opened.' : 'The overlay window did not open.' })
       if (w.hudBounds && w.workArea) {
@@ -107,7 +108,7 @@ export function DiagnosticsPanel() {
   return (
     <div className="rounded-xl border border-line bg-card p-3 text-[12.5px]">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={() => void selfTest()} disabled={running}>
+        <Button size="sm" onClick={() => void selfTest()} disabled={running || busy} title={busy ? 'Wait until Claude has finished its task' : undefined}>
           {running ? <LoaderCircle size={14} className="spin" /> : <FlaskConical size={14} />} Run Windows self-test
         </Button>
         <Button size="sm" onClick={() => void copy()} disabled={copying}>

@@ -83,6 +83,7 @@ export interface Settings {
   blocked_keywords: string
   draw_cursor: boolean
   hud_enabled: boolean
+  minimize_mode: 'auto' | 'always' | 'never'
   accent: string
   surface: 'warm' | 'cool' | 'neutral' | 'contrast'
   font_scale: 'small' | 'medium' | 'large' | 'xlarge'

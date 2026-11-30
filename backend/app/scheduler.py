@@ -37,17 +37,20 @@ def latest_start(s: dict, now: datetime) -> datetime | None:
 def missed_start(s: dict, now: datetime, window_min: int = WINDOW_MIN) -> datetime | None:
     """The last scheduled moment that never ran (app closed, PC off or Claude busy), if it is still unacknowledged.
     Moments from before the schedule was created or last edited never count."""
-    if not s.get("enabled", True) or not s.get("created"):
-        return None
-    start = latest_start(s, now)
-    if start is None or start + timedelta(minutes=window_min) > now:
-        return None  # nothing yet, or still inside its run window
-    if start < datetime.strptime(s["created"], "%Y-%m-%d %H:%M"):
-        return None
-    last = s.get("last_run")
-    if last and datetime.strptime(last, "%Y-%m-%d %H:%M") >= start:
-        return None
-    return start
+    try:
+        if not s.get("enabled", True) or not s.get("created"):
+            return None
+        start = latest_start(s, now)
+        if start is None or start + timedelta(minutes=window_min) > now:
+            return None  # nothing yet, or still inside its run window
+        if start < datetime.strptime(s["created"], "%Y-%m-%d %H:%M"):
+            return None
+        last = s.get("last_run")
+        if last and datetime.strptime(last, "%Y-%m-%d %H:%M") >= start:
+            return None
+        return start
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return None  # corrupt entry: report nothing rather than break the whole list
 
 
 def _valid(item: dict) -> dict:
@@ -83,6 +86,8 @@ class ScheduleStore:
         """Schedules as sent to the UI: each with ``missed`` = 'YYYY-MM-DD HH:MM' of an unrun occurrence, or None."""
         out = []
         for s in self.list():
+            if not isinstance(s, dict) or not all(k in s for k in ("id", "workflow_id", "time", "days")):
+                continue  # ignore malformed entries (hand-edited file)
             m = missed_start(s, now)
             out.append({**s, "missed": m.strftime("%Y-%m-%d %H:%M") if m else None})
         return out
@@ -129,14 +134,17 @@ def due(schedules: list[dict], now: datetime, window_min: int = WINDOW_MIN) -> l
     and not already run today at/after that time."""
     out = []
     for s in schedules:
-        if not s.get("enabled", True) or now.weekday() not in s.get("days", []):
-            continue
-        h, m = map(int, s["time"].split(":"))
-        start = now.replace(hour=h, minute=m, second=0, microsecond=0)
-        if not (start <= now < start + timedelta(minutes=window_min)):
-            continue
-        last = s.get("last_run")
-        if last and datetime.strptime(last, "%Y-%m-%d %H:%M") >= start:
+        try:  # one hand-edited / corrupt entry must never stop the others from running
+            if not s.get("enabled", True) or now.weekday() not in s.get("days", []):
+                continue
+            h, m = map(int, s["time"].split(":"))
+            start = now.replace(hour=h, minute=m, second=0, microsecond=0)
+            if not (start <= now < start + timedelta(minutes=window_min)):
+                continue
+            last = s.get("last_run")
+            if last and datetime.strptime(last, "%Y-%m-%d %H:%M") >= start:
+                continue
+        except (KeyError, ValueError, TypeError, AttributeError):
             continue
         out.append(s)
     return out

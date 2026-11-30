@@ -80,7 +80,7 @@ export function CommandPalette() {
     if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(shown.length - 1, s + 1)) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(0, s - 1)) }
     else if (e.key === 'Enter') { e.preventDefault(); run(shown[sel]) }
-    else if (e.key === 'Escape') { e.preventDefault(); close() }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close() } // must not also close Settings behind it
   }
 
   return (

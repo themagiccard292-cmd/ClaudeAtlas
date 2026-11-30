@@ -43,7 +43,11 @@ function useBootstrap(): void {
     client.onEvent = (e) => {
       if (isMain()) voice.handleBackendEvent(e)
       liveBus.handle(e)
-      if (isMain()) notifyFromEvent(e)
+      if (isMain()) {
+        notifyFromEvent(e)
+        // 'auto' minimize: the main process steps the window aside only once Claude really acts on the screen
+        if (e.type === 'item' && (e.item as { role?: string } | undefined)?.role === 'action') void window.api?.runAction?.()
+      }
       st().handleEvent(e)
       if (e.type === 'ready' && isMain()) {
         const id = st().activeChatId
@@ -135,6 +139,7 @@ function useThemeAndHud(): void {
   const liveMode = useStore((s) => s.settings.live_view)
   const agentCursor = useStore((s) => s.settings.agent_cursor || s.settings.screen_glow)
   const hudPosition = useStore((s) => s.settings.hud_position)
+  const minimizeMode = useStore((s) => s.settings.minimize_mode)
   useEffect(() => {
     if (!window.api || !isMain()) return
     const active = agentState === 'running' || agentState === 'paused'
@@ -142,10 +147,11 @@ function useThemeAndHud(): void {
       active,
       hud: hudEnabled,
       overlay: agentCursor,
-      minimizeMain: liveMode !== 'panel' && hudEnabled,
+      // never hide the window when there is no HUD to get back with, or when you are watching the live panel inside it
+      minimize: liveMode === 'panel' || !hudEnabled ? 'never' : minimizeMode,
       hudPosition,
     })
-  }, [agentState, hudEnabled, liveMode, agentCursor, hudPosition])
+  }, [agentState, hudEnabled, liveMode, agentCursor, hudPosition, minimizeMode])
 }
 
 function Splash({ error, action }: { text?: string; error?: string; action?: () => void }) {
