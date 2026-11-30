@@ -17,8 +17,6 @@
 | 🪟 **Installer** (recommended) | [**Claude-OS-Agent-Setup.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/Claude-OS-Agent-Setup.exe) | Everyday use. Installs normally, adds a shortcut, and **updates itself automatically** — you never download again. |
 | 💼 **Portable** | [**Claude-OS-Agent-Portable.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/Claude-OS-Agent-Portable.exe) | No install: double-click and run (USB stick, locked-down PC). Does **not** auto-update. |
 
-**Current version: [v1.5.2](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/tag/v1.5.2)** · direct download of exactly this version: [Installer](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/download/v1.5.2/Claude-OS-Agent-Setup.exe) · [Portable](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/download/v1.5.2/Claude-OS-Agent-Portable.exe)
-
 ➡️ **[Open the Releases page](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases)** to see every version and what changed in each.
 
 **First launch:** the app helps you install Claude Code if needed, then you sign in with your Claude Pro account in your browser.
