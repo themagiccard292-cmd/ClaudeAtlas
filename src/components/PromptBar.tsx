@@ -28,6 +28,12 @@ export function PromptBar() {
   const send = () => {
     const t = text.trim()
     if (!t) return
+    const running = useStore.getState().runningChatId
+    if (busy && running && running !== activeChat) {
+      // the engine would refuse this (it belongs to another chat): say so here and keep the draft instead of losing it
+      toast('Claude is still working in another chat. Stop it or wait until it finishes — your message is kept.', 'warn')
+      return
+    }
     if (!client.send({ type: 'chat.send', chat_id: activeChat, text: t })) {
       toast('Not connected to the engine yet — your message is kept.', 'error')
       return // keep the draft: a message typed during a reconnect must not vanish

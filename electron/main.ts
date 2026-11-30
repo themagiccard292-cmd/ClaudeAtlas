@@ -10,6 +10,7 @@ let mainWin: BrowserWindow | null = null
 let hudWin: BrowserWindow | null = null
 let overlayWin: BrowserWindow | null = null
 let minimizedByUs = false
+let autoMinimizeArmed = false // 'auto' mode: armed for the current run, fires once if the window turns out to be in the way
 let backend: BackendManager | null = null
 let quitting = false
 
@@ -159,7 +160,7 @@ function place(win: BrowserWindow, kind: 'hud' | 'overlay'): void {
   }
 }
 
-interface RunUi { active: boolean; hud: boolean; overlay: boolean; minimizeMain: boolean; hudPosition?: 'bottom' | 'top' }
+interface RunUi { active: boolean; hud: boolean; overlay: boolean; minimize: 'auto' | 'always' | 'never'; hudPosition?: 'bottom' | 'top' }
 
 /** One call from the renderer whenever the agent starts/stops or the related settings change. */
 function setRunUi(o: RunUi): void {
@@ -195,9 +196,10 @@ function setRunUi(o: RunUi): void {
   want(o.hud, 'hud')
   want(o.overlay, 'overlay')
   if (o.active) setTimeout(() => { if (wanted.get(hudWin as BrowserWindow)) hudWin?.moveTop() }, 400)
-  if (o.active && o.minimizeMain) {
+  autoMinimizeArmed = o.active && o.minimize === 'auto'
+  if (o.active && o.minimize === 'always') {
     if (mainWin && !mainWin.isMinimized()) { mainWin.minimize(); minimizedByUs = true }
-  } else if (minimizedByUs) {
+  } else if (!o.active && minimizedByUs) {
     minimizedByUs = false
     if (mainWin) {
       if (mainWin.isMinimized()) mainWin.restore()
@@ -205,6 +207,17 @@ function setRunUi(o: RunUi): void {
       mainWin.focus()
     }
   }
+}
+
+/** True when the app window hides so much of the primary screen that Claude could not see or reach what it works on. */
+function windowInTheWay(): boolean {
+  if (!mainWin || mainWin.isDestroyed() || !mainWin.isVisible() || mainWin.isMinimized()) return false
+  const wa = screen.getPrimaryDisplay().workArea
+  if (mainWin.isFullScreen() || mainWin.isMaximized()) return true
+  const b = mainWin.getBounds()
+  const w = Math.max(0, Math.min(b.x + b.width, wa.x + wa.width) - Math.max(b.x, wa.x))
+  const h = Math.max(0, Math.min(b.y + b.height, wa.y + wa.height) - Math.max(b.y, wa.y))
+  return (w * h) / (wa.width * wa.height) >= 0.55
 }
 
 function applyTitleBarTheme(): void {
@@ -291,9 +304,9 @@ function registerIpc(): void {
     chrome = { bg, fg }
     applyTitleBarTheme()
   })
-  ipcMain.handle('notify:show', (e, title: unknown, body: unknown) => {
+  ipcMain.handle('notify:show', (e, title: unknown, body: unknown, force: unknown) => {
     if (e.sender !== mainWin?.webContents || !Notification.isSupported()) return
-    if (mainWin && mainWin.isFocused() && mainWin.isVisible() && !mainWin.isMinimized()) return // you are looking at it already
+    if (force !== true && mainWin && mainWin.isFocused() && mainWin.isVisible() && !mainWin.isMinimized()) return // you are looking at it already
     const n = new Notification({ title: String(title ?? '').slice(0, 80) || 'Claude OS Agent', body: String(body ?? '').slice(0, 200), silent: false })
     n.on('click', () => {
       if (!mainWin) return
@@ -303,8 +316,22 @@ function registerIpc(): void {
     })
     n.show()
   })
+  ipcMain.handle('run:action', (e) => {
+    // Claude just acted on the screen: in 'auto' mode step the window aside, but only if it is really covering the desktop
+    if (e.sender !== mainWin?.webContents || !autoMinimizeArmed) return
+    if (windowInTheWay()) {
+      autoMinimizeArmed = false
+      mainWin?.minimize()
+      minimizedByUs = true
+    }
+  })
   ipcMain.handle('approval:armed', (_e, armed: boolean) => setApprovalKeys(!!armed))
-  ipcMain.handle('app:windows', () => ({ main: !!mainWin && mainWin.isVisible(), hud: !!hudWin && hudWin.isVisible(), overlay: !!overlayWin && overlayWin.isVisible() })) // diagnostics
+  ipcMain.handle('app:windows', () => ({
+    main: !!mainWin && mainWin.isVisible(), mainMinimized: !!mainWin && mainWin.isMinimized(), hud: !!hudWin && hudWin.isVisible(), overlay: !!overlayWin && overlayWin.isVisible(),
+    hudBounds: hudWin && hudWin.isVisible() ? hudWin.getBounds() : null, overlayBounds: overlayWin && overlayWin.isVisible() ? overlayWin.getBounds() : null,
+    workArea: screen.getPrimaryDisplay().workArea, display: screen.getPrimaryDisplay().bounds, scale: screen.getPrimaryDisplay().scaleFactor,
+    notifications: Notification.isSupported(),
+  })) // diagnostics + the in-app self-test
   ipcMain.handle('login:get', () => app.getLoginItemSettings().openAtLogin)
   ipcMain.handle('login:set', (_e, on: boolean) => { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!on }); return app.getLoginItemSettings().openAtLogin })
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataDir: app.getPath('userData'), packaged: app.isPackaged }))

@@ -56,6 +56,7 @@ class Settings(BaseModel):
     blocked_keywords: str = ""  # extra comma-separated window/URL words to hide
     draw_cursor: bool = True
     hud_enabled: bool = True
+    minimize_mode: Literal["auto", "always", "never"] = "auto"  # shrink the app window while Claude works: only if it is in the way / always / never
     # --- appearance (v1.5)
     accent: str = ""  # "" = default terracotta, else "#RRGGBB"
     surface: Literal["warm", "cool", "neutral", "contrast"] = "warm"

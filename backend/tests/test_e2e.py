@@ -376,7 +376,8 @@ async def test_voice_or_typed_interruption_resumes_session_with_new_instruction(
     await ws.send(type="voice.speech_start")  # user starts talking: execution pauses immediately
     await ws.wait(lambda e: e["type"] == "state" and e["state"] == "paused")
     n = len(ws.events)
-    await ws.send(type="chat.send", text="actually open the calculator")  # same path a transcribed utterance takes
+    chat_id = ws.of("chat.opened")[0]["chat"]["id"]
+    await ws.send(type="chat.send", chat_id=chat_id, text="actually open the calculator")  # typed steering in the same chat
     fin = await ws.wait(lambda e: e["type"] == "run.finished", start=n)
     assert fin["status"] == "done"
     calls = cli_log(lb)

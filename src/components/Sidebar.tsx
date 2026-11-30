@@ -5,7 +5,7 @@ import { client } from '../lib/backend'
 import { voice } from '../lib/voice'
 import { useStore } from '../store'
 import type { ChatMeta } from '../types'
-import { describeSchedule } from './ScheduleDialog'
+import { describeSchedule, missedLabel } from './ScheduleDialog'
 import { Badge, Button, IconButton, Modal, Toggle, cx } from './ui'
 
 function group(chats: ChatMeta[]): Array<[string, ChatMeta[]]> {
@@ -104,7 +104,8 @@ export function Sidebar() {
         {workflows.map((w) => {
           const sch = schedules.find((x) => x.workflow_id === w.id)
           return (
-            <div key={w.id} className="group flex items-center gap-1 rounded-xl px-3 py-1.5 hover:bg-hover">
+            <div key={w.id} className="group rounded-xl px-3 py-1.5 hover:bg-hover">
+             <div className="flex items-center gap-1">
               <Zap size={14} className="shrink-0 text-accent" />
               <span className="min-w-0 flex-1" title={w.prompt}>
                 <span className="block truncate text-[13.5px]">{w.name}</span>
@@ -119,6 +120,14 @@ export function Sidebar() {
               <IconButton label={`Delete ${w.name}`} className="h-6 w-6 opacity-0 group-hover:opacity-100" onClick={() => client.send({ type: 'workflows.delete', id: w.id })}>
                 <Trash2 size={13} />
               </IconButton>
+             </div>
+              {sch?.missed && (
+                <div className="mt-1 flex items-center gap-2 pl-[22px] text-[11.5px] text-warn">
+                  <span className="min-w-0 flex-1 truncate">Missed {missedLabel(sch.missed)}</span>
+                  <button onClick={() => client.send({ type: 'schedules.run_now', id: sch.id })} disabled={busy} className="no-drag shrink-0 rounded-md border border-warn/40 px-2 py-0.5 font-medium hover:bg-warn/10 disabled:opacity-40">Run now</button>
+                  <button onClick={() => client.send({ type: 'schedules.dismiss', id: sch.id })} className="no-drag shrink-0 rounded-md px-1.5 py-0.5 text-muted hover:text-ink">Dismiss</button>
+                </div>
+              )}
             </div>
           )
         })}

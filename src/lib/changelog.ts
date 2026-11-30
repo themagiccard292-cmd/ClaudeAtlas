@@ -7,6 +7,21 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '1.5.2',
+    title: 'Bug fixes',
+    items: ['Bug fixes and reliability improvements.'],
+  },
+  {
+    version: '1.5.1',
+    title: 'Reliability: schedules, chats and diagnostics',
+    items: [
+      'Missed scheduled tasks now show up in the sidebar with “Run now” and “Dismiss”, so a skipped run is never silent.',
+      'Typing in a new chat while Claude is busy no longer sends your message into the running chat — you get a clear message instead.',
+      'Settings → About: “Run Windows self-test” checks the title bar, notifications, HUD and glow on your PC in one click.',
+      '“Copy diagnostics” gives you a bug report with no e-mail, tokens, chat text or user name in it.',
+    ],
+  },
+  {
     version: '1.5.0',
     title: 'Make it yours — themes, schedules, command palette',
     items: [

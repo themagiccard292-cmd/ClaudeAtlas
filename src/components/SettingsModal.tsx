@@ -6,6 +6,7 @@ import { ACCENTS, APPEARANCE_DEFAULTS, GLOWS, SURFACES, isHex } from '../lib/the
 import { voice } from '../lib/voice'
 import { useStore } from '../store'
 import type { Settings } from '../types'
+import { DiagnosticsPanel } from './Diagnostics'
 import { Badge, Button, Modal, Toggle, cx } from './ui'
 
 const TABS = [
@@ -161,6 +162,9 @@ export function SettingsModal() {
               </Row>
               <Row title="Start with Windows" hint="Open Claude OS Agent automatically when you sign in to Windows (installed version).">
                 <AutoLaunch />
+              </Row>
+              <Row title="Minimize this window while Claude works" hint="Smart: it only steps aside when it is covering most of your screen. The Mini-HUD stays available either way.">
+                <Select label="Minimize while Claude works" value={settings.minimize_mode} onChange={(v) => set({ minimize_mode: v })} options={[['auto', 'Only if it’s in the way'], ['always', 'Always'], ['never', 'Never']]} />
               </Row>
               <Row title="Floating Mini-HUD while Claude works" hint="Shrinks this window into an always-on-top pill with a STOP / TAKE OVER button.">
                 <Toggle label="Mini-HUD" checked={settings.hud_enabled} onChange={(v) => set({ hud_enabled: v })} />
@@ -326,6 +330,7 @@ export function SettingsModal() {
               <div className="flex items-center gap-3">
                 <UpdateControl />
               </div>
+              <DiagnosticsPanel />
               <p className="text-muted">Operates Windows through the official Claude Code app signed in with your Claude subscription. OS control (mouse, keyboard, screen, UI Automation, PowerShell) runs locally in a sidecar process and is exposed to Claude Code over a private, token-protected local MCP bridge.</p>
               <div className="rounded-xl border border-line bg-card p-3 font-mono text-[12px] text-muted">
                 screen: {ready?.screen.width}×{ready?.screen.height} → screenshots {ready?.screen.shot_width}×{ready?.screen.shot_height}
