@@ -472,12 +472,115 @@ async def test_chat_and_workflow_crud(client, monkeypatch):
     assert lb.svc.workflows.list() == []
 
 
-async def test_voice_without_stt_engine_reports_cleanly(client):
+def fake_stt(monkeypatch, lb, text="", error=None, loaded=True):
+    """Stand-in for faster-whisper (the model can't be downloaded in CI)."""
+    import app.server as server
+
+    monkeypatch.setattr(server.SpeechToText, "available", staticmethod(lambda: (True, "")))
+    state = {"loaded": loaded, "wavs": []}
+
+    def transcribe(wav):
+        state["wavs"].append(wav)
+        if error:
+            raise error
+        state["loaded"] = True
+        return text
+
+    monkeypatch.setattr(lb.svc.stt, "transcribe", transcribe)
+    monkeypatch.setattr(lb.svc.stt, "loaded", lambda: state["loaded"])
+    monkeypatch.setattr(lb.svc.stt, "preload", lambda: state.update(loaded=True))
+    return state
+
+
+def wav_b64(seconds=1.0, rate=16000):
+    import base64, struct
+    n = int(seconds * rate)
+    pcm = struct.pack("<" + "h" * n, *([1000] * n))
+    hdr = b"RIFF" + struct.pack("<I", 36 + len(pcm)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16) + b"data" + struct.pack("<I", len(pcm))
+    return base64.b64encode(hdr + pcm).decode()
+
+
+async def test_voice_without_stt_engine_reports_cleanly(client, monkeypatch):
     ws, lb = client
-    import base64
-    await ws.send(type="voice.utterance", audio_b64=base64.b64encode(b"RIFFxxxx").decode(), mode="ptt")
+    import app.server as server
+    monkeypatch.setattr(server.SpeechToText, "available", staticmethod(lambda: (False, "faster-whisper is not available: boom")))
+    await ws.send(type="voice.utterance", audio_b64=wav_b64(), mode="ptt")
     err = await ws.wait(lambda e: e["type"] == "voice.error")
     assert "faster-whisper" in err["message"]
+
+
+async def test_spoken_utterance_becomes_a_run(client, monkeypatch):
+    ws, lb = client
+    st = fake_stt(monkeypatch, lb, text="open the calculator")
+    script(monkeypatch, [{"say": "Opening it."}])
+    await ws.send(type="voice.utterance", audio_b64=wav_b64(), mode="ptt")
+    t = await ws.wait(lambda e: e["type"] == "voice.transcript")
+    assert t["text"] == "open the calculator" and t["final"] is True
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    assert [i["text"] for i in items(ws, "user")] == ["open the calculator"]
+    assert cli_log(lb)[0]["prompt"] == "open the calculator" and st["wavs"][0][:4] == b"RIFF"
+
+
+async def test_silence_gives_feedback_and_never_starts_a_run(client, monkeypatch):
+    ws, lb = client
+    fake_stt(monkeypatch, lb, text="")
+    await ws.send(type="voice.utterance", audio_b64=wav_b64(), mode="ptt")
+    t = await ws.wait(lambda e: e["type"] == "voice.transcript")
+    assert t["text"] == "" and t["ignored"] is True and "reason" not in t  # UI turns this into "I didn't catch that"
+    await asyncio.sleep(0.3)
+    assert cli_log(lb) == [] and not ws.of("run.finished")
+
+
+async def test_model_download_failure_is_explained(client, monkeypatch):
+    ws, lb = client
+    fake_stt(monkeypatch, lb, error=ConnectionError("HTTPSConnectionPool(host='huggingface.co'): Max retries exceeded"), loaded=False)
+    await ws.send(type="voice.utterance", audio_b64=wav_b64(), mode="ptt")
+    err = await ws.wait(lambda e: e["type"] == "voice.error")
+    assert "download the speech model" in err["message"] and "internet" in err["message"]
+    loading = [e for e in ws.of("voice.model") if e["state"] == "loading"]
+    assert loading and "first time downloads" in loading[0]["message"]  # the user is told what is happening
+
+
+async def test_voice_prepare_reports_loading_then_ready(client, monkeypatch):
+    ws, lb = client
+    fake_stt(monkeypatch, lb, loaded=False)
+    n = len(ws.events)
+    await ws.send(type="voice.prepare")
+    await ws.wait(lambda e: e["type"] == "voice.model" and e["state"] == "ready", start=n)
+    assert [e["state"] for e in ws.events[n:] if e["type"] == "voice.model"] == ["loading", "ready"]
+
+
+async def test_wake_word_gates_hands_free_but_not_push_to_talk(client, monkeypatch):
+    ws, lb = client
+    await ws.send(type="settings.set", patch={"wake_word_enabled": True})
+    await ws.wait(lambda e: e["type"] == "settings" and e["settings"]["wake_word_enabled"])
+    fake_stt(monkeypatch, lb, text="open notepad")
+    script(monkeypatch, [{"say": "ok"}])
+    n = len(ws.events)
+    await ws.send(type="voice.utterance", audio_b64=wav_b64(), mode="vad")          # hands-free, no wake word: ignored
+    ign = await ws.wait(lambda e: e["type"] == "voice.transcript", start=n)
+    assert ign["ignored"] and ign["reason"] == "wake word not heard"
+    fake_stt(monkeypatch, lb, text="Hey Claude, open notepad")
+    n = len(ws.events)
+    await ws.send(type="voice.utterance", audio_b64=wav_b64(), mode="vad")          # with wake word: runs, phrase stripped
+    await ws.wait(lambda e: e["type"] == "run.finished", start=n)
+    assert cli_log(lb)[-1]["prompt"] == "open notepad"
+    fake_stt(monkeypatch, lb, text="just do it")
+    n = len(ws.events)
+    await ws.send(type="voice.utterance", audio_b64=wav_b64(), mode="ptt")          # push-to-talk never needs the wake word
+    await ws.wait(lambda e: e["type"] == "run.finished", start=n)
+    assert cli_log(lb)[-1]["prompt"] == "just do it"
+
+
+async def test_spoken_yes_approves_a_pending_request(client, monkeypatch):
+    ws, lb = client
+    fake_stt(monkeypatch, lb, text="yes go ahead")
+    script(monkeypatch, [{"tool": "request_approval", "args": {"action": "Delete the temp files", "category": "delete"}}])
+    await ws.send(type="chat.send", text="clean")
+    await ws.wait(lambda e: e["type"] == "approval.request")
+    await ws.send(type="voice.utterance", audio_b64=wav_b64(), mode="ptt")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    assert tool_log(lb)[-1]["text"].startswith("APPROVED by the user (voice)")
 
 
 async def test_tts_chunks_arrive_over_websocket(client, monkeypatch):

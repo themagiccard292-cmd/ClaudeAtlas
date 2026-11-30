@@ -13,6 +13,9 @@ import os  # noqa: E402
 import secrets  # noqa: E402
 import sys  # noqa: E402
 import threading  # noqa: E402
+
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")  # Windows without Developer Mode can't symlink: harmless, just copy
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 import time  # noqa: E402
 from pathlib import Path  # noqa: E402
 

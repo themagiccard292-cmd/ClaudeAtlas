@@ -7,7 +7,6 @@ fake backend. All COM work is pinned to ONE worker thread (COM objects are threa
 from __future__ import annotations
 
 import asyncio
-import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Protocol

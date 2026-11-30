@@ -10,8 +10,8 @@ import logging
 import os
 import sys
 import webbrowser
-from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Protocol
+from dataclasses import dataclass
+from typing import Callable, Protocol
 from urllib.parse import urlparse
 
 from .config import Settings

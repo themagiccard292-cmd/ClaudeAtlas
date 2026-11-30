@@ -56,7 +56,7 @@ interface State {
   agentState: AgentState
   runningChatId: string | null
   approvals: Approval[]
-  voice: { mode: VoiceMode; level: number; micError: string; lastTranscript: string }
+  voice: { mode: VoiceMode; level: number; micError: string; lastTranscript: string; modelState: 'idle' | 'loading' | 'ready' | 'error'; modelMessage: string }
   hud: { status: string; steps: number }
   toasts: Toast[]
   ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean }
@@ -90,7 +90,7 @@ export const useStore = create<State>((set, get) => ({
   agentState: 'idle',
   runningChatId: null,
   approvals: [],
-  voice: { mode: 'idle', level: 0, micError: '', lastTranscript: '' },
+  voice: { mode: 'idle', level: 0, micError: '', lastTranscript: '', modelState: 'idle', modelMessage: '' },
   hud: { status: '', steps: 0 },
   toasts: [],
   ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false },
@@ -188,6 +188,11 @@ export const useStore = create<State>((set, get) => ({
       case 'voice.transcript':
         set({ voice: { ...s.voice, lastTranscript: (e.text as string) || '' } })
         if (e.ignored && e.reason) s.toast(`Ignored: “${e.text as string}” (${e.reason as string})`, 'info')
+        else if (e.ignored) s.toast('I didn’t catch that — try again a bit closer to the mic.', 'info')
+        break
+      case 'voice.model':
+        set({ voice: { ...s.voice, modelState: e.state as 'idle' | 'loading' | 'ready' | 'error', modelMessage: (e.message as string) || '' } })
+        if (e.state === 'error' && e.message) s.toast(e.message as string, 'error')
         break
       case 'voice.status':
         set({ voice: { ...s.voice, mode: e.state === 'transcribing' ? 'transcribing' : s.voice.mode === 'transcribing' ? 'idle' : s.voice.mode } })

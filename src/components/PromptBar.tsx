@@ -16,7 +16,7 @@ export function PromptBar() {
   const [text, setText] = useState('')
   const area = useRef<HTMLTextAreaElement>(null)
   const busy = agentState !== 'idle'
-  const listening = v.mode === 'listening' || v.mode === 'speaking' || v.mode === 'transcribing'
+  const listening = v.mode === 'listening' || v.mode === 'speaking' || v.mode === 'transcribing' || v.modelState === 'loading'
 
   useEffect(() => {
     const el = area.current
@@ -43,7 +43,8 @@ export function PromptBar() {
     client.send({ type: 'settings.set', patch: { approval_mode: approvalsOn ? 'never' : 'smart' } })
   }
 
-  const label = v.mode === 'transcribing' ? 'Transcribing…' : v.mode === 'speaking' ? 'Claude is speaking — talk to interrupt' : v.mode === 'listening' ? (settings.hands_free ? (settings.wake_word_enabled ? `Listening — say “${settings.wake_word}”` : 'Listening…') : 'Listening — release to send') : ''
+  const preparing = v.modelState === 'loading' ? v.modelMessage : ''
+  const label = preparing || v.mode === 'transcribing' ? 'Transcribing…' : v.mode === 'speaking' ? 'Claude is speaking — talk to interrupt' : v.mode === 'listening' ? (settings.hands_free ? (settings.wake_word_enabled ? `Listening — say “${settings.wake_word}”` : 'Listening…') : 'Listening — release to send') : ''
 
   return (
     <div className="mx-auto w-full max-w-[760px] px-6 pb-5">
@@ -79,8 +80,8 @@ export function PromptBar() {
             />
           </div>
           <button
-            aria-label="Hold to talk"
-            title="Hold to talk (or hold Alt+Space)"
+            aria-label="Talk to Claude"
+            title="Click to talk (it sends when you stop speaking) — or hold to talk. Hotkey: Alt+Space"
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId)
               void voice.pttDown()

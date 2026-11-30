@@ -11,10 +11,10 @@ import sys
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Callable
 
-from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 
 from . import __version__
 from .claude_cli import CliManager
@@ -32,7 +32,7 @@ from .runner import AgentRunner
 from .safety import ApprovalManager, HotkeyLogic, HotkeyService, KillSwitch
 from .screen import ScreenCapturer, ScreenDriver
 from .uia import UiaBackend, UiaService, make_default_backend
-from .voice import SpeechToText, strip_wake_word, tts_chunks
+from .voice import SpeechToText, strip_wake_word, stt_error_message, tts_chunks
 
 log = logging.getLogger("server")
 
@@ -350,7 +350,7 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
             return
         hub.emit("settings", settings=s.model_dump())
         if "claude_path" in (msg.get("patch") or {}):
-            svc.cli.info(force=True)
+            await asyncio.to_thread(svc.cli.info, True)  # probing runs the CLI: never block the event loop
             await refresh_auth(svc, True)
 
     elif t == "chats.list":
@@ -417,6 +417,8 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
         if svc.voice_paused:
             svc.voice_paused = False
             runner.resume()
+    elif t == "voice.prepare":
+        asyncio.create_task(prepare_stt(svc))
     elif t == "voice.utterance":
         asyncio.create_task(handle_utterance(svc, msg))
     elif t == "tts.speak":
@@ -436,10 +438,28 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
 # ----------------------------------------------------------------------------------------
 # voice
 # ----------------------------------------------------------------------------------------
+async def prepare_stt(svc: Services) -> None:
+    """Load the speech model in the background (first use downloads it) and report progress to the UI."""
+    hub = svc.hub
+    ok, why = SpeechToText.available()
+    if not ok:
+        hub.emit("voice.model", state="error", message=why)
+        return
+    if svc.stt.loaded():
+        hub.emit("voice.model", state="ready", message="")
+        return
+    hub.emit("voice.model", state="loading", message="Preparing speech recognition (the first time downloads the model)…")
+    try:
+        await asyncio.to_thread(svc.stt.preload)
+        hub.emit("voice.model", state="ready", message="")
+    except Exception as e:  # noqa: BLE001
+        log.exception("speech model failed to load")
+        hub.emit("voice.model", state="error", message=stt_error_message(e))
+
+
 async def handle_utterance(svc: Services, msg: dict) -> None:
     hub, runner = svc.hub, svc.runner
     mode = msg.get("mode", "ptt")
-    was_voice_paused = svc.voice_paused
 
     def release() -> None:
         if svc.voice_paused:
@@ -454,10 +474,14 @@ async def handle_utterance(svc: Services, msg: dict) -> None:
     try:
         wav = base64.b64decode(msg.get("audio_b64", ""))
         hub.emit("voice.status", state="transcribing")
+        if not svc.stt.loaded():
+            hub.emit("voice.model", state="loading", message="Preparing speech recognition (the first time downloads the model)…")
         text = await asyncio.to_thread(svc.stt.transcribe, wav)
+        hub.emit("voice.model", state="ready", message="")
     except Exception as e:  # noqa: BLE001
         log.exception("transcription failed")
-        hub.emit("voice.error", message=f"Speech recognition failed: {e}")
+        hub.emit("voice.model", state="error", message="")
+        hub.emit("voice.error", message=stt_error_message(e))
         release()
         return
     finally:

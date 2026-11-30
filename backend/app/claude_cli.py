@@ -17,7 +17,7 @@ import shutil
 import sys
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
@@ -325,6 +325,10 @@ def build_run_argv(
         argv += ["--permission-prompts", "none"]
     if info.has("--disable-slash-commands"):
         argv.append("--disable-slash-commands")
+    if info.has("--setting-sources"):
+        # Skip USER settings: a person's own hooks/plugins/CLAUDE.md/`env` block must not leak into agent runs
+        # (hooks inject text and add delay; an `env` block could even re-introduce an API key). Login is unaffected.
+        argv += ["--setting-sources", "project,local"]
     if prompt_file is not None and info.has("--append-system-prompt-file"):
         argv += ["--append-system-prompt-file", str(prompt_file)]
     elif info.has("--append-system-prompt"):

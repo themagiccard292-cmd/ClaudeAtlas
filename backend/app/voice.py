@@ -1,7 +1,6 @@
 """100% keyless voice: faster-whisper (local STT) and edge-tts (TTS)."""
 from __future__ import annotations
 
-import asyncio
 import io
 import logging
 import re
@@ -14,6 +13,17 @@ log = logging.getLogger("voice")
 _HALLUCINATIONS = {
     "you", "thank you", "thanks", "thanks for watching", "thank you for watching", "bye", "bye bye", "so", "okay", "uh", "um", "hmm", "mm",
 }
+
+
+def stt_error_message(e: Exception) -> str:
+    """Turn a model-load/transcription failure into something a person can act on."""
+    low = f"{type(e).__name__} {e}".lower()
+    if any(w in low for w in ("connection", "huggingface", "timeout", "resolve", "offline", "ssl", "403", "proxy", "network")):
+        return ("Couldn't download the speech model (needs internet once, from huggingface.co). Check your connection or firewall, "
+                "or pick a smaller model in Settings → Voice. " + str(e)[:160])
+    if "memory" in low:
+        return "Not enough memory for that speech model. Choose a smaller one in Settings → Voice."
+    return f"Speech recognition failed: {e}"
 
 
 def clean_transcript(text: str) -> str:
@@ -59,6 +69,13 @@ class SpeechToText:
             return True, ""
         except Exception as e:  # noqa: BLE001
             return False, f"faster-whisper is not available: {e}"
+
+    def loaded(self) -> bool:
+        return self._model is not None and self._loaded_name == self._model_name()
+
+    def preload(self) -> None:
+        """Blocking: load (and on first use download, ~75-460 MB depending on the model) the Whisper model."""
+        self._load()
 
     def _load(self):
         name = self._model_name()

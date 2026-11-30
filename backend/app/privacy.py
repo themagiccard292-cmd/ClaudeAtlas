@@ -15,7 +15,6 @@ pixel-level classifier for graphic imagery - those are caught by window/URL keyw
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from typing import Callable, Iterable
 
 from PIL import Image, ImageDraw

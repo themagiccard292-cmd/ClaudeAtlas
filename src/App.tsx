@@ -75,7 +75,7 @@ function useThemeAndHud(): void {
   }, [theme])
 
   useEffect(() => {
-    void voice.setHandsFree(handsFree)
+    if (isMain()) void voice.setHandsFree(handsFree) // HUD/overlay windows must NOT open their own microphones
   }, [handsFree])
 
   // Alt+Space fallback only when the backend's low-level key hook is unavailable

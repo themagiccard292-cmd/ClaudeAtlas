@@ -13,7 +13,7 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 datas, binaries, hiddenimports = [], [], []
 
 # Packages that load code/data dynamically (COM typelibs, native DLLs, model runtimes, ...).
-for pkg in ("pywinauto", "comtypes", "pynput", "mss", "pyautogui", "faster_whisper", "ctranslate2", "av", "tokenizers", "onnxruntime", "edge_tts", "certifi"):
+for pkg in ("pywinauto", "comtypes", "pynput", "mss", "pyautogui", "faster_whisper", "ctranslate2", "av", "tokenizers", "onnxruntime", "edge_tts", "certifi", "huggingface_hub", "tqdm", "filelock", "fsspec", "yaml", "psutil"):
     try:
         d, b, h = collect_all(pkg)
         datas += d

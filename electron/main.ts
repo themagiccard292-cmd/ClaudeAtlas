@@ -231,7 +231,7 @@ function registerIpc(): void {
     return backend?.info ?? null
   })
   ipcMain.handle('shell:openExternal', (_e, url: string) => {
-    if (typeof url === 'string' && /^https:\/\//i.test(url)) return shell.openExternal(url)
+    if (typeof url === 'string' && (/^https:\/\//i.test(url) || url === 'ms-settings:privacy-microphone')) return shell.openExternal(url)
     return undefined
   })
   ipcMain.handle('theme:set', (_e, theme: 'light' | 'dark' | 'system') => {
@@ -243,6 +243,8 @@ function registerIpc(): void {
   ipcMain.on('voice:level', (_e, payload) => hudWin?.webContents.send('voice:level', payload))
 }
 
+// Voice: hotkey-started capture/TTS has no user gesture; without this Chromium keeps AudioContexts suspended (no audio).
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 app.setAppUserModelId('com.claudeosagent.app')
 
 app.whenReady().then(async () => {
