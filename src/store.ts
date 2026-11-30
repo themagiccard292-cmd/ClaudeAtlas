@@ -162,8 +162,9 @@ export const useStore = create<State>((set, get) => ({
         break
       case 'schedules':
         set({ schedules: e.schedules as Schedule[] })
-        // a deleted workflow can no longer be scheduled
-        if (s.ui.scheduleFor) set({ ui: { ...s.ui, scheduleFor: null } })
+        break
+      case 'diagnostics':
+        window.dispatchEvent(new CustomEvent('diagnostics', { detail: e.text as string }))
         break
       case 'chat.opened': {
         const chat = e.chat as Chat

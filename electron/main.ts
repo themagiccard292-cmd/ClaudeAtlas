@@ -291,9 +291,9 @@ function registerIpc(): void {
     chrome = { bg, fg }
     applyTitleBarTheme()
   })
-  ipcMain.handle('notify:show', (e, title: unknown, body: unknown) => {
+  ipcMain.handle('notify:show', (e, title: unknown, body: unknown, force: unknown) => {
     if (e.sender !== mainWin?.webContents || !Notification.isSupported()) return
-    if (mainWin && mainWin.isFocused() && mainWin.isVisible() && !mainWin.isMinimized()) return // you are looking at it already
+    if (force !== true && mainWin && mainWin.isFocused() && mainWin.isVisible() && !mainWin.isMinimized()) return // you are looking at it already
     const n = new Notification({ title: String(title ?? '').slice(0, 80) || 'Claude OS Agent', body: String(body ?? '').slice(0, 200), silent: false })
     n.on('click', () => {
       if (!mainWin) return
@@ -304,7 +304,12 @@ function registerIpc(): void {
     n.show()
   })
   ipcMain.handle('approval:armed', (_e, armed: boolean) => setApprovalKeys(!!armed))
-  ipcMain.handle('app:windows', () => ({ main: !!mainWin && mainWin.isVisible(), hud: !!hudWin && hudWin.isVisible(), overlay: !!overlayWin && overlayWin.isVisible() })) // diagnostics
+  ipcMain.handle('app:windows', () => ({
+    main: !!mainWin && mainWin.isVisible(), hud: !!hudWin && hudWin.isVisible(), overlay: !!overlayWin && overlayWin.isVisible(),
+    hudBounds: hudWin && hudWin.isVisible() ? hudWin.getBounds() : null, overlayBounds: overlayWin && overlayWin.isVisible() ? overlayWin.getBounds() : null,
+    workArea: screen.getPrimaryDisplay().workArea, display: screen.getPrimaryDisplay().bounds, scale: screen.getPrimaryDisplay().scaleFactor,
+    notifications: Notification.isSupported(),
+  })) // diagnostics + the in-app self-test
   ipcMain.handle('login:get', () => app.getLoginItemSettings().openAtLogin)
   ipcMain.handle('login:set', (_e, on: boolean) => { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!on }); return app.getLoginItemSettings().openAtLogin })
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataDir: app.getPath('userData'), packaged: app.isPackaged }))

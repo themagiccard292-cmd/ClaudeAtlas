@@ -1,6 +1,18 @@
 import type { BackendInfo, UpdateStatus } from './types'
 
 type Unsub = () => void
+type Rect = { x: number; y: number; width: number; height: number }
+export interface WindowState {
+  main: boolean
+  hud: boolean
+  overlay: boolean
+  hudBounds?: Rect | null
+  overlayBounds?: Rect | null
+  workArea?: Rect
+  display?: Rect
+  scale?: number
+  notifications?: boolean
+}
 
 declare global {
   interface Window {
@@ -13,13 +25,13 @@ declare global {
       setTheme(theme: 'light' | 'dark' | 'system'): Promise<void>
       setRunUi(o: { active: boolean; hud: boolean; overlay: boolean; minimizeMain: boolean; hudPosition: 'bottom' | 'top' }): Promise<void>
       setChrome?(bg: string, fg: string): Promise<void>
-      notify?(title: string, body: string): Promise<void>
+      notify?(title: string, body: string, force?: boolean): Promise<void>
       setApprovalKeys(armed: boolean): Promise<void>
       onApprovalKey(cb: (approve: boolean) => void): Unsub
       onUpdateStatus(cb: (s: UpdateStatus) => void): Unsub
       checkForUpdates(): Promise<void>
       installUpdate(): Promise<void>
-      windowState(): Promise<{ main: boolean; hud: boolean; overlay: boolean }>
+      windowState(): Promise<WindowState>
       getAutoLaunch(): Promise<boolean>
       setAutoLaunch(on: boolean): Promise<boolean>
       appInfo(): Promise<{ version: string; dataDir: string; packaged: boolean }>

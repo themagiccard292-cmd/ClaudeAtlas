@@ -16,7 +16,7 @@ contextBridge.exposeInMainWorld('api', {
   setTheme: (theme: 'light' | 'dark' | 'system') => ipcRenderer.invoke('theme:set', theme),
   setRunUi: (o: { active: boolean; hud: boolean; overlay: boolean; minimizeMain: boolean; hudPosition: 'bottom' | 'top' }) => ipcRenderer.invoke('run:ui', o),
   setChrome: (bg: string, fg: string) => ipcRenderer.invoke('chrome:set', bg, fg),
-  notify: (title: string, body: string) => ipcRenderer.invoke('notify:show', title, body),
+  notify: (title: string, body: string, force?: boolean) => ipcRenderer.invoke('notify:show', title, body, force === true),
   setApprovalKeys: (armed: boolean) => ipcRenderer.invoke('approval:armed', armed),
   onApprovalKey: (cb: (approve: boolean) => void) => on('approval:key', cb),
   onUpdateStatus: (cb: (s: unknown) => void) => on('update:status', cb),

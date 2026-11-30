@@ -109,3 +109,104 @@ async def test_schedules_over_the_websocket(live_backend):
     await ws.send(type="workflows.delete", id=wf["id"])                      # deleting a workflow removes its schedules
     await ws.wait(lambda e: e["type"] == "schedules" and e["schedules"] == [], start=n)
     await ws.close()
+
+
+# ---- v1.5.1: missed runs, run now, dismiss
+from app.scheduler import missed_start  # noqa: E402
+
+
+def test_missed_only_after_window_and_only_since_creation():
+    base = s(created="2026-11-28 10:00")                                         # created Saturday 10:00
+    assert missed_start(base, MON.replace(minute=3)) is None                       # still inside its run window
+    assert missed_start(base, MON.replace(hour=10)) == MON                         # Monday 09:00 never ran -> missed
+    assert missed_start({**base, "last_run": "2026-11-30 09:01"}, MON.replace(hour=10)) is None
+    assert missed_start({**base, "enabled": False}, MON.replace(hour=10)) is None
+    assert missed_start(s(created="2026-11-30 09:30"), MON.replace(hour=10)) is None   # created after that moment
+    assert missed_start(s(), MON.replace(hour=10)) is None                         # legacy entry without 'created': never claims a miss
+    # app closed over the weekend: Friday's run is the latest missed occurrence on Sunday
+    sun = datetime(2026, 11, 29, 15, 0)
+    assert missed_start(s(created="2026-11-20 08:00"), sun) == datetime(2026, 11, 27, 9, 0)
+
+
+def test_editing_resets_missed_baseline(tmp_path):
+    st = ScheduleStore(tmp_path / "s.json")
+    item = st.save({"workflow_id": "w", "time": "09:00", "days": [0], "enabled": True})
+    first = item["created"]
+    again = st.save({"workflow_id": "w", "time": "09:00", "days": [0], "enabled": True}, item["id"])
+    assert again["created"] == first                                              # untouched edit keeps the baseline
+    st.save({"workflow_id": "w", "time": "09:00", "days": [0], "enabled": False}, item["id"])
+    on = st.save({"workflow_id": "w", "time": "09:00", "days": [0], "enabled": True}, item["id"])
+    assert on["created"] >= first and st.view(datetime(2036, 1, 1))[0]["missed"] is not None   # far in the future: an occurrence was missed
+
+
+async def test_run_now_and_dismiss_clear_missed(live_backend, monkeypatch):
+    lb = live_backend
+    svc = lb.svc
+    wf = svc.workflows.save("Backup", "Back up my documents")
+    item = svc.schedules.save({"workflow_id": wf["id"], "time": "09:00", "days": [0], "enabled": True})
+    raw = svc.schedules.list()
+    raw[0]["created"] = "2026-11-23 08:00"
+    svc.schedules._write(raw)
+    monkeypatch.setenv("FAKE_CLAUDE_SCRIPT", json.dumps([{"say": "done"}]))
+    clock = {"now": datetime(2026, 11, 30, 12, 0)}
+    svc.scheduler.now = lambda: clock["now"]
+    assert svc.schedules.view(clock["now"])[0]["missed"] == "2026-11-30 09:00"
+
+    svc.runner.run = object()                                                       # busy: run_now refuses, flag stays
+    assert "busy" in (await svc.scheduler.run_now(item["id"]))
+    svc.runner.run = None
+    assert svc.schedules.view(clock["now"])[0]["missed"] == "2026-11-30 09:00"
+    assert await svc.scheduler.run_now(item["id"]) is None
+    await svc.runner.wait_idle(30)
+    assert svc.schedules.view(clock["now"])[0]["missed"] is None
+    assert "⏰ Backup" in [c["title"] for c in svc.chats.list()]
+    assert "no longer exists" in (await svc.scheduler.run_now("nope"))
+
+    clock["now"] = datetime(2026, 12, 7, 12, 0)                                     # next Monday, missed again
+    assert svc.schedules.view(clock["now"])[0]["missed"] == "2026-12-07 09:00"
+    svc.scheduler.dismiss(item["id"])
+    assert svc.schedules.view(clock["now"])[0]["missed"] is None
+
+
+# ---- v1.5.1: a message typed in another chat never steers the running one
+async def test_message_in_other_chat_is_rejected_while_running(live_backend, monkeypatch):
+    from test_e2e import Ws
+    from websockets.asyncio.client import connect
+    lb = live_backend
+    monkeypatch.setenv("FAKE_CLAUDE_SCRIPT", json.dumps([{"say": "working"}, {"tool": "wait", "args": {"seconds": 3}}, {"say": "finished"}]))
+    ws = Ws(await connect(lb.url, origin=None))
+    await ws.send(type="hello")
+    await ws.send(type="chat.send", chat_id=None, text="first task")
+    opened = await ws.wait(lambda e: e["type"] == "chat.opened")
+    await ws.wait(lambda e: e["type"] == "state" and e["state"] == "running")
+    n = len(ws.events)
+    await ws.send(type="chat.send", chat_id=None, text="sneaky second task")       # "New chat" while Claude works
+    err = await ws.wait(lambda e: e["type"] == "error", start=n)
+    assert "still working" in err["message"] and "Stop" in err["message"]
+    n = len(ws.events)
+    await ws.send(type="chat.send", chat_id=opened["chat"]["id"], text="steer: use the other app")   # same chat: allowed
+    await ws.wait(lambda e: e["type"] == "item" and e["item"].get("role") == "user" and "steer" in (e["item"].get("text") or ""), start=n)
+    await ws.send(type="agent.stop")
+    await ws.close()
+
+
+# ---- v1.5.1: diagnostics report is useful and contains no private data
+async def test_diagnostics_report_is_redacted(live_backend):
+    from pathlib import Path
+    from test_e2e import Ws
+    from websockets.asyncio.client import connect
+    lb = live_backend
+    log = lb.svc.paths.logs / "backend.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    home = str(Path.home())
+    log.write_text(f"INFO started\nERROR failed opening {home}/secret/file.txt for jane.doe@example.com token=sk-ant-abcdefghijklmnopqrstuv1234567890\nCard 4111 1111 1111 1111\n", encoding="utf-8")
+    lb.svc.settings.update({"blocked_keywords": "payroll, secretword"})
+    ws = Ws(await connect(lb.url, origin=None))
+    await ws.send(type="hello")
+    await ws.send(type="diagnostics.get")
+    text = (await ws.wait(lambda e: e["type"] == "diagnostics"))["text"]
+    assert "diagnostics" in text and "platform:" in text and "settings:" in text and "started" in text
+    for private in ("jane.doe@example.com", "sk-ant-abcdefghijklmnopqrstuv1234567890", "4111 1111 1111 1111", "secretword", "payroll", f"{home}/secret"):
+        assert private not in text, private
+    assert "blocked_keywords=<set>" in text
+    await ws.close()

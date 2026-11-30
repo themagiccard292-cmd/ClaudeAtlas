@@ -25,6 +25,7 @@ from .hudshield import HudShield
 from .input_control import InputController, InputDriver, ToolError
 from .live import LiveStreamer
 from .privacy import PrivacyGuard
+from .diagnostics import build_report
 from .scheduler import ScheduleStore, Scheduler
 from .safety import parse_voice_decision
 from .winlist import list_windows
@@ -306,7 +307,7 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
         hub.send_to(client, "settings", settings=svc.settings.value.model_dump())
         hub.send_to(client, "chats", chats=svc.chats.list())
         hub.send_to(client, "workflows", workflows=svc.workflows.list())
-        hub.send_to(client, "schedules", schedules=svc.schedules.list())
+        hub.send_to(client, "schedules", schedules=svc.schedules.view(svc.scheduler.now()))
         hub.send_to(client, "state", state=runner.state, chat_id=runner.run.chat["id"] if runner.run else None)
         for p in svc.approvals.pending():
             hub.send_to(client, "approval.request", **p)
@@ -384,6 +385,12 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
         if not text:
             return
         if runner.active:
+            running = runner.run.chat["id"]
+            if msg.get("chat_id") != running:
+                # Typing in a new/other chat must never silently steer a run that belongs to another conversation.
+                title = (svc.chats.get(running) or {}).get("title", "another chat")
+                hub.send_to(client, "error", message=f"Claude is still working in “{title}”. Open that chat to steer it, press Stop, or wait until it finishes before starting a new chat.")
+                return
             await runner.send(None, text)
             return
         chat = (svc.chats.get(msg["chat_id"]) if msg.get("chat_id") else None) or svc.chats.create()
@@ -411,13 +418,26 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
         except (ValueError, TypeError) as e:
             hub.send_to(client, "error", message=f"Invalid schedule: {e}")
             return
-        hub.emit("schedules", schedules=svc.schedules.list())
+        svc.scheduler.publish(force=True)
     elif t == "schedules.delete":
         svc.schedules.delete(str(msg.get("id", "")))
-        hub.emit("schedules", schedules=svc.schedules.list())
+        svc.scheduler.publish(force=True)
+    elif t == "schedules.run_now":
+        err = await svc.scheduler.run_now(str(msg.get("id", "")))
+        if err:
+            hub.send_to(client, "error", message=err)
+    elif t == "schedules.dismiss":
+        svc.scheduler.dismiss(str(msg.get("id", "")))
+    elif t == "diagnostics.get":
+        text = await asyncio.to_thread(
+            build_report, ready={"screen": screen_info(svc), "uia": svc.uia.available, "stt": SpeechToText.available()[0], "hotkeys": svc.hotkeys_ok, "os_errors": svc.os_errors},
+            settings=svc.settings.value.model_dump(), auth=svc.cli.auth().to_event(), schedules=svc.schedules.view(svc.scheduler.now()), workflows=len(svc.workflows.list()), chats=len(svc.chats.list()),
+            log_file=svc.paths.logs / "backend.log", extra_private=(svc.cli.auth().email.split("@")[0] if svc.cli.auth().email else "",),
+        )
+        hub.send_to(client, "diagnostics", text=text)
     elif t == "workflows.delete":
         svc.schedules.delete_for_workflow(str(msg.get("id", "")))
-        hub.emit("schedules", schedules=svc.schedules.list())
+        svc.scheduler.publish(force=True)
         svc.workflows.delete(str(msg.get("id", "")))
         hub.emit("workflows", workflows=svc.workflows.list())
     elif t == "workflows.run":

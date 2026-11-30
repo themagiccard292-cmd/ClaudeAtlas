@@ -23,6 +23,15 @@ export function describeSchedule(days: number[], time: string): string {
   return `${parts.join(', ')} ${time}`
 }
 
+/** "today 09:00" / "yesterday 09:00" / "Mon 09:00" for a missed occurrence ('YYYY-MM-DD HH:MM'). */
+export function missedLabel(stamp: string): string {
+  const [date, time] = stamp.split(' ')
+  const d = new Date(`${date}T00:00:00`)
+  const days = Math.round((new Date(new Date().toDateString()).getTime() - d.getTime()) / 86_400_000)
+  if (days <= 0) return time // today: the time is enough
+  return `${days === 1 ? 'yesterday' : DAY_NAMES[(d.getDay() + 6) % 7]} ${time}`
+}
+
 export function ScheduleDialog({ workflowId }: { workflowId: string }) {
   const wf = useStore((s) => s.workflows.find((w) => w.id === workflowId))
   const existing = useStore((s) => s.schedules.find((x) => x.workflow_id === workflowId))

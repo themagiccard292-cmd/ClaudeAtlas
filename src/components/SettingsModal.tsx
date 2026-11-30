@@ -6,6 +6,7 @@ import { ACCENTS, APPEARANCE_DEFAULTS, GLOWS, SURFACES, isHex } from '../lib/the
 import { voice } from '../lib/voice'
 import { useStore } from '../store'
 import type { Settings } from '../types'
+import { DiagnosticsPanel } from './Diagnostics'
 import { Badge, Button, Modal, Toggle, cx } from './ui'
 
 const TABS = [
@@ -326,6 +327,7 @@ export function SettingsModal() {
               <div className="flex items-center gap-3">
                 <UpdateControl />
               </div>
+              <DiagnosticsPanel />
               <p className="text-muted">Operates Windows through the official Claude Code app signed in with your Claude subscription. OS control (mouse, keyboard, screen, UI Automation, PowerShell) runs locally in a sidecar process and is exposed to Claude Code over a private, token-protected local MCP bridge.</p>
               <div className="rounded-xl border border-line bg-card p-3 font-mono text-[12px] text-muted">
                 screen: {ready?.screen.width}×{ready?.screen.height} → screenshots {ready?.screen.shot_width}×{ready?.screen.shot_height}

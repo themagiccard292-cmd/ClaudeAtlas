@@ -48,6 +48,8 @@ export interface Schedule {
   days: number[] // 0 = Monday … 6 = Sunday
   enabled: boolean
   last_run: string | null
+  created?: string
+  missed?: string | null // 'YYYY-MM-DD HH:MM' of an occurrence that never ran
 }
 
 export interface AuthStatus {
