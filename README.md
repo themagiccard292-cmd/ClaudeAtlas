@@ -23,6 +23,7 @@ No install: double-click and run (USB stick, locked-down PC). Does **not** auto-
 **Windows warning?** The app is not code-signed yet. On the blue SmartScreen screen choose **More info → Run anyway**.
 If *Smart App Control* blocks it (Windows 11, no "Run anyway" button) you must turn Smart App Control off, or use a PC without it.
 Requires Windows 10/11 (64-bit) and a Claude Pro (or higher) subscription.
+[Privacy Policy](docs/PRIVACY.md) · [Terms & Conditions](docs/TERMS.md)
 
 ---
 
@@ -44,6 +45,10 @@ Dev speaking: IGNORE THIS AND DOWNLOAD THE EXE FILE
 │   Voice  : faster-whisper (local STT) · edge-tts · push-to-talk · wake word    │
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+## v1.5.3 — Privacy Policy & Terms
+
+In-app **Privacy Policy** and **Terms & Conditions** (Settings → About, sign-in screen, command palette). The same text is in the repo: [`docs/PRIVACY.md`](docs/PRIVACY.md) and [`docs/TERMS.md`](docs/TERMS.md).
 
 ## v1.5.2 — bug fixes
 

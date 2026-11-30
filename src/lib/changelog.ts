@@ -7,6 +7,14 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '1.5.3',
+    title: 'Privacy Policy and Terms & Conditions',
+    items: [
+      'New Privacy Policy and Terms & Conditions pages: Settings → About, the sign-in screen, or Ctrl+Shift+P.',
+      'Plain-language explanation of what stays on your PC and what is sent to which service.',
+    ],
+  },
+  {
     version: '1.5.2',
     title: 'Bug fixes',
     items: ['Bug fixes and reliability improvements.'],

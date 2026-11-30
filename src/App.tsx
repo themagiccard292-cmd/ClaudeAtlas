@@ -19,6 +19,7 @@ import { applyAppearance, chromeColors } from './lib/theme'
 import { notifyFromEvent } from './lib/notify'
 import { CommandPalette } from './components/CommandPalette'
 import { ScheduleDialog } from './components/ScheduleDialog'
+import { LegalModal } from './components/LegalModal'
 import { voice } from './lib/voice'
 import { useStore } from './store'
 import type { BackendInfo } from './types'
@@ -336,6 +337,10 @@ export default function App() {
   if (!backend || backend.status === 'starting' || backend.status === 'restarting') return <Splash />
   if (backend.status === 'failed') return <Splash error={backend.error} action={() => void window.api?.restartBackend()} />
   if (!auth) return <Splash />
-  if (!auth.subscription_ok) return <SignIn />
-  return <Shell />
+  return (
+    <>
+      {auth.subscription_ok ? <Shell /> : <SignIn />}
+      <LegalModal />
+    </>
+  )
 }

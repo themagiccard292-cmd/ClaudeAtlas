@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { client } from '../lib/backend'
 import { useStore } from '../store'
 import { Button, ClaudeMark } from './ui'
+import { useStore as useAppStore } from '../store'
 
 function CopyBox({ text }: { text: string }) {
   const [done, setDone] = useState(false)
@@ -117,6 +118,11 @@ export function SignIn() {
 
         <p className="mx-auto mt-8 max-w-[380px] text-[12px] leading-relaxed text-muted">
           Claude OS Agent · By DZA devs. Sign-in uses Anthropic’s official flow. This app never sees your password, session cookies or tokens, and never uses an API key.
+        </p>
+        <p className="mx-auto mt-3 max-w-[380px] text-[12px] text-muted">
+          By continuing you agree to the{' '}
+          <button className="no-drag text-accent underline underline-offset-2" onClick={() => useAppStore.getState().setUi({ legal: 'terms' })}>Terms &amp; Conditions</button> and{' '}
+          <button className="no-drag text-accent underline underline-offset-2" onClick={() => useAppStore.getState().setUi({ legal: 'privacy' })}>Privacy Policy</button>.
         </p>
       </div>
     </div>
