@@ -13,11 +13,14 @@ import os  # noqa: E402
 import secrets  # noqa: E402
 import sys  # noqa: E402
 import threading  # noqa: E402
+
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")  # Windows without Developer Mode can't symlink: harmless, just copy
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 import time  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 
-def watch_parent(pid: int) -> None:
+def watch_parent(pid: int, data_dir: Path | None = None) -> None:
     """If the Electron parent dies (crash / killed), take the backend (and its input control) down too."""
     import psutil
 
@@ -25,6 +28,13 @@ def watch_parent(pid: int) -> None:
         while True:
             time.sleep(2)
             if not psutil.pid_exists(pid):
+                try:  # don't orphan a running `claude` / PowerShell tree, and don't leave the MCP token on disk
+                    for child in psutil.Process().children(recursive=True):
+                        child.kill()
+                    if data_dir:
+                        (data_dir / "runtime" / "mcp.json").unlink(missing_ok=True)
+                except Exception:  # noqa: BLE001
+                    pass
                 os._exit(0)
 
     threading.Thread(target=loop, daemon=True, name="parent-watch").start()
@@ -37,7 +47,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--parent-pid", type=int, default=0)
     args = p.parse_args(argv)
 
-    ws_token = os.environ.get("CLAUDE_OS_AGENT_TOKEN", "")
+    # Read AND REMOVE the UI token: child processes (the claude CLI, PowerShell) inherit the environment, and a token
+    # visible to Claude would let it reconnect to this server and switch off the Privacy Guard / approvals.
+    ws_token = os.environ.pop("CLAUDE_OS_AGENT_TOKEN", "")
     if len(ws_token) < 16:
         print("error: CLAUDE_OS_AGENT_TOKEN (>= 16 chars) must be set by the launcher", file=sys.stderr)
         return 2
@@ -57,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     log.info("starting; dpi=%s data_dir=%s", DPI_MODE, data_dir)
 
     if args.parent_pid:
-        watch_parent(args.parent_pid)
+        watch_parent(args.parent_pid, data_dir)
 
     import socket
 
@@ -65,7 +77,10 @@ def main(argv: list[str] | None = None) -> int:
 
     # Bind the socket ourselves so the chosen port is known before the app starts serving.
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if sys.platform == "win32":
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)  # SO_REUSEADDR on Windows lets another process share the port
+    else:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind(("127.0.0.1", args.port))
     port = sock.getsockname()[1]
     sock.listen(64)

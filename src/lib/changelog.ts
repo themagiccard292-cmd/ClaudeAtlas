@@ -1,0 +1,54 @@
+export interface Release {
+  version: string
+  title: string
+  items: string[]
+}
+
+/** Newest first. The first entry is shown in the "What's new" popup after an update. */
+export const RELEASES: Release[] = [
+  {
+    version: '1.4.0',
+    title: 'Voice fixes, search, shortcuts and a bigger update button',
+    items: [
+      'Talk to Claude now works: click the mic once and just speak — it sends when you stop talking (or hold it / hold Alt+Space).',
+      'This “What’s new” popup, and a big one-click update button when a new version is ready.',
+      'Search your chats, rename them (double-click), and export any chat to Markdown.',
+      'Keyboard shortcuts: Ctrl+N new chat, Ctrl+K search, Ctrl+B sidebar, Ctrl+, settings.',
+      'Optional: start Claude OS Agent when you sign in to Windows.',
+      'Claude runs are now isolated from your personal Claude Code hooks and plugins.',
+      'Many reliability fixes found in a full code audit.',
+    ],
+  },
+  {
+    version: '1.3.1',
+    title: 'Check for updates now shows what’s happening',
+    items: ['The “Check for updates” button always shows a result: up to date, downloading, ready, or the reason it can’t.'],
+  },
+  {
+    version: '1.3.0',
+    title: 'Privacy Guard',
+    items: [
+      'Sensitive content (banking, password managers, e-mail, password fields, card numbers…) is hidden from Claude.',
+      'Signing in to anything always asks for your approval first.',
+      'Commands that read saved passwords are refused.',
+    ],
+  },
+  {
+    version: '1.2.0',
+    title: 'Glow, auto-update and approvals',
+    items: ['Orange glow around the screen while Claude is in control.', 'Automatic updates in the background.', 'Approve / deny with Ctrl+Alt+Y / Ctrl+Alt+N, and a model picker in the prompt bar.'],
+  },
+  {
+    version: '1.1.0',
+    title: 'Live view',
+    items: ['Watch Claude work: a live view with Claude’s own cursor and click ripples.'],
+  },
+  {
+    version: '1.0.0',
+    title: 'First release',
+    items: ['Claude OS Agent: control your PC with your Claude Pro account — no API key.'],
+  },
+]
+
+export const BRAND = 'Claude OS Agent'
+export const AUTHORS = 'DZA devs'

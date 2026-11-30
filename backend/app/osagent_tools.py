@@ -10,8 +10,8 @@ import logging
 import os
 import sys
 import webbrowser
-from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Protocol
+from dataclasses import dataclass
+from typing import Callable, Protocol
 from urllib.parse import urlparse
 
 from .config import Settings
@@ -108,6 +108,10 @@ class OsTools:
         privacy: PrivacyGuard | None = None,
     ) -> None:
         self.privacy = privacy
+        if privacy is not None:
+            from .privacy import classify_window
+
+            uia.hide_window = lambda title: bool(privacy.enabled and classify_window(title, "", privacy.extra_keywords()))
         self.ctl, self.screen, self.uia, self.kill, self.approvals = controller, screen, uia, kill, approvals
         self.settings, self.sink = settings, sink
         self.cwd = cwd
@@ -141,7 +145,11 @@ class OsTools:
             return ToolOutput(f"Action budget of {cfg.max_actions} reached. STOP now and tell the user what you accomplished and what remains.", is_error=True)
 
         summary, kind = self._describe(name, args)
-        action_id = self.sink.begin(name, args, summary, kind)
+        try:
+            action_id = self.sink.begin(name, args, summary, kind)
+        except Exception:  # noqa: BLE001 - transcript trouble (e.g. antivirus locking the chat file) must not fail the action
+            log.exception("sink.begin failed")
+            action_id = ""
         out: ToolOutput
         async with self._lock:
             try:
@@ -154,7 +162,11 @@ class OsTools:
             except Exception as e:  # pragma: no cover - defensive: never crash the MCP session
                 log.exception("tool %s failed", name)
                 out = ToolOutput(f"Error: {type(e).__name__}: {e}", is_error=True)
-        self.sink.finish(action_id, not out.is_error, out.text, out.shot, out.coord, out.detail)
+        try:
+            if action_id:
+                self.sink.finish(action_id, not out.is_error, out.text, out.shot, out.coord, out.detail)
+        except Exception:  # noqa: BLE001
+            log.exception("sink.finish failed")
         return out
 
     # ---- helpers -------------------------------------------------------------------
@@ -243,6 +255,21 @@ class OsTools:
         if not decision.approved:
             raise ToolError(f"The user DENIED this action ({decision.reason}). Do not perform it or work around the denial; ask the user how to proceed.")
 
+    _TERMINAL_EXES = {"powershell.exe", "pwsh.exe", "cmd.exe", "windowsterminal.exe", "wt.exe", "conhost.exe", "openconsole.exe", "powershell_ise.exe"}
+
+    async def _command_guard(self, text: str) -> None:
+        """Typing into a terminal or the Run box is the same as the powershell tool: it gets the same checks."""
+        if not (self.privacy and self.privacy.enabled):
+            return
+        w = await asyncio.to_thread(self.privacy.foreground_window)
+        if not w or not (w.exe.lower() in self._TERMINAL_EXES or w.title.strip().lower() == "run"):
+            return
+        why = powershell_blocked(text)
+        if why:
+            raise ToolError(f"Blocked by Privacy Guard: that text would run a command that {why}. It was not typed.")
+        risk = classify_powershell(text)
+        await self._approve(risk, "powershell", "Type a command into a terminal", text, ask_in_all_mode=True)
+
     async def _login_guard(self, what: str) -> None:
         """Typing into a password field, or into a sign-in window, ALWAYS needs the user's approval."""
         if not (self.privacy and self.privacy.enabled):
@@ -255,8 +282,9 @@ class OsTools:
             except Exception:  # noqa: BLE001
                 pass
         if not reason:
-            title = await asyncio.to_thread(self.privacy.foreground_title)
-            if is_login_window(title):
+            fw = await asyncio.to_thread(self.privacy.foreground_window)
+            title = fw.title if fw else ""
+            if is_login_window(title, fw.exe if fw else ""):
                 reason = f'the active window looks like a sign-in page ("{title[:80]}")'
         if reason:
             risk = Risk(level="high", reasons=[reason], category="login")
@@ -269,12 +297,15 @@ class OsTools:
         if self.approvals.mode == "never" and not guard_on:
             return
         label = None
+        lookup_failed = False
         if self.uia.available:
             try:
                 label = await self.uia.run(self.uia.label_at, px, py, timeout=1.5)
             except Exception:
-                label = None
+                lookup_failed = True  # UI Automation hung/failed: we cannot tell what is under the pointer
         risk = classify_ui_label(label)
+        if lookup_failed and guard_on and self.approvals.mode != "never":
+            risk = Risk(level="medium", reasons=["the app did not answer, so Claude can't tell what this click presses"], category="other")
         if risk.category != "login" and self.approvals.mode == "never":
             return
         if risk.category == "login" and not guard_on:
@@ -323,6 +354,7 @@ class OsTools:
             raise ToolError("'text' must be a non-empty string")
         if len(text) > 20_000:
             raise ToolError("text too long (max 20,000 characters); split it up or write it with PowerShell")
+        await self._command_guard(text)
         await self._login_guard("typing text")
         await self._approve(Risk(), "gui", f'Type "{_clip(text, 60)}"', text[:500], ask_in_all_mode=True)
         await asyncio.to_thread(self.ctl.type_text, text)
@@ -394,6 +426,10 @@ class OsTools:
             raise ToolError("'actions' must be a non-empty list")
         if len(items) > 25:
             raise ToolError("a batch may contain at most 25 actions")
+        cfg = self.settings()
+        if self.count + len(items) - 1 > cfg.max_actions:  # every sub-action counts, not just the batch call (a rejected batch costs nothing)
+            raise ToolError(f"This batch would exceed the action budget of {cfg.max_actions}. Do fewer actions and then summarise for the user.")
+        self.count += len(items) - 1
         log_lines: list[str] = []
         coord = None
         failed = False
@@ -412,6 +448,12 @@ class OsTools:
                 log_lines.append(f"{i}. FAILED: {e}")
                 failed = True
                 break
+            except Halted:
+                raise
+            except Exception as e:  # noqa: BLE001 - a driver error mid-batch must not hide what already ran
+                log_lines.append(f"{i}. FAILED: {type(e).__name__}: {e}")
+                failed = True
+                break
         if failed and i < len(items):
             log_lines.append(f"Remaining {len(items) - i} action(s) were NOT executed.")
         out = await self._result({"screenshot": True}, "\n".join(log_lines), coord)
@@ -420,14 +462,17 @@ class OsTools:
 
     async def _t_ui_snapshot(self, a: dict) -> ToolOutput:
         scope = a.get("scope", "foreground")
+        if scope != "windows":
+            await asyncio.to_thread(self._guard_window)  # a sensitive foreground window may not be inspected at all
         text = await self.uia.run(self.uia.snapshot, scope, int(a.get("max_elements", 200) or 200))
         return ToolOutput(text, detail=text[:3000])
 
     async def _t_ui_click(self, a: dict) -> ToolOutput:
+        await asyncio.to_thread(self._guard_window)
         eid = int(_num(a, "element_id"))
         if a.get("method") == "invoke":
-            node = await self.uia.run(self.uia.element, eid)
-            await self._approve(classify_ui_label(node.name), "gui", f'Invoke control "{node.name}"', node.name)
+            name = await self.uia.run(self.uia.name_of, eid)  # COM objects stay on the UIA thread
+            await self._approve(classify_ui_label(name), "gui", f'Invoke control "{name}"', name)
             name = await self.uia.run(self.uia.invoke, eid)
             return await self._result(a, f'Invoked "{name}".')
         cx, cy, name = await self.uia.run(self.uia.center, eid)
@@ -437,16 +482,27 @@ class OsTools:
         return await self._result(a, f'Clicked "{name}".', (mx, my))
 
     async def _t_ui_set_text(self, a: dict) -> ToolOutput:
+        await asyncio.to_thread(self._guard_window)
         eid = int(_num(a, "element_id"))
         text = a.get("text")
         if not isinstance(text, str):
             raise ToolError("'text' must be a string")
+        if self.privacy and self.privacy.enabled and await self.uia.run(self.uia.is_password, eid):
+            await self._approve(Risk(level="high", reasons=["the control is a password field"], category="login"), "login", f"Sign in / enter credentials: control [{eid}]", "Claude is about to fill a password field. Claude never sees what is typed there.")
         await self._login_guard(f"setting text of control [{eid}]")
         await self._approve(Risk(), "gui", f"Set text of control [{eid}]", text[:500])
         name = await self.uia.run(self.uia.set_text, eid, text)
         return await self._result(a, f'Set text of "{name}" ({len(text)} characters).')
 
+    def _guard_window(self) -> None:
+        """UI Automation can read every control of a window, so the window-level rules apply to it too."""
+        if self.privacy and self.privacy.enabled:
+            why = self.privacy.foreground_block_reason()
+            if why:
+                raise ToolError(f"Blocked by Privacy Guard: the foreground window is hidden ({why}). Tell the user you can't see or use it.")
+
     async def _t_ui_read(self, a: dict) -> ToolOutput:
+        await asyncio.to_thread(self._guard_window)
         text = await self.uia.run(self.uia.read, int(_num(a, "element_id")))
         return ToolOutput(text, detail=text[:2000])
 

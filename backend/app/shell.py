@@ -9,6 +9,7 @@ import threading
 import time
 from dataclasses import dataclass
 
+from .claude_cli import sanitized_env
 from .procutil import kill_tree, popen_flags
 from .safety import Halted, KillSwitch
 
@@ -59,12 +60,13 @@ def _truncate(text: str, limit: int) -> tuple[str, bool]:
 def run_command(argv: list[str], timeout: float, cwd: str | None, kill: KillSwitch, max_chars: int = MAX_OUTPUT_CHARS) -> ShellResult:
     """Blocking; run it in a worker thread. Honors the kill switch and the timeout."""
     start = time.monotonic()
-    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=cwd, **popen_flags())
+    # explicit, sanitised environment: no app secrets, no API-billing variables
+    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=cwd, env=sanitized_env(), **popen_flags())
     chunks: list[bytes] = []
 
     def reader() -> None:
         assert proc.stdout is not None
-        for block in iter(lambda: proc.stdout.read(4096), b""):
+        for block in iter(lambda: proc.stdout.read1(4096), b""):  # read1: partial chunks are kept even if a child holds the pipe open
             chunks.append(block)
 
     t = threading.Thread(target=reader, daemon=True)

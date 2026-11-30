@@ -502,13 +502,14 @@ def test_parse_auth_status_variants():
 
 
 def test_build_argv_is_gated_on_supported_flags(tmp_path):
-    full = claude_cli.CliInfo("claude", "1", frozenset({"--include-partial-messages", "--strict-mcp-config", "--tools", "--permission-mode", "--permission-prompts", "--disable-slash-commands", "--append-system-prompt-file", "--effort"}), help_text='choices: "dontAsk"')
+    full = claude_cli.CliInfo("claude", "1", frozenset({"--include-partial-messages", "--strict-mcp-config", "--tools", "--permission-mode", "--permission-prompts", "--disable-slash-commands", "--append-system-prompt-file", "--effort", "--setting-sources"}), help_text='choices: "dontAsk"')
     argv = claude_cli.build_run_argv(full, mcp_config=tmp_path / "m.json", allowed_tools=["mcp__osagent__click", "WebSearch"], system_prompt="x", prompt_file=tmp_path / "p.txt", model="opus", effort="high", resume_id="abc")
     assert argv[:2] == ["claude", "-p"] and "--include-partial-messages" in argv and "--strict-mcp-config" in argv
     assert argv[argv.index("--allowedTools") + 1] == "mcp__osagent__click,WebSearch"
     assert argv[argv.index("--permission-mode") + 1] == "dontAsk" and argv[argv.index("--resume") + 1] == "abc"
     assert argv[argv.index("--model") + 1] == "opus" and argv[argv.index("--effort") + 1] == "high"
     assert argv[argv.index("--tools") + 1] == "WebSearch,WebFetch"
+    assert argv[argv.index("--setting-sources") + 1] == "project,local"  # user hooks/plugins/env never leak into runs
     assert not any(a for a in argv if a in ("--api-key",))
     old = claude_cli.CliInfo("claude", "0.1", frozenset({"--append-system-prompt"}), help_text="")
     argv2 = claude_cli.build_run_argv(old, mcp_config=tmp_path / "m.json", allowed_tools=["a"], system_prompt="line1\nline2", prompt_file=None, effort="high")

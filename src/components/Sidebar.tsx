@@ -1,4 +1,4 @@
-import { AudioLines, MessageSquarePlus, Play, Plus, Settings as Cog, Trash2, Volume2, Zap } from 'lucide-react'
+import { AudioLines, Download, MessageSquarePlus, Play, Plus, Search, Settings as Cog, Trash2, Volume2, Zap } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { client } from '../lib/backend'
@@ -58,7 +58,11 @@ export function WorkflowDialog() {
 export function Sidebar() {
   const { chats, workflows, activeChatId, auth, settings, conn, agentState } = useStore(useShallow((s) => ({ chats: s.chats, workflows: s.workflows, activeChatId: s.activeChatId, auth: s.auth, settings: s.settings, conn: s.conn, agentState: s.agentState })))
   const setUi = useStore((s) => s.setUi)
-  const grouped = useMemo(() => group(chats), [chats])
+  const [query, setQuery] = useState('')
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const update = useStore((s) => s.update)
+  const filtered = useMemo(() => chats.filter((c) => c.title.toLowerCase().includes(query.trim().toLowerCase())), [chats, query])
+  const grouped = useMemo(() => group(filtered), [filtered])
   const busy = agentState !== 'idle'
   const initial = (auth?.email || 'C')[0].toUpperCase()
   const patch = (p: Record<string, unknown>) => client.send({ type: 'settings.set', patch: p })
@@ -77,6 +81,17 @@ export function Sidebar() {
         </button>
       </div>
 
+      {(update.state === 'ready' || update.state === 'downloading') && (
+        <div className="px-3 pb-2">
+          {update.state === 'ready' ? (
+            <button onClick={() => void window.api?.installUpdate()} className="no-drag flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent text-[15px] font-semibold text-accent-fg shadow-md transition hover:bg-accent-hover active:scale-[.98]">
+              <Download size={18} /> Update to v{update.version}
+            </button>
+          ) : (
+            <div className="rounded-xl border border-line bg-card px-3 py-2 text-[12.5px]">Downloading update… {update.percent ?? 0}%<div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-hover"><div className="h-full bg-accent" style={{ width: `${update.percent ?? 0}%` }} /></div></div>
+          )}
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         <div className="mb-1 mt-2 flex items-center justify-between px-3">
           <span className="text-[11.5px] font-semibold uppercase tracking-wide text-muted">Workflows</span>
@@ -99,15 +114,28 @@ export function Sidebar() {
         ))}
 
         <div className="mb-1 mt-5 px-3 text-[11.5px] font-semibold uppercase tracking-wide text-muted">Recents</div>
+        {chats.length > 3 && (
+          <label className="mx-1 mb-2 flex items-center gap-2 rounded-xl border border-line bg-card px-2.5 py-1.5 text-[13px]">
+            <Search size={14} className="text-muted" />
+            <input id="chat-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search chats (Ctrl+K)" aria-label="Search chats" className="selectable min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted" />
+          </label>
+        )}
         {grouped.length === 0 && <p className="px-3 py-1 text-[12.5px] text-muted">Your conversations will appear here.</p>}
         {grouped.map(([label, list]) => (
           <div key={label} className="mb-2">
             <div className="px-3 py-1 text-[11.5px] text-muted">{label}</div>
             {list.map((c) => (
               <div key={c.id} className={cx('group flex items-center rounded-xl pr-1.5 hover:bg-hover', c.id === activeChatId && 'bg-hover')}>
-                <button onClick={() => client.send({ type: 'chat.load', id: c.id })} className="min-w-0 flex-1 truncate px-3 py-1.5 text-left text-[13.5px]" title={c.title}>
-                  {c.title}
-                </button>
+                {renaming === c.id ? (
+                  <input autoFocus defaultValue={c.title} aria-label="Rename chat" onBlur={() => setRenaming(null)} onKeyDown={(e) => {
+                    if (e.key === 'Escape') setRenaming(null)
+                    if (e.key === 'Enter') { client.send({ type: 'chat.rename', id: c.id, title: (e.target as HTMLInputElement).value }); setRenaming(null) }
+                  }} className="selectable mx-1 my-0.5 min-w-0 flex-1 rounded-lg border border-accent bg-card px-2 py-1 text-[13.5px] outline-none" />
+                ) : (
+                  <button onClick={() => client.send({ type: 'chat.load', id: c.id })} onDoubleClick={() => setRenaming(c.id)} className="min-w-0 flex-1 truncate px-3 py-1.5 text-left text-[13.5px]" title={`${c.title} (double-click to rename)`}>
+                    {c.title}
+                  </button>
+                )}
                 <IconButton label="Delete chat" className="h-6 w-6 opacity-0 group-hover:opacity-100" onClick={() => client.send({ type: 'chat.delete', id: c.id })}>
                   <Trash2 size={13} />
                 </IconButton>

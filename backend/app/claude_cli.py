@@ -17,7 +17,7 @@ import shutil
 import sys
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
@@ -27,6 +27,7 @@ log = logging.getLogger("claude_cli")
 
 # Variables that would make Claude Code bill an API account / third-party provider instead of Pro.
 STRIP_ENV = (
+    "CLAUDE_OS_AGENT_TOKEN",  # defence in depth: never hand the control-socket token to a child process
     "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL",
     "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_VERTEX_PROJECT_ID", "ANTHROPIC_FOUNDRY_API_KEY", "ANTHROPIC_FOUNDRY_RESOURCE",
     "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "AWS_BEARER_TOKEN_BEDROCK",
@@ -325,6 +326,10 @@ def build_run_argv(
         argv += ["--permission-prompts", "none"]
     if info.has("--disable-slash-commands"):
         argv.append("--disable-slash-commands")
+    if info.has("--setting-sources"):
+        # Skip USER settings: a person's own hooks/plugins/CLAUDE.md/`env` block must not leak into agent runs
+        # (hooks inject text and add delay; an `env` block could even re-introduce an API key). Login is unaffected.
+        argv += ["--setting-sources", "project,local"]
     if prompt_file is not None and info.has("--append-system-prompt-file"):
         argv += ["--append-system-prompt-file", str(prompt_file)]
     elif info.has("--append-system-prompt"):

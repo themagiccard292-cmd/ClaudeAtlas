@@ -7,7 +7,6 @@ fake backend. All COM work is pinned to ONE worker thread (COM objects are threa
 from __future__ import annotations
 
 import asyncio
-import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Protocol
@@ -51,6 +50,7 @@ class UiaService:
         self.to_model = to_model
         self._elements: dict[int, UiaNode] = {}
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="uia")
+        self.hide_window: Callable[[str], bool] | None = None  # Privacy Guard: window titles that must not be listed/read
 
     @property
     def available(self) -> bool:
@@ -64,6 +64,7 @@ class UiaService:
         try:
             return await asyncio.wait_for(loop.run_in_executor(self._pool, lambda: fn(*args)), timeout=timeout)
         except asyncio.TimeoutError:
+            self._reset_pool()  # the hung call keeps its thread; later calls must not queue behind it
             raise ToolError("UI Automation timed out (the target app may be busy or hung)") from None
 
     # ---- snapshot ------------------------------------------------------------------
@@ -72,6 +73,8 @@ class UiaService:
             return self.list_windows()
         root = self.backend.root("foreground")
         self._elements = {}
+        if self.hide_window and self.hide_window(root.name or ""):
+            return "The foreground window is hidden by Privacy Guard (sensitive content). Its controls cannot be inspected; tell the user you can't see it."
         lines: list[str] = []
         l, t, r, b = root.rect
         ml, mt = self.to_model(l, t)
@@ -137,6 +140,8 @@ class UiaService:
             try:
                 if not (w.name or "").strip():
                     continue
+                if self.hide_window and self.hide_window(w.name):
+                    continue
                 l, t, r, b = w.rect
                 if r - l <= 0 or b - t <= 0:
                     continue
@@ -193,11 +198,27 @@ class UiaService:
         w.focus()
         return w.name
 
+    def _reset_pool(self) -> None:
+        old, self._pool = self._pool, ThreadPoolExecutor(max_workers=1, thread_name_prefix="uia")
+        old.shutdown(wait=False, cancel_futures=True)
+
+    def name_of(self, element_id: int) -> str:
+        return self.element(element_id).name
+
+    def is_password(self, element_id: int) -> bool:
+        return bool(getattr(self.element(element_id), "is_password", False))
+
     def call_sync(self, fn, *args, timeout: float = 0.8):
         """Run a UIA call on the COM thread from a plain worker thread (used by the screen masker)."""
         if not self.backend:
             raise ToolError("UI Automation unavailable")
-        return self._pool.submit(lambda: fn(*args)).result(timeout=timeout)
+        fut = self._pool.submit(lambda: fn(*args))
+        try:
+            return fut.result(timeout=timeout)
+        except Exception:
+            if not fut.done():
+                self._reset_pool()  # timed out: abandon the stuck worker
+            raise
 
     def focused_is_password(self) -> bool:
         try:

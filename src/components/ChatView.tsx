@@ -1,5 +1,5 @@
 import { AlertTriangle, Bookmark, Camera, Check, ChevronRight, Globe, Info, Keyboard, LoaderCircle, MousePointerClick, ScanSearch, ShieldCheck, Terminal, Wrench, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { client } from '../lib/backend'
 import { useStore } from '../store'
 import type { ActionKind, Item } from '../types'
@@ -40,7 +40,7 @@ function Thumb({ item }: { item: Item }) {
   )
 }
 
-function ActionRow({ item }: { item: Item }) {
+const ActionRow = memo(function ActionRow({ item }: { item: Item }) {
   const [open, setOpen] = useState(false)
   const hasDetail = !!(item.shot || item.detail || item.output || (item.input && Object.keys(item.input).length))
   const inputText = useMemo(() => (item.input && Object.keys(item.input).length ? JSON.stringify(item.input, null, 2) : ''), [item.input])
@@ -74,7 +74,7 @@ function ActionRow({ item }: { item: Item }) {
       )}
     </div>
   )
-}
+})
 
 function ActionGroup({ items, live }: { items: Item[]; live: boolean }) {
   const [open, setOpen] = useState(live)
@@ -106,7 +106,7 @@ function ActionGroup({ items, live }: { items: Item[]; live: boolean }) {
   )
 }
 
-function UserBubble({ item }: { item: Item }) {
+const UserBubble = memo(function UserBubble({ item }: { item: Item }) {
   const setUi = useStore((s) => s.setUi)
   return (
     <div className="group rise flex flex-col items-end">
@@ -116,9 +116,9 @@ function UserBubble({ item }: { item: Item }) {
       </button>
     </div>
   )
-}
+})
 
-function AssistantMessage({ item }: { item: Item }) {
+const AssistantMessage = memo(function AssistantMessage({ item }: { item: Item }) {
   return (
     <div className="rise flex gap-3">
       <ClaudeMark size={20} className="mt-[3px]" />
@@ -127,7 +127,7 @@ function AssistantMessage({ item }: { item: Item }) {
       </div>
     </div>
   )
-}
+})
 
 function SystemNote({ item }: { item: Item }) {
   const error = item.level === 'error'
@@ -183,6 +183,10 @@ export function ChatView() {
   const stick = useRef(true)
   const blocks = useMemo(() => groupItems(items), [items])
   const live = agentState !== 'idle' && runningChat === activeChat
+
+  useEffect(() => {
+    stick.current = true // a different chat opened: start at its latest message
+  }, [activeChat])
 
   useLayoutEffect(() => {
     const el = scroller.current

@@ -116,7 +116,7 @@ export function SignIn() {
         )}
 
         <p className="mx-auto mt-8 max-w-[380px] text-[12px] leading-relaxed text-muted">
-          Sign-in uses Anthropic’s official flow. This app never sees your password, session cookies or tokens, and never uses an API key.
+          Claude OS Agent · By DZA devs. Sign-in uses Anthropic’s official flow. This app never sees your password, session cookies or tokens, and never uses an API key.
         </p>
       </div>
     </div>

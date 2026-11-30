@@ -71,6 +71,14 @@ export class BackendManager extends EventEmitter {
   }
 
   async start(): Promise<void> {
+    try {
+      await this.startInner()
+    } catch (e) {
+      this.setInfo({ status: 'failed', error: `Could not start the OS-control engine: ${e instanceof Error ? e.message : String(e)}` })
+    }
+  }
+
+  private async startInner(): Promise<void> {
     this.stopping = false
     const port = await getFreePort()
     // A fresh random secret per launch: only this app's windows can talk to the backend.
@@ -80,7 +88,9 @@ export class BackendManager extends EventEmitter {
     const { command, args, cwd } = resolveBackendCommand()
     fs.mkdirSync(path.join(this.dataDir, 'logs'), { recursive: true })
     this.logStream?.end()
-    this.logStream = fs.createWriteStream(path.join(this.dataDir, 'logs', 'sidecar.log'), { flags: 'a' })
+    const log = fs.createWriteStream(path.join(this.dataDir, 'logs', 'sidecar.log'), { flags: 'a' })
+    log.on('error', () => undefined) // a locked/full log file must never crash the app
+    this.logStream = log
 
     const child = spawn(command, [...args, '--port', String(port), '--data-dir', this.dataDir, '--parent-pid', String(process.pid)], {
       cwd,
@@ -89,9 +99,14 @@ export class BackendManager extends EventEmitter {
       env: { ...process.env, CLAUDE_OS_AGENT_TOKEN: token, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1' },
     })
     this.child = child
-    child.stdout?.on('data', (d) => this.logStream?.write(d))
-    child.stderr?.on('data', (d) => this.logStream?.write(d))
-    child.on('error', (err) => this.setInfo({ status: 'failed', error: `Could not start the OS-control engine: ${err.message}` }))
+    const write = (d: Buffer) => { const l = this.logStream; if (l && l.writable) l.write(d) }
+    child.stdout?.on('data', write)
+    child.stderr?.on('data', write)
+    let spawnFailed = false
+    child.on('error', (err) => {
+      spawnFailed = true
+      this.setInfo({ status: 'failed', error: `Could not start the OS-control engine: ${err.message}` })
+    })
     child.on('exit', (code, signal) => {
       if (this.child !== child) return
       this.child = null
@@ -107,7 +122,7 @@ export class BackendManager extends EventEmitter {
 
     const deadline = Date.now() + 45_000
     while (Date.now() < deadline) {
-      if (this.child !== child) return // exited / replaced while waiting
+      if (this.child !== child || spawnFailed) return // exited / replaced / failed to spawn while waiting
       if (await healthy(port)) {
         this.restarts = 0
         this.setInfo({ status: 'ready', error: undefined })
@@ -134,6 +149,7 @@ export class BackendManager extends EventEmitter {
       /* already gone */
     }
     this.logStream?.end()
+    this.logStream = null // late pipe data must not write to an ended stream
     this.setInfo({ status: 'stopped' })
   }
 

@@ -32,6 +32,8 @@ _ALIASES = {
     "arrowup": "up", "arrowdown": "down", "arrowleft": "left", "arrowright": "right",
     "caps_lock": "capslock", "capslock": "capslock", "num_lock": "numlock", "scroll_lock": "scrolllock",
     "print": "printscreen", "printscreen": "printscreen", "prtsc": "printscreen", "pause": "pause",
+    "winleft": "win", "winright": "win", "lwin": "win", "rwin": "win", "ctrlleft": "ctrl", "ctrlright": "ctrl", "lctrl": "ctrl", "rctrl": "ctrl",
+    "altleft": "alt", "altright": "alt", "lalt": "alt", "ralt": "alt", "shiftleft": "shift", "shiftright": "shift", "lshift": "shift", "rshift": "shift",
     "plus": "+", "minus": "-", "comma": ",", "period": ".", "slash": "/", "backslash": "\\",
 }
 MODIFIERS = {"ctrl", "alt", "shift", "win"}

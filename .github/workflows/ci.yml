@@ -1,0 +1,40 @@
+name: CI (checks on every pull request)
+
+# Re-checks everything on every PR and every push to main: type checks, builds, and the full backend test suite.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip, cache-dependency-path: backend/requirements.txt }
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
+      - name: Install Python dependencies (test subset; Windows-only libraries are exercised through fakes)
+        run: pip install fastapi "uvicorn[standard]" websockets pydantic psutil pillow mss edge-tts pytest pytest-asyncio httpx pyflakes
+
+      - name: Python static analysis (undefined names)
+        run: python -m pyflakes backend/app | grep -E "undefined name|redefinition of unused" && exit 1 || true
+
+      - name: Type-check renderer and Electron
+        run: npm run typecheck
+
+      - name: Build renderer and Electron main process
+        run: npm run build:renderer && npm run build:electron
+
+      - name: Backend tests
+        run: npm run test:backend
