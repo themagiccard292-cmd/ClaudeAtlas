@@ -25,7 +25,7 @@ export function Hud() {
   return (
     <div className="flex h-full w-full items-center justify-center p-[10px]">
       <div className="flex h-[60px] w-full items-center gap-3 rounded-full border border-white/10 bg-[#1f1e1d]/95 pl-4 pr-2 text-[#f5f4ee] shadow-[0_8px_30px_rgba(0,0,0,.45)] backdrop-blur-md">
-        <span className={`h-3 w-3 shrink-0 rounded-full ${approval ? 'bg-amber-400' : paused ? 'bg-sky-400' : 'pulse-ring bg-[#d97757]'}`} />
+        <span className={`h-3 w-3 shrink-0 rounded-full ${approval ? 'bg-amber-400' : paused ? 'bg-sky-400' : 'pulse-ring bg-accent'}`} />
         <div className="drag min-w-0 flex-1 cursor-move leading-tight" title="Drag to move">
           <div className="truncate text-[13px] font-medium" title={status}>{status}</div>
           <div className="mt-0.5 flex items-center gap-2 text-[11px] text-white/55">
@@ -38,11 +38,11 @@ export function Hud() {
             )}
           </div>
         </div>
-        {!approval && <Visualizer level={voice.level} active={talking || agentState === 'running'} bars={16} height={24} className="no-drag hidden w-[88px] sm:flex" color="#d97757" />}
+        {!approval && <Visualizer level={voice.level} active={talking || agentState === 'running'} bars={16} height={24} className="no-drag hidden w-[88px] sm:flex" color="var(--c-accent)" />}
         {approval ? (
           <div className="no-drag flex shrink-0 items-center gap-1.5">
             <button onClick={() => respond(approval.id, false)} className="h-10 rounded-full bg-white/10 px-4 text-[13px] font-medium hover:bg-white/20">Deny</button>
-            <button onClick={() => respond(approval.id, true)} className="h-10 rounded-full bg-[#d97757] px-4 text-[13px] font-semibold text-[#1f1e1d] hover:brightness-110">Approve</button>
+            <button onClick={() => respond(approval.id, true)} className="h-10 rounded-full bg-accent px-4 text-[13px] font-semibold text-accent-fg hover:brightness-110">Approve</button>
           </div>
         ) : (
           <button

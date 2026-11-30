@@ -7,6 +7,24 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '1.5.0',
+    title: 'Make it yours — themes, schedules, command palette',
+    items: [
+      'New Appearance settings: accent colour palette (or pick any colour), four styles (Warm, Cool, Neutral, High contrast), text size, chat font, compact density, screen-glow colour and Mini-HUD position.',
+      'Scheduled workflows: run a saved workflow at a set time on the days you choose (click the clock next to a workflow).',
+      'Command palette: press Ctrl+Shift+P to find and run anything — switch theme, open a chat, run a workflow, change settings.',
+      'Desktop notifications when Claude finishes, needs your approval, or a scheduled task starts (only while the window is in the background).',
+    ],
+  },
+  {
+    version: '1.4.1',
+    title: 'Speech recognition fix',
+    items: [
+      'Fixed “Speech recognition failed: open() got an unexpected keyword argument ‘metadata_errors’” — talking to Claude works again.',
+      'Download page: every version is now on the GitHub Releases page (installer or portable).',
+    ],
+  },
+  {
     version: '1.4.0',
     title: 'Voice fixes, search, shortcuts and a bigger update button',
     items: [

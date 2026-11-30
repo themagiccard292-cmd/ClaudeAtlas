@@ -631,3 +631,42 @@ async def test_focus_is_restored_after_an_approval_answer():
     await asyncio.sleep(0.05)
     mgr.resolve(next(iter(mgr._pending)), True)
     assert (await task).approved and calls == ["hwnd-123"]
+
+
+# ---------------------------------------------------------------- speech: PyAV 19 regression ("metadata_errors")
+def _wav(samples, rate=16000, channels=1, width=2):
+    import struct
+    pcm = b"".join(struct.pack("<h", s) for s in samples)
+    return b"RIFF" + struct.pack("<I", 36 + len(pcm)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, channels, rate, rate * channels * width, channels * width, width * 8) + b"data" + struct.pack("<I", len(pcm)) + pcm
+
+
+def test_wav_is_decoded_without_pyav():
+    np = pytest.importorskip("numpy")
+    a = voice.wav_to_array(_wav([0, 16384, -16384, 32767]))
+    assert a.dtype == np.float32 and a.shape == (4,) and abs(a[1] - 0.5) < 1e-6 and abs(a[2] + 0.5) < 1e-6
+    st = voice.wav_to_array(_wav([1000, 3000, -1000, -3000], channels=2))   # stereo is averaged to mono
+    assert st.shape == (2,) and abs(st[0] - (2000 / 32768)) < 1e-6
+    assert voice.wav_to_array(_wav([1, 2, 3], rate=44100)) is None          # other rates fall back to the library decoder
+    assert voice.wav_to_array(b"not a wav at all") is None
+
+
+def test_transcribe_passes_an_array_never_the_pyav_path(tmp_path):
+    np = pytest.importorskip("numpy")
+
+    class Seg:
+        text, no_speech_prob = " open notepad ", 0.0
+
+    class FakeModel:
+        def transcribe(self, audio, **kw):
+            self.got = audio
+            return [Seg()], None
+
+    st = voice.SpeechToText(tmp_path, lambda: "tiny.en", lambda: "en")
+    st._model, st._loaded_name = FakeModel(), "tiny.en"
+    assert st.transcribe(_wav([100] * 1600)) == "open notepad"
+    assert isinstance(st._model.got, np.ndarray) and st._model.got.dtype == np.float32   # not a BytesIO: PyAV is never called
+
+
+def test_pyav_is_pinned_below_the_release_that_broke_speech_recognition():
+    reqs = (__import__("pathlib").Path(__file__).parents[1] / "requirements.txt").read_text()
+    assert "av>=11,<19" in reqs

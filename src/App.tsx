@@ -15,6 +15,10 @@ import { Sidebar, WorkflowDialog } from './components/Sidebar'
 import { ClaudeMark, IconButton, cx } from './components/ui'
 import { client } from './lib/backend'
 import { liveBus } from './lib/live'
+import { applyAppearance, chromeColors } from './lib/theme'
+import { notifyFromEvent } from './lib/notify'
+import { CommandPalette } from './components/CommandPalette'
+import { ScheduleDialog } from './components/ScheduleDialog'
 import { voice } from './lib/voice'
 import { useStore } from './store'
 import type { BackendInfo } from './types'
@@ -39,6 +43,7 @@ function useBootstrap(): void {
     client.onEvent = (e) => {
       if (isMain()) voice.handleBackendEvent(e)
       liveBus.handle(e)
+      if (isMain()) notifyFromEvent(e)
       st().handleEvent(e)
       if (e.type === 'ready' && isMain()) {
         const id = st().activeChatId
@@ -71,15 +76,23 @@ function useThemeAndHud(): void {
   const hudEnabled = useStore((s) => s.settings.hud_enabled)
   const agentState = useStore((s) => s.agentState)
   const hotkeys = useStore((s) => s.ready?.hotkeys)
+  const { accent, surface, fontScale, chatFont, density } = useStore(useShallow((s) => ({ accent: s.settings.accent, surface: s.settings.surface, fontScale: s.settings.font_scale, chatFont: s.settings.chat_font, density: s.settings.density })))
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const apply = () => document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && mq.matches))
+    const apply = () => {
+      const dark = theme === 'dark' || (theme === 'system' && mq.matches)
+      document.documentElement.classList.toggle('dark', dark)
+      applyAppearance({ accent, surface, font_scale: fontScale, chat_font: chatFont, density }, dark, isMain())
+      // keep the native title-bar buttons in the same colour as the chosen surface (main window only)
+      const c = isMain() && settingsLoaded ? chromeColors() : null
+      if (c) void window.api?.setChrome?.(c.bg, c.fg)
+    }
     apply()
     if (isMain() && settingsLoaded) void window.api?.setTheme(theme) // HUD/overlay start with defaults: never push them to the main process
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
-  }, [theme, settingsLoaded])
+  }, [theme, settingsLoaded, accent, surface, fontScale, chatFont, density])
 
   useEffect(() => {
     if (isMain()) void voice.setHandsFree(handsFree) // HUD/overlay windows must NOT open their own microphones
@@ -121,6 +134,7 @@ function useThemeAndHud(): void {
   // While Claude acts: Mini-HUD pill, floating live view and Claude's on-screen cursor (the main window steps aside)
   const liveMode = useStore((s) => s.settings.live_view)
   const agentCursor = useStore((s) => s.settings.agent_cursor || s.settings.screen_glow)
+  const hudPosition = useStore((s) => s.settings.hud_position)
   useEffect(() => {
     if (!window.api || !isMain()) return
     const active = agentState === 'running' || agentState === 'paused'
@@ -129,8 +143,9 @@ function useThemeAndHud(): void {
       hud: hudEnabled,
       overlay: agentCursor,
       minimizeMain: liveMode !== 'panel' && hudEnabled,
+      hudPosition,
     })
-  }, [agentState, hudEnabled, liveMode, agentCursor])
+  }, [agentState, hudEnabled, liveMode, agentCursor, hudPosition])
 }
 
 function Splash({ error, action }: { text?: string; error?: string; action?: () => void }) {
@@ -218,6 +233,8 @@ function Shell() {
   const showPanel = liveMode !== 'off' && (livePanel || (liveMode === 'panel' && agentState !== 'idle'))
   const whatsNew = useStore((s) => s.ui.whatsNew)
   const items = useStore((s) => s.items)
+  const palette = useStore((s) => s.ui.palette)
+  const scheduleFor = useStore((s) => s.ui.scheduleFor)
 
   // show "What's new" once per version (first launch after an update)
   useEffect(() => {
@@ -239,7 +256,8 @@ function Shell() {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
       const k = e.key.toLowerCase()
-      if (k === 'n') { e.preventDefault(); useStore.getState().newChat() }
+      if (k === 'p' && e.shiftKey) { e.preventDefault(); setUi({ palette: !useStore.getState().ui.palette }) }
+      else if (k === 'n') { e.preventDefault(); useStore.getState().newChat() }
       else if (k === 'b') { e.preventDefault(); setUi({ sidebarOpen: !useStore.getState().ui.sidebarOpen }) }
       else if (k === ',') { e.preventDefault(); setUi({ settingsOpen: true, settingsTab: 'general' }) }
       else if (k === 'k') { e.preventDefault(); setUi({ sidebarOpen: true }); setTimeout(() => document.getElementById('chat-search')?.focus(), 50) }
@@ -292,6 +310,8 @@ function Shell() {
       {settingsOpen && <SettingsModal />}
       {whatsNew && ready && <WhatsNew version={ready.version} onClose={closeWhatsNew} />}
       {workflowDraft && <WorkflowDialog />}
+      {scheduleFor && <ScheduleDialog workflowId={scheduleFor} />}
+      {palette && <CommandPalette />}
       <ApprovalModal />
       <UpdateBanner />
       <Toasts />

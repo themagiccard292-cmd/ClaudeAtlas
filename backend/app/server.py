@@ -25,6 +25,7 @@ from .hudshield import HudShield
 from .input_control import InputController, InputDriver, ToolError
 from .live import LiveStreamer
 from .privacy import PrivacyGuard
+from .scheduler import ScheduleStore, Scheduler
 from .safety import parse_voice_decision
 from .winlist import list_windows
 from .mcp_server import McpHandler, mount_mcp
@@ -85,6 +86,8 @@ class Services:
     cli: CliManager
     stt: SpeechToText
     live: LiveStreamer
+    schedules: ScheduleStore
+    scheduler: Scheduler
     mcp: McpHandler
     ws_token: str
     mcp_token: str
@@ -181,13 +184,15 @@ def create_services(data_dir: Path, *, ws_token: str, mcp_token: str, drivers: D
     sink.runner = runner
     stt = SpeechToText(paths.models, lambda: settings.value.stt_model, lambda: settings.value.stt_language)
     live = LiveStreamer(hub, screen_driver.grab, lambda: settings.value)
+    schedules = ScheduleStore(paths.root / "schedules.json")
+    scheduler = Scheduler(schedules, workflows, chats, runner, hub)
 
     holder: dict[str, int] = {"port": port}
 
     def svc_port() -> int:
         return holder["port"]
 
-    svc = Services(paths, settings, hub, kill, approvals, chats, workflows, controller, screen, uia, tools, runner, cli, stt, live, McpHandler(tools), ws_token, mcp_token, port=port, os_errors=os_errors)
+    svc = Services(paths, settings, hub, kill, approvals, chats, workflows, controller, screen, uia, tools, runner, cli, stt, live, schedules, scheduler, McpHandler(tools), ws_token, mcp_token, port=port, os_errors=os_errors)
     svc._port_holder = holder  # type: ignore[attr-defined]
 
     if drivers.hotkeys:
@@ -218,12 +223,14 @@ def create_app(svc: Services) -> FastAPI:
         hub.bind_loop(asyncio.get_running_loop())
         svc.runner._loop = asyncio.get_running_loop()
         svc.live.start()
+        svc.scheduler.start()
         if svc.hotkeys:
             svc.hotkeys_ok = await asyncio.to_thread(svc.hotkeys.start)
         svc.runner.on_finished = lambda chat_id, status, text: _maybe_speak(svc, chat_id, status, text)
         yield
         await svc.runner.stop("app closing")
         await svc.live.stop()
+        await svc.scheduler.stop()
         if svc.hotkeys:
             svc.hotkeys.stop()
         with contextlib.suppress(OSError):  # the per-launch MCP token must not outlive this process
@@ -299,6 +306,7 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
         hub.send_to(client, "settings", settings=svc.settings.value.model_dump())
         hub.send_to(client, "chats", chats=svc.chats.list())
         hub.send_to(client, "workflows", workflows=svc.workflows.list())
+        hub.send_to(client, "schedules", schedules=svc.schedules.list())
         hub.send_to(client, "state", state=runner.state, chat_id=runner.run.chat["id"] if runner.run else None)
         for p in svc.approvals.pending():
             hub.send_to(client, "approval.request", **p)
@@ -397,7 +405,19 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
     elif t == "workflows.save":
         svc.workflows.save(str(msg.get("name", "")), str(msg.get("prompt", "")), msg.get("id"))
         hub.emit("workflows", workflows=svc.workflows.list())
+    elif t == "schedules.save":
+        try:
+            svc.schedules.save({k: msg.get(k) for k in ("workflow_id", "time", "days", "enabled")} | {"enabled": msg.get("enabled", True)}, msg.get("id"))
+        except (ValueError, TypeError) as e:
+            hub.send_to(client, "error", message=f"Invalid schedule: {e}")
+            return
+        hub.emit("schedules", schedules=svc.schedules.list())
+    elif t == "schedules.delete":
+        svc.schedules.delete(str(msg.get("id", "")))
+        hub.emit("schedules", schedules=svc.schedules.list())
     elif t == "workflows.delete":
+        svc.schedules.delete_for_workflow(str(msg.get("id", "")))
+        hub.emit("schedules", schedules=svc.schedules.list())
         svc.workflows.delete(str(msg.get("id", "")))
         hub.emit("workflows", workflows=svc.workflows.list())
     elif t == "workflows.run":

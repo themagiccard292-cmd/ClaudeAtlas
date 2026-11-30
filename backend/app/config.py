@@ -22,6 +22,17 @@ def default_data_dir() -> Path:
 
 
 class Settings(BaseModel):
+    @field_validator("accent", "glow_color", mode="before")
+    @classmethod
+    def _hex_or_empty(cls, v):
+        import re
+
+        if v in ("", None):
+            return ""
+        if not isinstance(v, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", v):
+            raise ValueError("colour must be empty or #RRGGBB")
+        return v.upper()
+
     @field_validator("live_view", mode="before")
     @classmethod
     def _migrate_live_view(cls, v):
@@ -45,6 +56,15 @@ class Settings(BaseModel):
     blocked_keywords: str = ""  # extra comma-separated window/URL words to hide
     draw_cursor: bool = True
     hud_enabled: bool = True
+    # --- appearance (v1.5)
+    accent: str = ""  # "" = default terracotta, else "#RRGGBB"
+    surface: Literal["warm", "cool", "neutral", "contrast"] = "warm"
+    font_scale: Literal["small", "medium", "large", "xlarge"] = "medium"
+    chat_font: Literal["sans", "serif"] = "sans"
+    density: Literal["comfortable", "compact"] = "comfortable"
+    glow_color: str = ""  # "" = orange, else "#RRGGBB"
+    hud_position: Literal["bottom", "top"] = "bottom"
+    notifications: bool = True
     # --- live view (v1.1)
     live_view: Literal["panel", "off"] = "off"
     live_fps: int = Field(10, ge=2, le=20)

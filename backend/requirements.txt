@@ -17,4 +17,6 @@ comtypes>=1.4; sys_platform == "win32"
 
 # --- 100% keyless voice ---
 faster-whisper>=1.0     # local speech-to-text (downloads the chosen model once, then works offline)
+av>=11,<19              # PyAV 19 removed `metadata_errors`, which faster-whisper still passes -> "open() got an unexpected keyword argument"
+numpy>=1.24
 edge-tts>=6.1           # text-to-speech via the Edge read-aloud service (no key)

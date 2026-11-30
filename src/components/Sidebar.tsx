@@ -1,10 +1,11 @@
-import { AudioLines, Download, MessageSquarePlus, Play, Plus, Search, Settings as Cog, Trash2, Volume2, Zap } from 'lucide-react'
+import { AudioLines, Clock, Download, MessageSquarePlus, Play, Plus, Search, Settings as Cog, Trash2, Volume2, Zap } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { client } from '../lib/backend'
 import { voice } from '../lib/voice'
 import { useStore } from '../store'
 import type { ChatMeta } from '../types'
+import { describeSchedule } from './ScheduleDialog'
 import { Badge, Button, IconButton, Modal, Toggle, cx } from './ui'
 
 function group(chats: ChatMeta[]): Array<[string, ChatMeta[]]> {
@@ -56,7 +57,7 @@ export function WorkflowDialog() {
 }
 
 export function Sidebar() {
-  const { chats, workflows, activeChatId, auth, settings, conn, agentState } = useStore(useShallow((s) => ({ chats: s.chats, workflows: s.workflows, activeChatId: s.activeChatId, auth: s.auth, settings: s.settings, conn: s.conn, agentState: s.agentState })))
+  const { chats, workflows, schedules, activeChatId, auth, settings, conn, agentState } = useStore(useShallow((s) => ({ chats: s.chats, workflows: s.workflows, schedules: s.schedules, activeChatId: s.activeChatId, auth: s.auth, settings: s.settings, conn: s.conn, agentState: s.agentState })))
   const setUi = useStore((s) => s.setUi)
   const [query, setQuery] = useState('')
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -100,18 +101,27 @@ export function Sidebar() {
           </IconButton>
         </div>
         {workflows.length === 0 && <p className="px-3 py-1 text-[12.5px] text-muted">Save a prompt you reuse, then run it in one click.</p>}
-        {workflows.map((w) => (
-          <div key={w.id} className="group flex items-center gap-1 rounded-xl px-3 py-1.5 hover:bg-hover">
-            <Zap size={14} className="shrink-0 text-accent" />
-            <span className="min-w-0 flex-1 truncate text-[13.5px]" title={w.prompt}>{w.name}</span>
-            <IconButton label={`Run ${w.name}`} className="h-6 w-6 opacity-0 group-hover:opacity-100" disabled={busy} onClick={() => client.send({ type: 'workflows.run', id: w.id })}>
-              <Play size={13} />
-            </IconButton>
-            <IconButton label={`Delete ${w.name}`} className="h-6 w-6 opacity-0 group-hover:opacity-100" onClick={() => client.send({ type: 'workflows.delete', id: w.id })}>
-              <Trash2 size={13} />
-            </IconButton>
-          </div>
-        ))}
+        {workflows.map((w) => {
+          const sch = schedules.find((x) => x.workflow_id === w.id)
+          return (
+            <div key={w.id} className="group flex items-center gap-1 rounded-xl px-3 py-1.5 hover:bg-hover">
+              <Zap size={14} className="shrink-0 text-accent" />
+              <span className="min-w-0 flex-1" title={w.prompt}>
+                <span className="block truncate text-[13.5px]">{w.name}</span>
+                {sch && <span className={cx('flex items-center gap-1 text-[11px]', sch.enabled ? 'text-accent' : 'text-muted line-through')}><Clock size={10} /> {describeSchedule(sch.days, sch.time)}</span>}
+              </span>
+              <IconButton label={`Schedule ${w.name}`} className={cx('h-6 w-6', sch ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')} onClick={() => setUi({ scheduleFor: w.id })}>
+                <Clock size={13} />
+              </IconButton>
+              <IconButton label={`Run ${w.name}`} className="h-6 w-6 opacity-0 group-hover:opacity-100" disabled={busy} onClick={() => client.send({ type: 'workflows.run', id: w.id })}>
+                <Play size={13} />
+              </IconButton>
+              <IconButton label={`Delete ${w.name}`} className="h-6 w-6 opacity-0 group-hover:opacity-100" onClick={() => client.send({ type: 'workflows.delete', id: w.id })}>
+                <Trash2 size={13} />
+              </IconButton>
+            </div>
+          )
+        })}
 
         <div className="mb-1 mt-5 px-3 text-[11.5px] font-semibold uppercase tracking-wide text-muted">Recents</div>
         {chats.length > 3 && (

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { BackendEvent, ConnState } from './lib/backend'
-import type { UpdateStatus, AgentState, Approval, AuthStatus, BackendInfo, Chat, ChatMeta, Item, ReadyInfo, Settings, Toast, VoiceMode, Workflow } from './types'
+import type { UpdateStatus, AgentState, Approval, AuthStatus, BackendInfo, Chat, ChatMeta, Item, ReadyInfo, Schedule, Settings, Toast, VoiceMode, Workflow } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
@@ -18,6 +18,14 @@ export const DEFAULT_SETTINGS: Settings = {
   blocked_keywords: '',
   draw_cursor: true,
   hud_enabled: true,
+  accent: '',
+  surface: 'warm',
+  font_scale: 'medium',
+  chat_font: 'sans',
+  density: 'comfortable',
+  glow_color: '',
+  hud_position: 'bottom',
+  notifications: true,
   live_view: 'off',
   live_fps: 10,
   live_width: 960,
@@ -51,6 +59,7 @@ interface State {
   update: UpdateStatus
   chats: ChatMeta[]
   workflows: Workflow[]
+  schedules: Schedule[]
   activeChatId: string | null
   items: Item[]
   agentState: AgentState
@@ -59,7 +68,7 @@ interface State {
   voice: { mode: VoiceMode; level: number; micError: string; lastTranscript: string; modelState: 'idle' | 'loading' | 'ready' | 'error'; modelMessage: string }
   hud: { status: string; steps: number }
   toasts: Toast[]
-  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean }
+  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; palette: boolean; scheduleFor: string | null }
 
   setUpdate(u: UpdateStatus): void
   setConn(c: ConnState): void
@@ -85,6 +94,7 @@ export const useStore = create<State>((set, get) => ({
   update: { state: 'idle' },
   chats: [],
   workflows: [],
+  schedules: [],
   activeChatId: null,
   items: [],
   agentState: 'idle',
@@ -93,7 +103,7 @@ export const useStore = create<State>((set, get) => ({
   voice: { mode: 'idle', level: 0, micError: '', lastTranscript: '', modelState: 'idle', modelMessage: '' },
   hud: { status: '', steps: 0 },
   toasts: [],
-  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false },
+  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, palette: false, scheduleFor: null },
 
   setUpdate: (update) => set({ update }),
   setConn: (conn) => set({ conn }),
@@ -149,6 +159,11 @@ export const useStore = create<State>((set, get) => ({
       }
       case 'workflows':
         set({ workflows: e.workflows as Workflow[] })
+        break
+      case 'schedules':
+        set({ schedules: e.schedules as Schedule[] })
+        // a deleted workflow can no longer be scheduled
+        if (s.ui.scheduleFor) set({ ui: { ...s.ui, scheduleFor: null } })
         break
       case 'chat.opened': {
         const chat = e.chat as Chat

@@ -11,7 +11,9 @@ declare global {
       onBackendStatus(cb: (info: BackendInfo) => void): Unsub
       openExternal(url: string): Promise<void>
       setTheme(theme: 'light' | 'dark' | 'system'): Promise<void>
-      setRunUi(o: { active: boolean; hud: boolean; overlay: boolean; minimizeMain: boolean }): Promise<void>
+      setRunUi(o: { active: boolean; hud: boolean; overlay: boolean; minimizeMain: boolean; hudPosition: 'bottom' | 'top' }): Promise<void>
+      setChrome?(bg: string, fg: string): Promise<void>
+      notify?(title: string, body: string): Promise<void>
       setApprovalKeys(armed: boolean): Promise<void>
       onApprovalKey(cb: (approve: boolean) => void): Unsub
       onUpdateStatus(cb: (s: UpdateStatus) => void): Unsub

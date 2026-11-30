@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeTheme, screen, session, shell } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeTheme, Notification, screen, session, shell } from 'electron'
 import * as path from 'path'
 import { autoUpdater } from 'electron-updater'
 import { BackendManager } from './backend'
@@ -17,7 +17,9 @@ const palette = {
   light: { bg: '#F5F4EF', fg: '#3D3D3A' },
   dark: { bg: '#262624', fg: '#C2C0B6' },
 }
-const effective = () => (nativeTheme.shouldUseDarkColors ? palette.dark : palette.light)
+// Title-bar colours chosen by the renderer to match the surface style (null = built-in palette)
+let chrome: { bg: string; fg: string } | null = null
+const effective = () => chrome ?? (nativeTheme.shouldUseDarkColors ? palette.dark : palette.light)
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
@@ -143,6 +145,7 @@ function createOverlay(): BrowserWindow {
 }
 
 const wanted = new WeakMap<BrowserWindow, boolean>()
+let hudAtTop = false
 
 /** Place the HUD (bottom centre) / overlay (whole display) from the CURRENT primary display (resolution, DPI, docking can change). */
 function place(win: BrowserWindow, kind: 'hud' | 'overlay'): void {
@@ -151,14 +154,17 @@ function place(win: BrowserWindow, kind: 'hud' | 'overlay'): void {
   else {
     const wa = d.workArea
     const [w, h] = win.getSize()
-    win.setBounds({ x: Math.round(wa.x + (wa.width - w) / 2), y: wa.y + wa.height - h - 24, width: w, height: h })
+    const y = hudAtTop ? wa.y + 24 : wa.y + wa.height - h - 24
+    win.setBounds({ x: Math.round(wa.x + (wa.width - w) / 2), y, width: w, height: h })
   }
 }
 
-interface RunUi { active: boolean; hud: boolean; overlay: boolean; minimizeMain: boolean }
+interface RunUi { active: boolean; hud: boolean; overlay: boolean; minimizeMain: boolean; hudPosition?: 'bottom' | 'top' }
 
 /** One call from the renderer whenever the agent starts/stops or the related settings change. */
 function setRunUi(o: RunUi): void {
+  hudAtTop = o.hudPosition === 'top'
+  if (hudWin && hudWin.isVisible()) place(hudWin, 'hud') // moved in Settings while Claude is working
   const want = (on: boolean, kind: 'hud' | 'overlay') => {
     const win = kind === 'hud' ? hudWin : overlayWin
     const show = on && o.active
@@ -272,10 +278,31 @@ function registerIpc(): void {
     return undefined
   })
   ipcMain.handle('theme:set', (_e, theme: 'light' | 'dark' | 'system') => {
+    if (theme !== 'light' && theme !== 'dark' && theme !== 'system') return
     nativeTheme.themeSource = theme
     applyTitleBarTheme()
   })
   ipcMain.handle('run:ui', (_e, o: RunUi) => setRunUi(o))
+  ipcMain.handle('chrome:set', (e, bg: unknown, fg: unknown) => {
+    // only the main window may restyle itself, and only with plain #RRGGBB colours
+    if (e.sender !== mainWin?.webContents) return
+    const hex = /^#[0-9a-f]{6}$/i
+    if (typeof bg !== 'string' || typeof fg !== 'string' || !hex.test(bg) || !hex.test(fg)) return
+    chrome = { bg, fg }
+    applyTitleBarTheme()
+  })
+  ipcMain.handle('notify:show', (e, title: unknown, body: unknown) => {
+    if (e.sender !== mainWin?.webContents || !Notification.isSupported()) return
+    if (mainWin && mainWin.isFocused() && mainWin.isVisible() && !mainWin.isMinimized()) return // you are looking at it already
+    const n = new Notification({ title: String(title ?? '').slice(0, 80) || 'Claude OS Agent', body: String(body ?? '').slice(0, 200), silent: false })
+    n.on('click', () => {
+      if (!mainWin) return
+      if (mainWin.isMinimized()) mainWin.restore()
+      mainWin.show()
+      mainWin.focus()
+    })
+    n.show()
+  })
   ipcMain.handle('approval:armed', (_e, armed: boolean) => setApprovalKeys(!!armed))
   ipcMain.handle('app:windows', () => ({ main: !!mainWin && mainWin.isVisible(), hud: !!hudWin && hudWin.isVisible(), overlay: !!overlayWin && overlayWin.isVisible() })) // diagnostics
   ipcMain.handle('login:get', () => app.getLoginItemSettings().openAtLogin)
