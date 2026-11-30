@@ -68,6 +68,8 @@ export interface Settings {
   settle_ms: number
   max_actions: number
   human_mouse: boolean
+  privacy_guard: boolean
+  blocked_keywords: string
   draw_cursor: boolean
   hud_enabled: boolean
   live_view: 'panel' | 'off'

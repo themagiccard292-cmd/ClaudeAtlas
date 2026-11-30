@@ -420,7 +420,7 @@ async def test_uia_snapshot_and_actions(fake_uia):
     assert '[1] Button "Save"' in text and "auto_id=btnSave" in text
     assert '[3] Edit "File name"' in text and "report.txt" in text
     assert "(50,50)-(90,65)" in text  # scaled to screenshot space
-    assert "hidden" not in text  # zero-size controls skipped
+    assert 'Button "hidden"' not in text  # zero-size controls skipped
     assert svc.center(1) == (140, 115, "Save")
     await svc.run(svc.invoke, 1)
     assert fake_uia.save_btn.invoked

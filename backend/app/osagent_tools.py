@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 
 from .config import Settings
 from .input_control import InputController, ToolError
+from .privacy import PrivacyGuard, is_login_window, powershell_blocked, redact_text, url_blocked
 from .safety import ApprovalManager, Halted, KillSwitch, Risk, classify_powershell, classify_ui_label
 from .screen import ScreenCapturer, Shot
 from .shell import build_argv, run_command
@@ -81,7 +82,7 @@ TOOL_SPECS: list[dict] = [
     {"name": "focus_window", "description": "Bring a window to the foreground by (part of) its title, restoring it if minimized.", "inputSchema": _schema({"title": {"type": "string"}, "screenshot": SHOT_FLAG}, ["title"])},
     {"name": "powershell", "description": "Run a Windows PowerShell command/script (search files, open apps with Start-Process, manage folders, read system info, run scripts). Returns combined stdout/stderr. Risky commands (deleting, admin, system changes) require the user's approval and may be denied.", "inputSchema": _schema({"command": {"type": "string"}, "timeout_seconds": {"type": "integer"}, "working_directory": {"type": "string"}}, ["command"])},
     {"name": "open_url", "description": "Open an http(s) URL in the user's default browser, then return a screenshot. Use the browser UI (click/type) to search, fill forms and read pages.", "inputSchema": _schema({"url": {"type": "string"}, "screenshot": SHOT_FLAG}, ["url"])},
-    {"name": "request_approval", "description": "Ask the user to approve an action BEFORE doing anything destructive or irreversible: deleting data, sending email/messages, purchases or payments, changing system settings, running as administrator. Returns APPROVED or DENIED. Never proceed if DENIED.", "inputSchema": _schema({"action": {"type": "string", "description": "What you are about to do, in one sentence."}, "category": {"type": "string", "enum": ["delete", "send", "purchase", "admin", "system", "other"]}, "details": {"type": "string"}}, ["action"])},
+    {"name": "request_approval", "description": "Ask the user to approve an action BEFORE doing anything destructive or irreversible: deleting data, sending email/messages, purchases or payments, changing system settings, running as administrator. Returns APPROVED or DENIED. Signing in to ANY account (login) ALWAYS needs this, with category=login. Never proceed if DENIED.", "inputSchema": _schema({"action": {"type": "string", "description": "What you are about to do, in one sentence."}, "category": {"type": "string", "enum": ["delete", "send", "purchase", "admin", "system", "login", "other"]}, "details": {"type": "string"}}, ["action"])},
 ]
 
 MUTATING = {"click", "drag", "move_mouse", "scroll", "type_text", "press_keys", "wait", "ui_click", "ui_set_text", "focus_window", "open_url", "batch"}
@@ -104,7 +105,9 @@ class OsTools:
         sink: ActionSink,
         cwd: str | None = None,
         open_url_fn: Callable[[str], None] | None = None,
+        privacy: PrivacyGuard | None = None,
     ) -> None:
+        self.privacy = privacy
         self.ctl, self.screen, self.uia, self.kill, self.approvals = controller, screen, uia, kill, approvals
         self.settings, self.sink = settings, sink
         self.cwd = cwd
@@ -206,6 +209,12 @@ class OsTools:
     def _to_phys(self, x: float, y: float) -> tuple[int, int]:
         return self.screen.to_physical(x, y, self._phys())
 
+    @staticmethod
+    def _hidden_note(shot: Shot) -> str:
+        if not shot.hidden:
+            return ""
+        return f"\nPrivacy Guard hid sensitive content from this image ({', '.join(shot.hidden)}). Do not try to read, bypass or work around it; if the task needs it, tell the user you cannot see it."
+
     async def _shot(self, delay: bool = True) -> Shot:
         settle = self.settings().settle_ms / 1000 if delay else 0
 
@@ -221,29 +230,56 @@ class OsTools:
         want = args.get("screenshot", True) and self.settings().auto_screenshot
         if want or force_shot:
             shot = await self._shot()
-            return ToolOutput(f"{text}\nScreenshot {shot.width}x{shot.height} after the action (coordinates refer to this image).", shot=shot, coord=coord)
+            return ToolOutput(f"{text}\nScreenshot {shot.width}x{shot.height} after the action (coordinates refer to this image).{self._hidden_note(shot)}", shot=shot, coord=coord)
         return ToolOutput(text, coord=coord)
 
     async def _approve(self, risk: Risk, kind: str, summary: str, details: str, ask_in_all_mode: bool = True) -> None:
         mode = self.approvals.mode
-        if mode == "never" or (not risk.needs_approval and not (mode == "all" and ask_in_all_mode)):
+        login = risk.category == "login"  # sign-ins ALWAYS need the user, even in "never ask" mode
+        if (mode == "never" and not login) or (not risk.needs_approval and not (mode == "all" and ask_in_all_mode)):
             return
         reasons = "; ".join(risk.reasons) if risk.reasons else "approval mode is set to ask for every action"
-        decision = await self.approvals.request(kind, summary, f"{details}\n\nWhy: {reasons}".strip(), risk=risk.level if risk.needs_approval else "medium")
+        decision = await self.approvals.request("login" if login else kind, summary, f"{details}\n\nWhy: {reasons}".strip(), risk=risk.level if risk.needs_approval else "medium", force=login)
         if not decision.approved:
             raise ToolError(f"The user DENIED this action ({decision.reason}). Do not perform it or work around the denial; ask the user how to proceed.")
 
+    async def _login_guard(self, what: str) -> None:
+        """Typing into a password field, or into a sign-in window, ALWAYS needs the user's approval."""
+        if not (self.privacy and self.privacy.enabled):
+            return
+        reason = ""
+        if self.uia.available:
+            try:
+                if await self.uia.run(self.uia.focused_is_password, timeout=1.5):
+                    reason = "the focused field is a password field"
+            except Exception:  # noqa: BLE001
+                pass
+        if not reason:
+            title = await asyncio.to_thread(self.privacy.foreground_title)
+            if is_login_window(title):
+                reason = f'the active window looks like a sign-in page ("{title[:80]}")'
+        if reason:
+            risk = Risk(level="high", reasons=[reason], category="login")
+            await self._approve(risk, "login", f"Sign in / enter credentials: {what}", "Claude is about to enter text on a sign-in screen. Claude never sees what is typed into password fields.")
+
     async def _gui_guard(self, px: int, py: int, summary: str) -> None:
-        """Smart approval for clicks: look at the control under the pointer (UIA) for send/buy/delete..."""
-        if self.approvals.mode == "never":
+        """Approval for clicks: looks at the control under the pointer (UIA) for send/buy/delete... and sign-in buttons.
+        Sign-ins are checked even in "never ask" mode (they can never be skipped)."""
+        guard_on = bool(self.privacy and self.privacy.enabled)
+        if self.approvals.mode == "never" and not guard_on:
             return
         label = None
-        if self.uia.available and self.approvals.mode in ("smart", "all"):
+        if self.uia.available:
             try:
                 label = await self.uia.run(self.uia.label_at, px, py, timeout=1.5)
             except Exception:
                 label = None
-        await self._approve(classify_ui_label(label), "gui", summary + (f' on "{label}"' if label else ""), f"Control under the pointer: {label or 'unknown'}")
+        risk = classify_ui_label(label)
+        if risk.category != "login" and self.approvals.mode == "never":
+            return
+        if risk.category == "login" and not guard_on:
+            return
+        await self._approve(risk, "gui", summary + (f' on "{label}"' if label else ""), f"Control under the pointer: {label or 'unknown'}")
 
     # ---- primitive ops (shared by tools and batch; they return a status line) ----------
     async def _op_click(self, a: dict) -> tuple[str, tuple[int, int]]:
@@ -287,6 +323,7 @@ class OsTools:
             raise ToolError("'text' must be a non-empty string")
         if len(text) > 20_000:
             raise ToolError("text too long (max 20,000 characters); split it up or write it with PowerShell")
+        await self._login_guard("typing text")
         await self._approve(Risk(), "gui", f'Type "{_clip(text, 60)}"', text[:500], ask_in_all_mode=True)
         await asyncio.to_thread(self.ctl.type_text, text)
         return f"Typed {len(text)} characters.", None
@@ -295,6 +332,8 @@ class OsTools:
         keys = a.get("keys")
         if not isinstance(keys, str):
             raise ToolError("'keys' must be a string like 'ctrl+s'")
+        if keys.strip().lower() in ("enter", "return"):
+            await self._login_guard("pressing Enter")
         await asyncio.to_thread(self.ctl.press, keys, int(a.get("repeat", 1) or 1))
         return f"Pressed {keys}.", None
 
@@ -306,7 +345,7 @@ class OsTools:
     # ---- tools ---------------------------------------------------------------------
     async def _t_screenshot(self, a: dict) -> ToolOutput:
         shot = await self._shot(delay=False)
-        return ToolOutput(f"Screenshot {shot.width}x{shot.height}. Coordinates you send refer to this image.", shot=shot)
+        return ToolOutput(f"Screenshot {shot.width}x{shot.height}. Coordinates you send refer to this image.{self._hidden_note(shot)}", shot=shot)
 
     async def _t_zoom(self, a: dict) -> ToolOutput:
         x1, y1, x2, y2 = (_num(a, k) for k in ("x1", "y1", "x2", "y2"))
@@ -402,6 +441,7 @@ class OsTools:
         text = a.get("text")
         if not isinstance(text, str):
             raise ToolError("'text' must be a string")
+        await self._login_guard(f"setting text of control [{eid}]")
         await self._approve(Risk(), "gui", f"Set text of control [{eid}]", text[:500])
         name = await self.uia.run(self.uia.set_text, eid, text)
         return await self._result(a, f'Set text of "{name}" ({len(text)} characters).')
@@ -422,10 +462,18 @@ class OsTools:
         cwd = a.get("working_directory") or self.cwd
         if cwd and not os.path.isdir(cwd):
             raise ToolError(f"working_directory does not exist: {cwd}")
+        if self.privacy and self.privacy.enabled:
+            why = powershell_blocked(command)
+            if why:
+                raise ToolError(f"Blocked by Privacy Guard: this command {why}. It was not run. Tell the user you can't do that.")
         risk = classify_powershell(command)
         await self._approve(risk, "powershell", "Run PowerShell command", command, ask_in_all_mode=True)
         res = await asyncio.to_thread(run_command, build_argv(command), timeout, cwd, self.kill)
         text = res.render()
+        if self.privacy and self.privacy.enabled:
+            text, n = redact_text(text)
+            if n:
+                text += f"\n[Privacy Guard hid {n} sensitive item(s) from this output]"
         return ToolOutput(text, is_error=bool(res.exit_code), detail=f"$ {command}\n\n{text}"[:6000])
 
     async def _t_open_url(self, a: dict) -> ToolOutput:
@@ -433,6 +481,10 @@ class OsTools:
         parsed = urlparse(url)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
             raise ToolError("only absolute http(s) URLs can be opened")
+        if self.privacy and self.privacy.enabled:
+            why = url_blocked(url, self.privacy.extra_keywords())
+            if why:
+                raise ToolError(f"Blocked by Privacy Guard: that page looks like {why}. It was not opened.")
         await asyncio.to_thread(self._open_url, url)
         await asyncio.to_thread(self.kill.wait, 1.2)
         return await self._result(a, f"Opened {url} in the default browser.")
@@ -442,9 +494,10 @@ class OsTools:
         if not action:
             raise ToolError("'action' is required")
         category = a.get("category", "other")
-        if self.approvals.mode == "never":
+        login = category == "login"
+        if self.approvals.mode == "never" and not login:
             return ToolOutput("APPROVED (the user has disabled approval prompts).")
-        decision = await self.approvals.request(category, action, str(a.get("details", "")), risk="high" if category in ("purchase", "admin", "system") else "medium")
+        decision = await self.approvals.request(category, action, str(a.get("details", "")), risk="high" if category in ("purchase", "admin", "system", "login") else "medium", force=login)
         if decision.approved:
             return ToolOutput(f"APPROVED by the user ({decision.via}). You may proceed with exactly that action.")
         return ToolOutput(f"DENIED by the user ({decision.reason}). Do NOT perform this action; ask how they want to proceed.")

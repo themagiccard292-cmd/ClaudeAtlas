@@ -128,6 +128,12 @@ export function SettingsModal() {
               <Row title="Approval prompts" hint="Smart: asks before deleting, sending, buying, admin or system changes. Ask for everything: asks before every click/keystroke/command. Never ask: fully autonomous (not recommended).">
                 <Select label="Approval mode" value={settings.approval_mode} onChange={(v) => set({ approval_mode: v })} options={[['smart', 'Smart (recommended)'], ['all', 'Ask for everything'], ['never', 'Never ask (risky)']]} />
               </Row>
+              <Row title="Privacy Guard" hint="Hides sensitive things from Claude: banking and payment pages, password managers, e-mail, password fields, e-mail addresses, card numbers, secrets and graphic/adult pages. Refuses commands that read saved passwords. Sign-ins ALWAYS ask you first, even with approvals off.">
+                <Toggle label="Privacy Guard" checked={settings.privacy_guard} onChange={(v) => { if (v || window.confirm('Turn OFF the Privacy Guard?\n\nClaude will be able to see banking pages, passwords on screen, e-mail and other sensitive content.')) set({ privacy_guard: v }) }} />
+              </Row>
+              <Row title="Extra words to hide" hint="Comma-separated words. Any window or web address containing one is hidden from Claude.">
+                <input aria-label="Extra blocked words" defaultValue={settings.blocked_keywords} placeholder="e.g. payroll, medical" onBlur={(e) => e.target.value !== settings.blocked_keywords && set({ blocked_keywords: e.target.value })} className="selectable no-drag h-9 w-[220px] rounded-xl border border-line bg-card px-3 text-[13px] outline-none focus:border-accent" />
+              </Row>
               <Row title="Max actions per run" hint="A runaway agent is stopped after this many OS actions.">
                 <Select label="Max actions" value={settings.max_actions} onChange={(v) => set({ max_actions: v })} options={[[30, '30'], [75, '75'], [150, '150'], [300, '300'], [1000, '1000']]} />
               </Row>

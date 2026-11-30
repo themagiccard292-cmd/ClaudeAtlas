@@ -41,6 +41,8 @@ class Settings(BaseModel):
     settle_ms: int = Field(350, ge=0, le=3000)
     max_actions: int = Field(150, ge=5, le=1000)
     human_mouse: bool = True
+    privacy_guard: bool = True  # hide sensitive windows/fields/text from Claude; sign-ins always need approval
+    blocked_keywords: str = ""  # extra comma-separated window/URL words to hide
     draw_cursor: bool = True
     hud_enabled: bool = True
     # --- live view (v1.1)

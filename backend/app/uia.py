@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Protocol
 
 from .input_control import ToolError
+from .privacy import has_sensitive_text, redact_text
 
 INTERESTING = {
     "Button", "SplitButton", "CheckBox", "RadioButton", "ComboBox", "Edit", "Document", "Hyperlink", "MenuItem", "Menu",
@@ -41,6 +42,7 @@ class UiaBackend(Protocol):
     def root(self, scope: str) -> UiaNode: ...
     def top_windows(self) -> list[UiaNode]: ...
     def element_at(self, x: int, y: int) -> UiaNode | None: ...
+    def focused(self) -> UiaNode | None: ...
 
 
 class UiaService:
@@ -106,13 +108,17 @@ class UiaService:
                             extra.append(f"auto_id={ch.automation_id}")
                         if not ch.enabled:
                             extra.append("disabled")
-                        if ct in ("Edit", "Document", "ComboBox", "CheckBox", "Slider", "Spinner"):
+                        if getattr(ch, "is_password", False):
+                            extra.append("PASSWORD FIELD value=(hidden)")
+                            name = redact_text(name)[0]
+                        elif ct in ("Edit", "Document", "ComboBox", "CheckBox", "Slider", "Spinner"):
                             try:
                                 v = ch.value()
                             except Exception:
                                 v = None
                             if v:
-                                extra.append("value=" + repr(v[:80]))
+                                extra.append("value=" + repr(redact_text(v[:80])[0]))
+                        name = redact_text(name)[0]
                         lines.append(f'{"  " * min(depth, 4)}[{eid}] {ct} "{name[:70]}" ({mx1},{my1})-({mx2},{my2}) ' + " ".join(extra))
                 except Exception:
                     continue
@@ -139,7 +145,7 @@ class UiaService:
                 out.append(f'"{w.name[:80]}" [{w.class_name}] ({ml},{mt})-({mr},{mb})')
             except Exception:
                 continue
-        return "Open top-level windows:\n" + ("\n".join(out) if out else "(none)")
+        return redact_text("Open top-level windows:\n" + ("\n".join(out) if out else "(none)"))[0]
 
     # ---- element actions -------------------------------------------------------------
     def element(self, element_id: int) -> UiaNode:
@@ -167,12 +173,14 @@ class UiaService:
 
     def read(self, element_id: int) -> str:
         n = self.element(element_id)
+        if getattr(n, "is_password", False):
+            return f'{n.control_type} "{n.name}"\n(password field: contents are hidden by Privacy Guard)'
         v = None
         try:
             v = n.value()
         except Exception:
             pass
-        return f'{n.control_type} "{n.name}"' + (f"\nvalue: {v}" if v else "\n(no text value exposed)")
+        return redact_text(f'{n.control_type} "{n.name}"' + (f"\nvalue: {v}" if v else "\n(no text value exposed)"))[0]
 
     def focus_window(self, title: str) -> str:
         needle = title.strip().lower()
@@ -184,6 +192,66 @@ class UiaService:
         w = matches[0]
         w.focus()
         return w.name
+
+    def call_sync(self, fn, *args, timeout: float = 0.8):
+        """Run a UIA call on the COM thread from a plain worker thread (used by the screen masker)."""
+        if not self.backend:
+            raise ToolError("UI Automation unavailable")
+        return self._pool.submit(lambda: fn(*args)).result(timeout=timeout)
+
+    def focused_is_password(self) -> bool:
+        try:
+            n = self.backend.focused()
+        except Exception:  # noqa: BLE001
+            return False
+        return bool(n and getattr(n, "is_password", False))
+
+    def sensitive_rects(self, max_elements: int = 350, budget: float = 0.45) -> list[tuple[tuple[int, int, int, int], str]]:
+        """Rects (physical px) of password fields and of text that looks sensitive (e-mail, card number, ...)
+        in the foreground window. Bounded by an element count and a time budget so a screenshot is never slow."""
+        import time
+
+        t_end = time.monotonic() + budget
+        out: list[tuple[tuple[int, int, int, int], str]] = []
+        seen = [0]
+        try:
+            root = self.backend.root("foreground")
+        except Exception:  # noqa: BLE001
+            return out
+
+        def visit(node: UiaNode, depth: int) -> None:
+            if seen[0] >= max_elements or time.monotonic() > t_end or depth > 10:
+                return
+            try:
+                kids = node.children()
+            except Exception:  # noqa: BLE001
+                return
+            for ch in kids:
+                if seen[0] >= max_elements or time.monotonic() > t_end:
+                    return
+                seen[0] += 1
+                try:
+                    l, t, r, b = ch.rect
+                    if r - l <= 0 or b - t <= 0:
+                        continue
+                    if getattr(ch, "is_password", False):
+                        out.append(((l, t, r, b), "password field"))
+                        continue
+                    text = (ch.name or "")
+                    if ch.control_type in ("Edit", "Document", "ComboBox") and not text:
+                        try:
+                            text = ch.value() or ""
+                        except Exception:  # noqa: BLE001
+                            text = ""
+                    if text and has_sensitive_text(text) and (r - l) < 900:  # tiny text runs, not whole documents
+                        out.append(((l, t, r, b), "sensitive text (e-mail / card / ID)"))
+                        continue
+                except Exception:  # noqa: BLE001
+                    continue
+                visit(ch, depth + 1)
+
+        visit(root, 0)
+        return out
 
     def label_at(self, x: int, y: int) -> str | None:
         n = self.backend.element_at(x, y)
@@ -229,6 +297,13 @@ class _PwNode:
             return bool(self.info.enabled)
         except Exception:
             return True
+
+    @property
+    def is_password(self) -> bool:
+        try:
+            return bool(self.info.element.CurrentIsPassword)  # UIA IsPassword property
+        except Exception:
+            return False
 
     def children(self) -> list["_PwNode"]:
         return [_PwNode(c) for c in self.info.children()]
@@ -293,6 +368,15 @@ class PywinautoBackend:
         from pywinauto.uia_element_info import UIAElementInfo
 
         return [_PwNode(c) for c in UIAElementInfo().children()]
+
+    def focused(self) -> _PwNode | None:
+        try:
+            from pywinauto.uia_defines import IUIA
+            from pywinauto.uia_element_info import UIAElementInfo
+
+            return _PwNode(UIAElementInfo(IUIA().iuia.GetFocusedElement()))
+        except Exception:
+            return None
 
     def element_at(self, x: int, y: int) -> _PwNode | None:
         try:

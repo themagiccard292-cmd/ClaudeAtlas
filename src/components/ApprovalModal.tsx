@@ -10,6 +10,7 @@ const KIND_TITLE: Record<string, string> = {
   admin: 'Run with administrator rights',
   system: 'Change system settings',
   powershell: 'Run a PowerShell command',
+  login: 'Sign in / enter credentials',
   gui: 'Click a sensitive control',
   other: 'Approve an action',
 }
@@ -43,7 +44,7 @@ export function ApprovalModal() {
           <p className="selectable mt-4 text-[15px] font-medium">{approval.summary}</p>
           {approval.details && <pre className="selectable mt-3 max-h-56 overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-soft p-3 font-mono text-[12px] leading-relaxed">{approval.details}</pre>}
           <p className="mt-3 flex items-center gap-1.5 text-[12px] text-muted">
-            <Mic size={13} /> You can also say “approve” or “deny”. No answer within 4 minutes counts as deny.
+            <Mic size={13} /> You can also say “approve” or “deny”, or press Ctrl+Alt+Y / Ctrl+Alt+N. No answer within 4 minutes counts as deny.
           </p>
         </div>
         <div className="flex justify-end gap-2 border-t border-line bg-soft px-5 py-3.5">
