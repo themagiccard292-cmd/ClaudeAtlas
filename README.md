@@ -74,6 +74,20 @@ Enforced in the backend tool layer (Claude can't argue around it); on by default
 * **Limits:** no OCR and no image classifier — text drawn inside images, games or remote-desktop windows can't be recognised,
   and graphic content is caught by window/URL keywords only. Windows-only parts (window list, UIA fields) are untested here.
 
+## v1.4.0 — voice fixes, What's New, search & more, hardening
+
+* **Talk to Claude works**: click the mic once and speak (auto-sends when you stop), hold it, or hold Alt+Space.
+* **What's New** popup after each update (also in Settings → About) and a **big Update button** (sidebar + banner).
+* **More**: chat search (Ctrl+K), rename (double-click), export to Markdown, shortcuts (Ctrl+N / B / ,), start with Windows.
+* **Startup screen** now reads *Claude OS Agent — By DZA devs*.
+* **Security audit fixes**: the control-socket token is no longer inherited by Claude's PowerShell (Claude could have used it to
+  switch off the Privacy Guard); the PowerShell filter is case-insensitive and protects the app's own data folder; UI Automation
+  tools obey the window guard; password fields filled by id need approval; spoken approvals only via push-to-talk and never for
+  risky/sign-in requests; Stop can no longer be overridden by a later message; plus the front-end fixes (stale approval screen
+  after reconnect, stuck HUD, display changes, log-stream crash, drafts lost on send failure, TTS ordering, mic lifecycle).
+* **Every change is re-checked automatically**: `npm run verify` locally, and the **CI** workflow on every pull request
+  (type-check, builds, 246 backend tests).
+
 ## Why it signs in through Claude Code (and not an embedded claude.ai session)
 
 The brief asked for an embedded `claude.ai` login with cookie capture and a DOM/network interceptor. **That is not

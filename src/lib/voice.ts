@@ -97,9 +97,14 @@ class VoiceEngine {
   private speaking = false
   private ttsStreaming = false
   private meterRaf = 0
+  private ttsGen = 0 // bumped on stop: in-flight decodes from before the stop are dropped
+  private decodeChain: Promise<void> = Promise.resolve() // keeps sentences in order
 
   init(client: BackendClient): void {
     this.client = client
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => {
+      if (!this.recording && !this.pttHeld) this.releaseMic() // reopen on next use with the new default device
+    })
   }
 
   private store = () => useStore.getState()
@@ -121,12 +126,14 @@ class VoiceEngine {
         this.ctx = new AudioContext()
         await this.ctx.resume() // hotkey-started capture has no user gesture: a suspended context would deliver no audio
         this.rate = this.ctx.sampleRate
+        this.stream.getTracks().forEach((t) => (t.onended = () => this.releaseMic())) // device unplugged / revoked
         const src = this.ctx.createMediaStreamSource(this.stream)
         this.proc = this.ctx.createScriptProcessor(FRAME, 1, 1)
         this.proc.onaudioprocess = (e) => this.onFrame(new Float32Array(e.inputBuffer.getChannelData(0)))
         src.connect(this.proc)
         this.proc.connect(this.ctx.destination) // required for processing; we output silence
         this.store().setVoice({ micError: '' })
+        if (!this.handsFree && !this.pttHeld && !this.recording) this.scheduleRelease() // hands-free was switched off while the mic was starting
         if (!this.prepared) {
           this.prepared = true
           this.client?.send({ type: 'voice.prepare' }) // start loading/downloading the speech model now, not on first sentence
@@ -146,6 +153,7 @@ class VoiceEngine {
   }
 
   private releaseMic(): void {
+    if (this.recording === 'vad') this.recording = null
     this.proc?.disconnect()
     this.proc = null
     void this.ctx?.close()
@@ -343,7 +351,8 @@ class VoiceEngine {
   handleBackendEvent(e: BackendEvent): void {
     if (e.type === 'tts.chunk') {
       this.ttsStreaming = !e.last
-      void this.enqueue(e.audio_b64 as string)
+      const gen = this.ttsGen
+      this.decodeChain = this.decodeChain.then(() => this.enqueue(e.audio_b64 as string, gen))
     } else if (e.type === 'tts.stop') this.stopLocal() // server told us to stop: do NOT echo tts.cancel back (would loop)
     else if (e.type === 'voice.status' && e.state === 'idle' && this.store().voice.mode === 'transcribing') this.syncMode()
     else if (e.type === 'hotkey') {
@@ -364,7 +373,7 @@ class VoiceEngine {
     return rms(buf)
   }
 
-  private async enqueue(b64: string): Promise<void> {
+  private async enqueue(b64: string, gen: number): Promise<void> {
     try {
       this.playCtx ??= new AudioContext()
       if (this.playCtx.state === 'suspended') await this.playCtx.resume()
@@ -376,7 +385,9 @@ class VoiceEngine {
       const bin = atob(b64)
       const bytes = new Uint8Array(bin.length)
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-      this.queue.push(await this.playCtx.decodeAudioData(bytes.buffer))
+      const decoded = await this.playCtx.decodeAudioData(bytes.buffer)
+      if (gen !== this.ttsGen) return // stopped/barged-in while this was decoding
+      this.queue.push(decoded)
       if (!this.current) this.playNext()
     } catch {
       /* undecodable chunk: skip */
@@ -413,6 +424,7 @@ class VoiceEngine {
 
   /** Stop playback on this client only. */
   private stopLocal(): void {
+    this.ttsGen++
     this.queue = []
     const cur = this.current
     this.current = null

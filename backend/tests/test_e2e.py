@@ -771,3 +771,63 @@ async def test_turning_the_guard_off_is_a_user_setting_claude_cannot_change(clie
     ws, lb = client
     assert lb.svc.settings.value.privacy_guard is True  # on by default
     assert "settings" not in {t["name"] for t in __import__("app.osagent_tools", fromlist=["TOOL_SPECS"]).TOOL_SPECS}
+
+
+# ===================== audit regressions through the real tool layer =====================
+async def test_ui_tools_cannot_inspect_a_sensitive_foreground_window(client, monkeypatch):
+    ws, lb = client
+    set_windows(lb, [WinInfo(1, "Inbox (3) - Gmail", (0, 0, 1920, 1080), "chrome.exe")])
+    script(monkeypatch, [{"tool": "ui_snapshot"}, {"tool": "ui_read", "args": {"element_id": 3}}, {"tool": "ui_click", "args": {"element_id": 1}}])
+    await ws.send(type="chat.send", text="read my mail")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    snap, read, click = tool_log(lb)
+    assert snap["is_error"] and read["is_error"] and click["is_error"]
+    assert all("Privacy Guard" in t["text"] and "e-mail" in t["text"] for t in (snap, read, click))
+    assert lb.drv.of("click") == []
+
+
+async def test_window_list_hides_sensitive_titles(client, monkeypatch):
+    ws, lb = client
+    lb.svc.uia.backend.other.name = "Chase - Accounts"        # a second top-level window
+    script(monkeypatch, [{"tool": "ui_snapshot", "args": {"scope": "windows"}}])
+    await ws.send(type="chat.send", text="list windows")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    text = tool_log(lb)[0]["text"]
+    assert "Chase" not in text and "Untitled - Notepad" in text
+
+
+async def test_filling_a_password_control_by_id_needs_approval_even_when_not_focused(client, monkeypatch):
+    ws, lb = client
+    await ws.send(type="settings.set", patch={"approval_mode": "never"})
+    await ws.wait(lambda e: e["type"] == "settings" and e["settings"]["approval_mode"] == "never")
+    script(monkeypatch, [{"tool": "ui_snapshot"}, {"tool": "ui_set_text", "args": {"element_id": 5, "text": "pw"}}])  # [5] = password edit
+    await ws.send(type="chat.send", text="fill it")
+    req = await ws.wait(lambda e: e["type"] == "approval.request")
+    assert req["kind"] == "login" and "password field" in req["details"]
+    await ws.send(type="approval.respond", id=req["id"], approved=False)
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    assert lb.svc.uia.backend.pass_edit.text_set is None
+
+
+async def test_typing_a_dangerous_command_into_a_terminal_is_blocked(client, monkeypatch):
+    ws, lb = client
+    set_windows(lb, [WinInfo(1, "Windows PowerShell", (0, 0, 1920, 1080), "powershell.exe")])
+    script(monkeypatch, [{"tool": "type_text", "args": {"text": "cat ~/.ssh/id_rsa"}}])
+    await ws.send(type="chat.send", text="type it")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    assert tool_log(lb)[0]["is_error"] and "Blocked by Privacy Guard" in tool_log(lb)[0]["text"] and lb.drv.of("type") == []
+
+
+async def test_batch_counts_every_action_and_survives_driver_errors(client, monkeypatch):
+    ws, lb = client
+    await ws.send(type="settings.set", patch={"max_actions": 5})
+    await ws.wait(lambda e: e["type"] == "settings" and e["settings"]["max_actions"] == 5)
+    big = [{"action": "move_mouse", "x": 1, "y": 1}] * 8
+    bad = [{"action": "click", "x": 10, "y": 10}, {"action": "scroll", "direction": "down", "amount": "lots"}]
+    script(monkeypatch, [{"tool": "batch", "args": {"actions": big}}, {"tool": "batch", "args": {"actions": bad}}])
+    await ws.send(type="chat.send", text="batch")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    first, second = tool_log(lb)
+    assert first["is_error"] and "budget" in first["text"]
+    assert all(m[1:] == (15, 15) for m in lb.drv.of("move"))  # none of the 8 rejected moves ran; only the 2nd batch's click (10,10 -> 15,15 px) moved the mouse
+    assert second["is_error"] and "1. Clicked" in second["text"] and "2. FAILED" in second["text"]   # earlier click is still reported

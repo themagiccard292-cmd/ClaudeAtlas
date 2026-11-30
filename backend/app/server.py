@@ -25,6 +25,7 @@ from .hudshield import HudShield
 from .input_control import InputController, InputDriver, ToolError
 from .live import LiveStreamer
 from .privacy import PrivacyGuard
+from .safety import parse_voice_decision
 from .winlist import list_windows
 from .mcp_server import McpHandler, mount_mcp
 from .osagent_tools import OsTools
@@ -237,7 +238,7 @@ def create_app(svc: Services) -> FastAPI:
 
     @app.get("/shots/{chat_id}/{name}")
     async def shots(chat_id: str, name: str, token: str = "") -> Response:
-        if not hmac.compare_digest(token, svc.ws_token):
+        if not hmac.compare_digest(token.encode(), svc.ws_token.encode()):
             return Response(status_code=401)
         p = svc.chats.shot_path(chat_id, name)
         if not p:
@@ -247,7 +248,7 @@ def create_app(svc: Services) -> FastAPI:
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket) -> None:
         token = ws.query_params.get("token", "")
-        if not hmac.compare_digest(token, svc.ws_token) or not origin_ok(ws.headers.get("origin")):
+        if not hmac.compare_digest(token.encode(), svc.ws_token.encode()) or not origin_ok(ws.headers.get("origin")):
             await ws.close(code=4401)
             return
         await ws.accept()
@@ -494,9 +495,13 @@ async def handle_utterance(svc: Services, msg: dict) -> None:
 
     # 1) a spoken yes/no answers a pending approval prompt
     if svc.approvals.pending():
-        decision = svc.approvals.resolve_by_voice(text)
+        decision = svc.approvals.resolve_by_voice(text, allow_approve=(mode == "ptt"))
         hub.emit("voice.transcript", text=text, approval=decision)
         if decision is not None:
+            release()
+            return
+        if parse_voice_decision(text) is True:  # heard a "yes", but it may not approve this request
+            hub.emit("voice.error", message="For safety, risky and sign-in requests can only be approved with the button or Ctrl+Alt+Y, and spoken approvals only work with push-to-talk.")
             release()
             return
 

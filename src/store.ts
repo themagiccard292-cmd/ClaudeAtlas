@@ -59,7 +59,7 @@ interface State {
   voice: { mode: VoiceMode; level: number; micError: string; lastTranscript: string; modelState: 'idle' | 'loading' | 'ready' | 'error'; modelMessage: string }
   hud: { status: string; steps: number }
   toasts: Toast[]
-  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean }
+  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean }
 
   setUpdate(u: UpdateStatus): void
   setConn(c: ConnState): void
@@ -93,7 +93,7 @@ export const useStore = create<State>((set, get) => ({
   voice: { mode: 'idle', level: 0, micError: '', lastTranscript: '', modelState: 'idle', modelMessage: '' },
   hud: { status: '', steps: 0 },
   toasts: [],
-  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false },
+  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false },
 
   setUpdate: (update) => set({ update }),
   setConn: (conn) => set({ conn }),
@@ -112,7 +112,8 @@ export const useStore = create<State>((set, get) => ({
     const s = get()
     switch (e.type) {
       case 'ready':
-        set({ ready: e as unknown as ReadyInfo })
+        // fires on every (re)connect: drop approvals from a previous backend; the new one re-sends the real pending ones
+        set({ ready: e as unknown as ReadyInfo, approvals: [] })
         break
       case 'settings':
         set({ settings: { ...DEFAULT_SETTINGS, ...(e.settings as Settings) } })
@@ -140,9 +141,12 @@ export const useStore = create<State>((set, get) => ({
       case 'auth.install.done':
         set({ install: { active: false, lines: s.install.lines, error: e.ok ? '' : (e.detail as string) || 'Installation did not finish.' } })
         break
-      case 'chats':
-        set({ chats: e.chats as ChatMeta[] })
+      case 'chats': {
+        const chats = e.chats as ChatMeta[]
+        // the open chat was deleted: don't keep showing a ghost
+        set(s.activeChatId && !chats.some((c) => c.id === s.activeChatId) ? { chats, activeChatId: null, items: [] } : { chats })
         break
+      }
       case 'workflows':
         set({ workflows: e.workflows as Workflow[] })
         break
@@ -161,13 +165,12 @@ export const useStore = create<State>((set, get) => ({
         if (e.chat_id === s.activeChatId) set({ items: [...s.items, item] })
         break
       }
-      case 'item.update':
-        if (e.chat_id === s.activeChatId) {
-          set({ items: s.items.map((it) => (it.id === e.id ? { ...it, ...(e.patch as Partial<Item>) } : it)) })
-          const patch = e.patch as Partial<Item>
-          if (patch.text && s.agentState !== 'idle') set({ hud: { ...s.hud, status: patch.text.slice(0, 140) } })
-        }
+      case 'item.update': {
+        const patch = e.patch as Partial<Item>
+        if (patch.text && s.agentState !== 'idle') set({ hud: { ...s.hud, status: patch.text.slice(0, 140) } }) // HUD has no active chat
+        if (e.chat_id === s.activeChatId) set({ items: s.items.map((it) => (it.id === e.id ? { ...it, ...patch } : it)) })
         break
+      }
       case 'approval.request': {
         const { type: _t, ...a } = e
         set({ approvals: [...s.approvals.filter((x) => x.id !== a.id), a as unknown as Approval] })

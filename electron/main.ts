@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, nativeTheme, screen, session, shell } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeTheme, screen, session, shell } from 'electron'
 import * as path from 'path'
 import { autoUpdater } from 'electron-updater'
 import { BackendManager } from './backend'
@@ -142,26 +142,53 @@ function createOverlay(): BrowserWindow {
   return win
 }
 
-function showWhenLoaded(win: BrowserWindow): void {
-  const show = () => win.showInactive()
-  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', show)
-  else show()
+const wanted = new WeakMap<BrowserWindow, boolean>()
+
+/** Place the HUD (bottom centre) / overlay (whole display) from the CURRENT primary display (resolution, DPI, docking can change). */
+function place(win: BrowserWindow, kind: 'hud' | 'overlay'): void {
+  const d = screen.getPrimaryDisplay()
+  if (kind === 'overlay') win.setBounds(d.bounds)
+  else {
+    const wa = d.workArea
+    const [w, h] = win.getSize()
+    win.setBounds({ x: Math.round(wa.x + (wa.width - w) / 2), y: wa.y + wa.height - h - 24, width: w, height: h })
+  }
 }
 
 interface RunUi { active: boolean; hud: boolean; overlay: boolean; minimizeMain: boolean }
 
 /** One call from the renderer whenever the agent starts/stops or the related settings change. */
 function setRunUi(o: RunUi): void {
-  const want = (on: boolean, get: () => BrowserWindow | null, make: () => BrowserWindow, set: (w: BrowserWindow) => void) => {
-    if (on && o.active) {
-      let w = get()
-      if (!w) { w = make(); set(w) }
-      showWhenLoaded(w)
-    } else get()?.hide()
+  const want = (on: boolean, kind: 'hud' | 'overlay') => {
+    const win = kind === 'hud' ? hudWin : overlayWin
+    const show = on && o.active
+    if (show && !win) {
+      const w = kind === 'hud' ? createHud() : createOverlay()
+      if (kind === 'hud') hudWin = w
+      else overlayWin = w
+    }
+    const target = kind === 'hud' ? hudWin : overlayWin
+    if (!target) return
+    wanted.set(target, show)
+    if (!show) {
+      target.hide()
+      return
+    }
+    const reveal = () => {
+      if (wanted.get(target) && !target.isDestroyed()) { // re-check: the run may have ended while the page was loading
+        place(target, kind)
+        target.showInactive()
+        if (kind === 'overlay') hudWin?.moveTop()
+      }
+    }
+    if (target.webContents.isLoading()) {
+      target.webContents.removeAllListeners('did-finish-load') // never stack listeners across repeated calls
+      target.webContents.once('did-finish-load', reveal)
+    } else reveal()
   }
-  want(o.hud, () => hudWin, createHud, (w) => { hudWin = w })
-  want(o.overlay, () => overlayWin, createOverlay, (w) => { overlayWin = w })
-  if (o.active) setTimeout(() => { hudWin?.moveTop() }, 400) // HUD always on top of everything of ours
+  want(o.hud, 'hud')
+  want(o.overlay, 'overlay')
+  if (o.active) setTimeout(() => { if (wanted.get(hudWin as BrowserWindow)) hudWin?.moveTop() }, 400)
   if (o.active && o.minimizeMain) {
     if (mainWin && !mainWin.isMinimized()) { mainWin.minimize(); minimizedByUs = true }
   } else if (minimizedByUs) {
@@ -207,6 +234,7 @@ function setupUpdater(): void {
     if (!supported) return
     backend?.stop() // free backend.exe so the installer can replace it
     autoUpdater.quitAndInstall(true, true)
+    setTimeout(() => void backend?.start(), 20_000) // never reached if the app really quits; revives the engine if the install didn't start
   })
   if (!supported) return
 
@@ -224,6 +252,15 @@ function setupUpdater(): void {
   setInterval(check, 30 * 60_000) // every 30 min
 }
 
+/** Click-free approvals: Ctrl+Alt+Y / N are registered ONLY while an approval waits (AltGr layouts type characters with Ctrl+Alt). */
+function setApprovalKeys(armed: boolean): void {
+  globalShortcut.unregister('Control+Alt+Y')
+  globalShortcut.unregister('Control+Alt+N')
+  if (!armed) return
+  globalShortcut.register('Control+Alt+Y', () => mainWin?.webContents.send('approval:key', true))
+  globalShortcut.register('Control+Alt+N', () => mainWin?.webContents.send('approval:key', false))
+}
+
 function registerIpc(): void {
   ipcMain.handle('backend:info', () => backend?.info ?? null)
   ipcMain.handle('backend:restart', async () => {
@@ -239,6 +276,10 @@ function registerIpc(): void {
     applyTitleBarTheme()
   })
   ipcMain.handle('run:ui', (_e, o: RunUi) => setRunUi(o))
+  ipcMain.handle('approval:armed', (_e, armed: boolean) => setApprovalKeys(!!armed))
+  ipcMain.handle('app:windows', () => ({ main: !!mainWin && mainWin.isVisible(), hud: !!hudWin && hudWin.isVisible(), overlay: !!overlayWin && overlayWin.isVisible() })) // diagnostics
+  ipcMain.handle('login:get', () => app.getLoginItemSettings().openAtLogin)
+  ipcMain.handle('login:set', (_e, on: boolean) => { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!on }); return app.getLoginItemSettings().openAtLogin })
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataDir: app.getPath('userData'), packaged: app.isPackaged }))
   ipcMain.on('voice:level', (_e, payload) => hudWin?.webContents.send('voice:level', payload))
 }
@@ -249,12 +290,14 @@ app.setAppUserModelId('com.claudeosagent.app')
 
 app.whenReady().then(async () => {
   if (!app.hasSingleInstanceLock()) return
+  if (app.isPackaged) Menu.setApplicationMenu(null)
   registerIpc()
   setupUpdater()
 
   // Microphone for voice control - only for our own pages; nothing else is ever granted.
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media'))
-  session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media')
+  const ours = (url: string) => url.startsWith('file://') || (DEV_URL !== null && url.startsWith(DEV_URL))
+  session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'media' && ours(wc.getURL())))
+  session.defaultSession.setPermissionCheckHandler((wc, permission) => permission === 'media' && !!wc && ours(wc.getURL()))
 
   backend = new BackendManager(app.getPath('userData'))
   backend.on('status', (info) => {
@@ -264,13 +307,18 @@ app.whenReady().then(async () => {
 
   createMainWindow()
   nativeTheme.on('updated', applyTitleBarTheme)
+  const replace = () => {
+    if (hudWin && hudWin.isVisible()) place(hudWin, 'hud')
+    if (overlayWin && overlayWin.isVisible()) place(overlayWin, 'overlay')
+  }
+  screen.on('display-metrics-changed', replace)
+  screen.on('display-added', replace)
+  screen.on('display-removed', replace)
 
   // Alt+Space would open the window system menu; swallow it. Press/release detection lives in the
   // backend's low-level hook; this handler is only the fallback when that hook is unavailable.
   globalShortcut.register('Alt+Space', () => mainWin?.webContents.send('ptt:toggle'))
-  // Click-free approvals (works even if the HUD cannot be clicked): Ctrl+Alt+Y = approve, Ctrl+Alt+N = deny
-  globalShortcut.register('Control+Alt+Y', () => mainWin?.webContents.send('approval:key', true))
-  globalShortcut.register('Control+Alt+N', () => mainWin?.webContents.send('approval:key', false))
+
 })
 
 app.on('before-quit', () => {

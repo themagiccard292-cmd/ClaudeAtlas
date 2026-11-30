@@ -52,6 +52,7 @@ export function CursorLayer({ w, h, cursorSize = 22, className }: { w: number; h
     let raf = 0
     let lastBadge = ''
     const loop = () => {
+      if (document.hidden) { raf = requestAnimationFrame(loop); return } // hidden overlay: do no work
       const t = liveBus.target
       const p = pos.current
       p.x += (t.fx - p.x) * 0.42

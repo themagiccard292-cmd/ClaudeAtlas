@@ -130,7 +130,7 @@ class AgentRunner:
     async def interrupt_with(self, text: str) -> None:
         """New instruction mid-run: abort the current CLI process and continue the same session."""
         run = self.run
-        if not run:
+        if not run or run.user_stopped:  # a message that arrives after Stop must NOT restart the run
             return
         run.pending_interrupt = text
         self.kill.resume()
@@ -204,7 +204,11 @@ class AgentRunner:
 
     def _save(self, force: bool = False) -> None:
         if self.run and (force or time.monotonic() - self._last_save > 1.5):
-            self.chats.save(self.run.chat)
+            try:
+                self.chats.save(self.run.chat)
+            except OSError:  # a locked file must not kill the run; the next save retries
+                log.warning("could not save chat", exc_info=True)
+                return
             self._last_save = time.monotonic()
 
     # ------------------------------------------------------------------ ActionSink (called by OsTools)
@@ -332,6 +336,8 @@ class AgentRunner:
         env = sanitized_env()
         log.info("spawning: %s", " ".join(argv[:6]) + " ...")
 
+        if run.user_stopped or self.kill.halted:  # Stop/kill arrived while we were checking the CLI/auth: don't start it at all
+            return
         try:
             proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(self.paths.workspace), env=env, **popen_flags())
         except OSError as e:

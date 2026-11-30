@@ -1,9 +1,11 @@
-import { AlertTriangle, Info, LoaderCircle, Monitor, PanelLeft, X } from 'lucide-react'
-import { useEffect } from 'react'
+import { AlertTriangle, Download, Info, LoaderCircle, Monitor, PanelLeft, X } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { ApprovalModal, respond } from './components/ApprovalModal'
 import { ChatView } from './components/ChatView'
 import { Hud } from './components/Hud'
+import { WhatsNew } from './components/WhatsNew'
+import { AUTHORS, BRAND } from './lib/changelog'
 import { LiveView } from './components/LiveView'
 import { Overlay } from './components/Overlay'
 import { PromptBar } from './components/PromptBar'
@@ -38,6 +40,10 @@ function useBootstrap(): void {
       if (isMain()) voice.handleBackendEvent(e)
       liveBus.handle(e)
       st().handleEvent(e)
+      if (e.type === 'ready' && isMain()) {
+        const id = st().activeChatId
+        if (id) client.send({ type: 'chat.load', id }) // events missed while disconnected
+      }
     }
     if (isMain()) voice.init(client)
     const offUpdate = isMain() ? window.api?.onUpdateStatus((u) => st().setUpdate(u)) : undefined
@@ -60,6 +66,7 @@ function useBootstrap(): void {
 
 function useThemeAndHud(): void {
   const theme = useStore((s) => s.settings.theme)
+  const settingsLoaded = useStore((s) => s.ready !== null)
   const handsFree = useStore((s) => s.settings.hands_free)
   const hudEnabled = useStore((s) => s.settings.hud_enabled)
   const agentState = useStore((s) => s.agentState)
@@ -69,10 +76,10 @@ function useThemeAndHud(): void {
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = () => document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && mq.matches))
     apply()
-    void window.api?.setTheme(theme)
+    if (isMain() && settingsLoaded) void window.api?.setTheme(theme) // HUD/overlay start with defaults: never push them to the main process
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
-  }, [theme])
+  }, [theme, settingsLoaded])
 
   useEffect(() => {
     if (isMain()) void voice.setHandsFree(handsFree) // HUD/overlay windows must NOT open their own microphones
@@ -87,13 +94,29 @@ function useThemeAndHud(): void {
     if (a) respond(a.id, approve)
   }), [])
 
-  // A downloaded update installs by itself once Claude has been idle for 2 minutes (no manual reinstall/restart needed)
-  const updateState = useStore((s) => s.update.state)
+  // The global Ctrl+Alt+Y/N shortcuts exist ONLY while an approval is waiting (AltGr layouts type characters with Ctrl+Alt)
+  const approvalCount = useStore((s) => s.approvals.length)
   useEffect(() => {
-    if (!isMain() || updateState !== 'ready' || agentState !== 'idle') return
-    const t = setTimeout(() => void window.api?.installUpdate(), 120_000)
-    return () => clearTimeout(t)
-  }, [updateState, agentState])
+    if (isMain()) void window.api?.setApprovalKeys(approvalCount > 0)
+  }, [approvalCount])
+
+  // A downloaded update installs by itself, but only when you are really away: no run, nothing open, no input for 2 minutes
+  const updateState = useStore((s) => s.update.state)
+  const lastInput = useRef(Date.now())
+  useEffect(() => {
+    const bump = () => { lastInput.current = Date.now() }
+    for (const ev of ['keydown', 'pointerdown', 'mousemove']) window.addEventListener(ev, bump, { passive: true })
+    return () => { for (const ev of ['keydown', 'pointerdown', 'mousemove']) window.removeEventListener(ev, bump) }
+  }, [])
+  useEffect(() => {
+    if (!isMain() || updateState !== 'ready') return
+    const t = setInterval(() => {
+      const ui = useStore.getState().ui
+      const busy = useStore.getState().agentState !== 'idle' || ui.settingsOpen || ui.workflowDraft || useStore.getState().approvals.length > 0
+      if (!busy && Date.now() - lastInput.current > 120_000) void window.api?.installUpdate()
+    }, 15_000)
+    return () => clearInterval(t)
+  }, [updateState])
 
   // While Claude acts: Mini-HUD pill, floating live view and Claude's on-screen cursor (the main window steps aside)
   const liveMode = useStore((s) => s.settings.live_view)
@@ -110,19 +133,20 @@ function useThemeAndHud(): void {
   }, [agentState, hudEnabled, liveMode, agentCursor])
 }
 
-function Splash({ text, error, action }: { text: string; error?: string; action?: () => void }) {
+function Splash({ error, action }: { text?: string; error?: string; action?: () => void }) {
   return (
-    <div className="drag flex h-full flex-col items-center justify-center gap-4 bg-bg p-8 text-center">
-      <ClaudeMark size={44} className={error ? '' : 'spin'} />
-      <div className="font-serif text-2xl">{error ? 'Something went wrong' : text}</div>
-      {error && (
+    <div className="drag flex h-full flex-col items-center justify-center gap-3 bg-bg p-8 text-center">
+      <ClaudeMark size={56} className={error ? '' : 'spin'} />
+      {error ? (
         <>
+          <div className="mt-2 font-serif text-2xl">Something went wrong</div>
           <p className="selectable no-drag max-w-[460px] text-[13.5px] text-muted">{error}</p>
-          {action && (
-            <button onClick={action} className="no-drag rounded-xl border border-line bg-card px-4 py-2 text-sm hover:bg-hover">
-              Restart engine
-            </button>
-          )}
+          {action && <button onClick={action} className="no-drag rounded-xl border border-line bg-card px-4 py-2 text-sm hover:bg-hover">Restart</button>}
+        </>
+      ) : (
+        <>
+          <div className="mt-3 font-serif text-[34px] font-medium leading-none tracking-tight">{BRAND}</div>
+          <div className="text-[12px] font-medium uppercase tracking-[0.28em] text-muted">By {AUTHORS}</div>
         </>
       )}
     </div>
@@ -133,14 +157,17 @@ function UpdateBanner() {
   const u = useStore((s) => s.update)
   if (u.state !== 'ready' && u.state !== 'downloading') return null
   return (
-    <div className="rise fixed left-1/2 top-12 z-[65] flex -translate-x-1/2 items-center gap-3 rounded-full border border-line bg-card px-4 py-2 text-[13px] shadow-lg">
+    <div className="rise fixed left-1/2 top-12 z-[65] w-[min(520px,calc(100vw-32px))] -translate-x-1/2 rounded-2xl border border-accent/40 bg-card p-4 shadow-2xl">
       {u.state === 'downloading' ? (
-        <><LoaderCircle size={15} className="spin text-accent" /> Downloading update{u.version ? ` ${u.version}` : ''}… {u.percent ?? 0}%</>
-      ) : (
         <>
-          <span>Update {u.version} is ready.</span>
-          <button onClick={() => void window.api?.installUpdate()} className="rounded-full bg-accent px-3 py-1 text-[12.5px] font-semibold text-accent-fg hover:bg-accent-hover">Restart to update</button>
+          <div className="flex items-center gap-2 text-[14px] font-medium"><LoaderCircle size={17} className="spin text-accent" /> Downloading update{u.version ? ` ${u.version}` : ''}… {u.percent ?? 0}%</div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-hover"><div className="h-full rounded-full bg-accent transition-all" style={{ width: `${u.percent ?? 0}%` }} /></div>
         </>
+      ) : (
+        <div className="flex items-center gap-4">
+          <div className="min-w-0 flex-1"><div className="text-[15px] font-semibold">Update {u.version} is ready</div><div className="text-[12.5px] text-muted">Restart to finish — it takes a few seconds.</div></div>
+          <button onClick={() => void window.api?.installUpdate()} className="flex h-12 shrink-0 items-center gap-2 rounded-xl bg-accent px-6 text-[15px] font-semibold text-accent-fg shadow-md transition hover:bg-accent-hover active:scale-[.98]"><Download size={18} /> Update now</button>
+        </div>
       )}
     </div>
   )
@@ -164,6 +191,22 @@ function Toasts() {
   )
 }
 
+function exportChat(title: string, items: import('./types').Item[]): void {
+  const lines = [`# ${title}`, '']
+  for (const it of items) {
+    if (it.role === 'user') lines.push(`**You:** ${it.text ?? ''}`, '')
+    else if (it.role === 'assistant') lines.push(`**Claude:** ${it.text ?? ''}`, '')
+    else if (it.role === 'action') lines.push(`> ${it.summary ?? it.tool}${it.coord ? ` (${it.coord.join(', ')})` : ''}`, '')
+    else if (it.role === 'system') lines.push(`_${it.text ?? ''}_`, '')
+  }
+  const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/markdown' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${title.replace(/[^\w .-]+/g, '_').slice(0, 60) || 'chat'}.md`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 2000)
+}
+
 function Shell() {
   const { sidebarOpen, settingsOpen, workflowDraft } = useStore(useShallow((s) => ({ sidebarOpen: s.ui.sidebarOpen, settingsOpen: s.ui.settingsOpen, workflowDraft: s.ui.workflowDraft })))
   const title = useStore((s) => s.chats.find((c) => c.id === s.activeChatId)?.title ?? '')
@@ -173,6 +216,37 @@ function Shell() {
   const livePanel = useStore((s) => s.ui.livePanel)
   const liveMode = useStore((s) => s.settings.live_view)
   const showPanel = liveMode !== 'off' && (livePanel || (liveMode === 'panel' && agentState !== 'idle'))
+  const whatsNew = useStore((s) => s.ui.whatsNew)
+  const items = useStore((s) => s.items)
+
+  // show "What's new" once per version (first launch after an update)
+  useEffect(() => {
+    const v = ready?.version
+    if (!v) return
+    try {
+      if (localStorage.getItem('seenVersion') !== v) {
+        setUi({ whatsNew: true })
+      }
+    } catch { /* storage unavailable: skip */ }
+  }, [ready?.version, setUi])
+  const closeWhatsNew = () => {
+    try { if (ready?.version) localStorage.setItem('seenVersion', ready.version) } catch { /* ignore */ }
+    setUi({ whatsNew: false })
+  }
+
+  // keyboard shortcuts
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      const k = e.key.toLowerCase()
+      if (k === 'n') { e.preventDefault(); useStore.getState().newChat() }
+      else if (k === 'b') { e.preventDefault(); setUi({ sidebarOpen: !useStore.getState().ui.sidebarOpen }) }
+      else if (k === ',') { e.preventDefault(); setUi({ settingsOpen: true, settingsTab: 'general' }) }
+      else if (k === 'k') { e.preventDefault(); setUi({ sidebarOpen: true }); setTimeout(() => document.getElementById('chat-search')?.focus(), 50) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [setUi])
 
   return (
     <div className="flex h-full">
@@ -183,6 +257,11 @@ function Shell() {
             <PanelLeft size={18} />
           </IconButton>
           <span className="min-w-0 flex-1 truncate text-center text-[13px] text-muted">{title}</span>
+          {items.length > 0 && (
+            <IconButton label="Export chat (Markdown)" onClick={() => exportChat(title || 'chat', items)}>
+              <Download size={18} />
+            </IconButton>
+          )}
           {liveMode !== 'off' && (
             <IconButton label={showPanel ? 'Hide live view' : 'Show live view'} onClick={() => setUi({ livePanel: !livePanel })} className={showPanel ? 'text-accent' : ''}>
               <Monitor size={18} />
@@ -211,6 +290,7 @@ function Shell() {
         </aside>
       )}
       {settingsOpen && <SettingsModal />}
+      {whatsNew && ready && <WhatsNew version={ready.version} onClose={closeWhatsNew} />}
       {workflowDraft && <WorkflowDialog />}
       <ApprovalModal />
       <UpdateBanner />
@@ -222,15 +302,14 @@ function Shell() {
 export default function App() {
   useBootstrap()
   useThemeAndHud()
-  const { backend, conn, auth } = useStore(useShallow((s) => ({ backend: s.backend, conn: s.conn, auth: s.auth })))
+  const { backend, auth } = useStore(useShallow((s) => ({ backend: s.backend, auth: s.auth })))
 
   const r = route()
   if (r === 'hud') return <Hud />
   if (r === 'overlay') return <Overlay />
-  if (!backend || backend.status === 'starting' || backend.status === 'restarting') return <Splash text={backend?.status === 'restarting' ? 'Restarting the engine…' : 'Starting the OS-control engine…'} />
-  if (backend.status === 'failed') return <Splash text="" error={backend.error} action={() => void window.api?.restartBackend()} />
-  if (conn !== 'open' && !auth) return <Splash text="Connecting…" />
-  if (!auth) return <Splash text="Checking your Claude sign-in…" />
+  if (!backend || backend.status === 'starting' || backend.status === 'restarting') return <Splash />
+  if (backend.status === 'failed') return <Splash error={backend.error} action={() => void window.api?.restartBackend()} />
+  if (!auth) return <Splash />
   if (!auth.subscription_ok) return <SignIn />
   return <Shell />
 }

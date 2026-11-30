@@ -245,6 +245,8 @@ _PS_RULES: list[tuple[str, str, str, str]] = [
     (_w(r"invoke-webrequest|iwr|invoke-restmethod|irm|curl|wget|start-bitstransfer") + r"[^\n]*(?:-outfile|-o\b)", "medium", "other", "downloads files"),
     (r"\bgit\s+(?:push\b[^\n]*--force|reset\s+--hard|clean\s+-[a-z]*f)", "medium", "delete", "destructive git operation"),
     (_w(r"move-item|mv|move") + r"[^\n]*-force", "medium", "delete", "may overwrite files"),
+    (_w(r"set-content|add-content|clear-content|out-file|robocopy") + r"|writealltext|writeallbytes", "medium", "delete", "writes or overwrites files"),
+    (_w(r"iex|invoke-expression") + r"|-enc(?:odedcommand)?\b|frombase64string", "high", "system", "runs dynamically built or encoded code"),
 ]
 _PS_COMPILED = [(re.compile(p, re.I), lvl, cat, why) for p, lvl, cat, why in _PS_RULES]
 
@@ -370,12 +372,16 @@ class ApprovalManager:
         item[0].set_result(Decision(approved, "approved by user" if approved else "denied by user", via))
         return True
 
-    def resolve_by_voice(self, transcript: str) -> bool | None:
-        """Resolve the oldest pending approval from a spoken 'yes' / 'no'. Returns decision or None."""
+    def resolve_by_voice(self, transcript: str, allow_approve: bool = True) -> bool | None:
+        """Resolve the oldest pending approval from a spoken 'yes' / 'no'. Returns the decision, or None if nothing was
+        resolved. A spoken DENY is always honoured; a spoken APPROVE only for short answers to ordinary requests
+        (never high-risk or sign-in ones) and only when `allow_approve` (explicit push-to-talk, not ambient speech)."""
         decision = parse_voice_decision(transcript)
         if decision is None or not self._pending:
             return None
-        aid = next(iter(self._pending))
+        aid, (_, info) = next(iter(self._pending.items()))
+        if decision and (not allow_approve or info.get("risk") == "high" or info.get("kind") == "login" or len((transcript or "").split()) > 5):
+            return None
         self.resolve(aid, decision, via="voice")
         return decision
 

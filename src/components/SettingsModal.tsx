@@ -1,5 +1,5 @@
 import { ExternalLink, LogOut, Mic, Palette, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { client } from '../lib/backend'
 import { voice } from '../lib/voice'
@@ -41,6 +41,12 @@ function Select<T extends string | number>({ value, onChange, options, label }: 
   )
 }
 
+function AutoLaunch() {
+  const [on, setOn] = useState(false)
+  useEffect(() => { void window.api?.getAutoLaunch().then(setOn) }, [])
+  return <Toggle label="Start with Windows" checked={on} onChange={(v) => void window.api?.setAutoLaunch(v).then(setOn)} />
+}
+
 function UpdateControl() {
   const u = useStore((s) => s.update)
   const setUpdate = useStore((s) => s.setUpdate)
@@ -61,9 +67,9 @@ function UpdateControl() {
   return (
     <div className="flex flex-wrap items-center gap-3">
       {u.state === 'ready' ? (
-        <Button size="sm" variant="primary" onClick={() => void window.api?.installUpdate()}>Restart to update</Button>
+        <Button size="lg" variant="primary" className="h-12 px-8 text-base" onClick={() => void window.api?.installUpdate()}>Update now</Button>
       ) : (
-        <Button size="sm" onClick={check} disabled={u.state === 'checking' || u.state === 'downloading'}>
+        <Button size="lg" onClick={check} disabled={u.state === 'checking' || u.state === 'downloading'}>
           {u.state === 'checking' ? 'Checking…' : 'Check for updates'}
         </Button>
       )}
@@ -115,6 +121,9 @@ export function SettingsModal() {
               </Row>
               <Row title="Live view quality">
                 <Select label="Live width" value={settings.live_width} onChange={(v) => set({ live_width: v })} options={[[640, 'Low (640 px)'], [960, 'Medium (960 px)'], [1280, 'High (1280 px)'], [1920, 'Full (1920 px)']]} />
+              </Row>
+              <Row title="Start with Windows" hint="Open Claude OS Agent automatically when you sign in to Windows (installed version).">
+                <AutoLaunch />
               </Row>
               <Row title="Floating Mini-HUD while Claude works" hint="Shrinks this window into an always-on-top pill with a STOP / TAKE OVER button.">
                 <Toggle label="Mini-HUD" checked={settings.hud_enabled} onChange={(v) => set({ hud_enabled: v })} />
@@ -214,6 +223,11 @@ export function SettingsModal() {
           {tab === 'about' && (
             <div className="space-y-3 py-4 text-[13.5px] leading-relaxed">
               <div className="font-serif text-xl font-semibold">Claude OS Agent {ready?.version}</div>
+              <div className="-mt-2 text-[12px] font-medium uppercase tracking-[0.25em] text-muted">By DZA devs</div>
+              <Button size="sm" onClick={() => { setUi({ settingsOpen: false, whatsNew: true }) }}>What’s new in this version</Button>
+              <div className="rounded-xl border border-line bg-card p-3 text-[12.5px] leading-relaxed text-muted">
+                <b className="text-ink">Shortcuts</b> · Ctrl+N new chat · Ctrl+K search chats · Ctrl+B sidebar · Ctrl+, settings · Alt+Space talk · Esc Esc stop · Ctrl+Alt+Y / N approve / deny
+              </div>
               <div className="flex items-center gap-3">
                 <UpdateControl />
               </div>

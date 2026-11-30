@@ -27,6 +27,7 @@ log = logging.getLogger("claude_cli")
 
 # Variables that would make Claude Code bill an API account / third-party provider instead of Pro.
 STRIP_ENV = (
+    "CLAUDE_OS_AGENT_TOKEN",  # defence in depth: never hand the control-socket token to a child process
     "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL",
     "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_VERTEX_PROJECT_ID", "ANTHROPIC_FOUNDRY_API_KEY", "ANTHROPIC_FOUNDRY_RESOURCE",
     "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "AWS_BEARER_TOKEN_BEDROCK",

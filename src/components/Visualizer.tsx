@@ -9,8 +9,12 @@ export function Visualizer({ level, active, bars = 24, height = 28, className, c
   useEffect(() => {
     if (!active) return
     let raf = 0
+    let last = 0
     const loop = (ts: number) => {
-      setT(ts / 1000)
+      if (ts - last > 40) { // ~24 fps is plenty for bars (was 60 re-renders/s)
+        last = ts
+        setT(ts / 1000)
+      }
       raf = requestAnimationFrame(loop)
     }
     raf = requestAnimationFrame(loop)

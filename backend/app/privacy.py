@@ -100,9 +100,9 @@ SELF_PREFIX = "Claude OS Agent"
 
 def classify_window(title: str, exe: str = "", extra: Iterable[str] = ()) -> str | None:
     """Why this window must be hidden from Claude, or None."""
-    if title.startswith(SELF_PREFIX):
-        return None
     e = exe.lower()
+    if title.startswith(SELF_PREFIX) and e in ("", "claude os agent.exe", "electron.exe"):  # a web page can fake the title, not the exe
+        return None
     if e in PASSWORD_EXES or PASSWORDS.search(title):
         return "password manager / credentials"
     if FINANCE.search(title):
@@ -117,8 +117,10 @@ def classify_window(title: str, exe: str = "", extra: Iterable[str] = ()) -> str
     return None
 
 
-def is_login_window(title: str) -> bool:
-    return not title.startswith(SELF_PREFIX) and bool(LOGIN_WINDOW.search(title))
+def is_login_window(title: str, exe: str = "") -> bool:
+    if title.startswith(SELF_PREFIX) and exe.lower() in ("", "claude os agent.exe", "electron.exe"):
+        return False
+    return bool(LOGIN_WINDOW.search(title))
 
 
 def url_blocked(url: str, extra: Iterable[str] = ()) -> str | None:
@@ -137,7 +139,13 @@ _PS_BLOCK = [
     (r"(?i)\bGet-Clipboard\b", "reads the clipboard (may contain passwords)"),
     (r"(?i)\bOutlook\.Application\b|\bGet-MailMessage\b|\.pst\b|\.ost\b", "reads e-mail"),
 ]
-_PS_BLOCK_C = [(re.compile(p), why) for p, why in _PS_BLOCK]
+_PS_BLOCK += [
+    (r"Claude ?OS ?Agent|ClaudeOSAgent", "touches this app's own data folder (settings, chats, tokens)"),
+    (r"\$env:\s*(?:CLAUDE|ANTHROPIC)|\[Environment\]::GetEnvironmentVariable|\[Environment\]::GetEnvironmentVariables", "reads environment secrets"),
+    (r"(?:Set-Content|Add-Content|Out-File|WriteAllText|WriteAllBytes|Clear-Content|\bsc\b|>>?)[^\n]*(?:AppData|\$env:APPDATA|%APPDATA%)", "writes into AppData (where app settings live)"),
+    (r"(?:\bfrombase64string\b|-enc(?:odedcommand)?\b|\[char\]\s*\d+\s*\+|\(\s*['\"][^'\"]{1,12}['\"]\s*\+\s*['\"])", "uses obfuscation (encoded or string-built commands) to hide what it does"),
+]
+_PS_BLOCK_C = [(re.compile(p, re.I), why) for p, why in _PS_BLOCK]  # PowerShell is case-insensitive: so is the filter
 
 
 def powershell_blocked(command: str) -> str | None:
@@ -171,11 +179,22 @@ class PrivacyGuard:
     def extra_keywords(self) -> list[str]:
         return [w for w in self.settings().blocked_keywords.replace("\n", ",").split(",") if w.strip()]
 
-    def foreground_title(self) -> str:
+    def foreground_window(self) -> WinInfo | None:
         for w in self.windows():
-            if w.title and not w.title.startswith(SELF_PREFIX):
-                return w.title
-        return ""
+            if w.title and not (w.title.startswith(SELF_PREFIX) and w.exe.lower() in ("", "claude os agent.exe", "electron.exe")):
+                return w
+        return None
+
+    def foreground_title(self) -> str:
+        w = self.foreground_window()
+        return w.title if w else ""
+
+    def foreground_block_reason(self) -> str | None:
+        """Why the front-most window must not be read through UI Automation either (None = fine)."""
+        if not self.enabled:
+            return None
+        w = self.foreground_window()
+        return classify_window(w.title, w.exe, self.extra_keywords()) if w else None
 
     def mask_image(self, img: Image.Image) -> tuple[Image.Image, list[str]]:
         """Paint sensitive windows (respecting stacking order) and sensitive fields black. Returns (image, reasons)."""

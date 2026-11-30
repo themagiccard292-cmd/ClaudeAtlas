@@ -1,7 +1,7 @@
 name: Build Windows installer
 
 # Builds in the cloud so nobody needs Node.js or Python installed.
-# Run it from the Actions tab ("Run workflow") or push a tag like v1.1.0.
+# Run it from the Actions tab ("Run workflow") or push a tag like v1.4.0.
 # By default it also publishes a GitHub Release with the .exe files attached (Releases page = download button).
 on:
   workflow_dispatch:
@@ -11,9 +11,9 @@ on:
         type: boolean
         default: true
       tag:
-        description: 'Release tag (e.g. v1.3.1) - becomes the app version, so it must be higher than the last release'
+        description: 'Release tag (e.g. v1.4.0) - becomes the app version, so it must be higher than the last release'
         type: string
-        default: 'v1.3.1'
+        default: 'v1.4.0'
   push:
     tags: ['v*']
 

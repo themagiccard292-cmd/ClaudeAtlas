@@ -16,7 +16,7 @@ export function PromptBar() {
   const [text, setText] = useState('')
   const area = useRef<HTMLTextAreaElement>(null)
   const busy = agentState !== 'idle'
-  const listening = v.mode === 'listening' || v.mode === 'speaking' || v.mode === 'transcribing' || v.modelState === 'loading'
+  const listening = v.mode === 'listening' || v.mode === 'speaking' || v.mode === 'transcribing' // (model loading no longer covers the text box)
 
   useEffect(() => {
     const el = area.current
@@ -28,7 +28,10 @@ export function PromptBar() {
   const send = () => {
     const t = text.trim()
     if (!t) return
-    if (!client.send({ type: 'chat.send', chat_id: activeChat, text: t })) toast('Not connected to the engine yet.', 'error')
+    if (!client.send({ type: 'chat.send', chat_id: activeChat, text: t })) {
+      toast('Not connected to the engine yet — your message is kept.', 'error')
+      return // keep the draft: a message typed during a reconnect must not vanish
+    }
     setText('')
   }
 
@@ -43,8 +46,7 @@ export function PromptBar() {
     client.send({ type: 'settings.set', patch: { approval_mode: approvalsOn ? 'never' : 'smart' } })
   }
 
-  const preparing = v.modelState === 'loading' ? v.modelMessage : ''
-  const label = preparing || v.mode === 'transcribing' ? 'Transcribing…' : v.mode === 'speaking' ? 'Claude is speaking — talk to interrupt' : v.mode === 'listening' ? (settings.hands_free ? (settings.wake_word_enabled ? `Listening — say “${settings.wake_word}”` : 'Listening…') : 'Listening — release to send') : ''
+  const label = v.mode === 'transcribing' ? (v.modelState === 'loading' ? 'Preparing speech recognition (first time only)…' : 'Transcribing…') : v.mode === 'speaking' ? 'Claude is speaking — talk to interrupt' : v.mode === 'listening' ? (settings.hands_free ? (settings.wake_word_enabled ? `Listening — say “${settings.wake_word}”` : 'Listening…') : 'Listening — release to send') : ''
 
   return (
     <div className="mx-auto w-full max-w-[760px] px-6 pb-5">
