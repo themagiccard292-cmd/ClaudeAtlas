@@ -8,16 +8,16 @@
 ## ⬇️ Download
 
 <p align="center">
-  <a href="https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/themagiccard292-cmd/ClaudeAtlas?label=latest%20version&style=for-the-badge&color=D97757"/></a>
-  <a href="https://github.com/themagiccard292-cmd/ClaudeAtlas/releases"><img alt="All releases" src="https://img.shields.io/badge/all%20versions-Releases%20page-1f1e1d?style=for-the-badge"/></a>
+  <a href="https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/themagiccard292-cmd/ClaudeAtlas?label=latest%20version&style=for-the-badge&color=D97757&cacheSeconds=300"/></a>
 </p>
 
-| | Download | Best for |
-|---|---|---|
-| 🪟 **Installer** (recommended) | [**Claude-OS-Agent-Setup.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/Claude-OS-Agent-Setup.exe) | Everyday use. Installs normally, adds a shortcut, and **updates itself automatically** — you never download again. |
-| 💼 **Portable** | [**Claude-OS-Agent-Portable.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/Claude-OS-Agent-Portable.exe) | No install: double-click and run (USB stick, locked-down PC). Does **not** auto-update. |
+### 🪟 [**Download the Installer — Claude-OS-Agent-Setup.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/Claude-OS-Agent-Setup.exe)
+Recommended. Installs normally, adds a shortcut, and **updates itself automatically** — you never download again.
 
-➡️ **[Open the Releases page](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases)** to see every version and what changed in each.
+### 💼 [**Download Portable — Claude-OS-Agent-Portable.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/Claude-OS-Agent-Portable.exe)
+No install: double-click and run (USB stick, locked-down PC). Does **not** auto-update.
+
+➡️ **[All versions and what changed → Releases page](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases)**
 
 **First launch:** the app helps you install Claude Code if needed, then you sign in with your Claude Pro account in your browser.
 **Windows warning?** The app is not code-signed yet. On the blue SmartScreen screen choose **More info → Run anyway**.
