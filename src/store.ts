@@ -14,6 +14,8 @@ export const DEFAULT_SETTINGS: Settings = {
   settle_ms: 350,
   max_actions: 150,
   human_mouse: true,
+  privacy_guard: true,
+  blocked_keywords: '',
   draw_cursor: true,
   hud_enabled: true,
   live_view: 'off',

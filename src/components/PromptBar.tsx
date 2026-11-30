@@ -39,7 +39,7 @@ export function PromptBar() {
 
   const approvalsOn = settings.approval_mode !== 'never'
   const toggleApprovals = () => {
-    if (approvalsOn && !window.confirm('Turn OFF approvals?\n\nClaude will delete files, send messages, make purchases and change settings WITHOUT asking you first.')) return
+    if (approvalsOn && !window.confirm('Turn OFF approvals?\n\nClaude will delete files, send messages, make purchases and change settings WITHOUT asking you first.\n\n(Signing in to accounts will still always ask.)')) return
     client.send({ type: 'settings.set', patch: { approval_mode: approvalsOn ? 'never' : 'smart' } })
   }
 
@@ -105,7 +105,7 @@ export function PromptBar() {
           <button onClick={() => setHandsFree(!settings.hands_free)} aria-pressed={settings.hands_free} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', settings.hands_free && 'bg-accent/15 text-accent')}>
             <AudioLines size={14} /> Hands-free {settings.hands_free ? 'on' : 'off'}
           </button>
-          <button onClick={toggleApprovals} aria-pressed={approvalsOn} title={approvalsOn ? 'Claude asks before risky actions (click to turn off)' : 'Claude will NOT ask before risky actions (click to turn on)'} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', approvalsOn ? '' : 'bg-warn/15 text-warn')}>
+          <button onClick={toggleApprovals} aria-pressed={approvalsOn} title={approvalsOn ? 'Claude asks before risky actions (click to turn off). Sign-ins always ask.' : 'Claude will NOT ask before risky actions (click to turn on). Sign-ins still always ask.'} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', approvalsOn ? '' : 'bg-warn/15 text-warn')}>
             {approvalsOn ? <ShieldCheck size={14} /> : <ShieldOff size={14} />} Approvals {approvalsOn ? 'on' : 'off'}
           </button>
           <span className="hidden md:inline">Hold <kbd className="rounded border border-line px-1 font-mono text-[11px]">Alt</kbd>+<kbd className="rounded border border-line px-1 font-mono text-[11px]">Space</kbd> to talk</span>

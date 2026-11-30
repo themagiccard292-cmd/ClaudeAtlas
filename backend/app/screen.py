@@ -79,6 +79,7 @@ class Shot:
     phys_width: int
     phys_height: int
     thumb: bytes  # small JPEG for the chat UI
+    hidden: tuple = ()  # reasons for regions the Privacy Guard painted black
 
 
 def _jpeg(img: Image.Image, quality: int) -> bytes:
@@ -94,7 +95,8 @@ def _draw_cursor(img: Image.Image, x: float, y: float, size: int) -> None:
 
 
 class ScreenCapturer:
-    def __init__(self, driver: ScreenDriver, max_edge: Callable[[], int], quality: Callable[[], int], draw_cursor: Callable[[], bool] = lambda: True):
+    def __init__(self, driver: ScreenDriver, max_edge: Callable[[], int], quality: Callable[[], int], draw_cursor: Callable[[], bool] = lambda: True, masker=None):
+        self.masker = masker  # (PIL image) -> (image, [reasons]); applied BEFORE anything is encoded or sent
         self.driver = driver
         self._max_edge, self._quality, self._draw_cursor = max_edge, quality, draw_cursor
         self.last: Shot | None = None
@@ -119,6 +121,9 @@ class ScreenCapturer:
     # -- capture --------------------------------------------------------------------
     def capture(self) -> Shot:
         img, left, top = self.driver.grab()
+        hidden: list[str] = []
+        if self.masker:
+            img, hidden = self.masker(img)
         self.origin = (left, top)
         pw, ph = img.size
         s = self.scale_for(pw, ph)
@@ -138,6 +143,7 @@ class ScreenCapturer:
             phys_width=pw,
             phys_height=ph,
             thumb=self._thumb(small),
+            hidden=tuple(dict.fromkeys(hidden)),
         )
         self.last = shot
         return shot
@@ -152,6 +158,9 @@ class ScreenCapturer:
     def zoom(self, x1: float, y1: float, x2: float, y2: float) -> Shot:
         """Crop a region (given in screenshot coordinates) at native resolution, for reading small text."""
         img, left, top = self.driver.grab()
+        hidden: list[str] = []
+        if self.masker:
+            img, hidden = self.masker(img)
         pw, ph = img.size
         s = self.scale_for(pw, ph)
         a = self.to_physical(min(x1, x2), min(y1, y2), (pw, ph))
@@ -166,4 +175,4 @@ class ScreenCapturer:
             k = max(k, 1.0)
         if abs(k - 1.0) > 0.01:
             crop = crop.resize((max(1, round(cw * k)), max(1, round(ch * k))), Image.LANCZOS)
-        return Shot(jpeg=_jpeg(crop, self._quality()), width=crop.size[0], height=crop.size[1], scale=s, phys_width=pw, phys_height=ph, thumb=self._thumb(crop))
+        return Shot(jpeg=_jpeg(crop, self._quality()), width=crop.size[0], height=crop.size[1], scale=s, phys_width=pw, phys_height=ph, thumb=self._thumb(crop), hidden=tuple(dict.fromkeys(hidden)))

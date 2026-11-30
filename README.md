@@ -58,6 +58,22 @@ is video for **you**. Action thumbnails in the chat are still there but collapse
 * **HUD pill is now clickable**: it was a non-focusable window, which got no mouse input on Windows. Clicking it can move
   keyboard focus, so after an approval answer the backend hands focus back to the app Claude was using.
 
+## v1.3 — Privacy Guard
+
+Enforced in the backend tool layer (Claude can't argue around it); on by default, a user setting Claude cannot change.
+
+* **Hidden from Claude:** windows of banking/payment sites, password managers, e-mail and adult/graphic pages (matched by
+  window title / process name, honouring stacking order), plus password fields and e-mail/card/ID text found through
+  UI Automation, are painted black **before** a screenshot leaves the app. Your own live view is not masked.
+* **Redacted text:** e-mail addresses, card numbers (Luhn-checked), SSNs, IBANs, API keys/tokens and `password=…` values
+  are removed from PowerShell output and UI text. Password field contents are never read.
+* **Refused:** commands that read saved passwords/cookies, key files, password databases, the clipboard, environment
+  variables or mail stores; sensitive URLs are not opened. Add your own words in Settings → Safety.
+* **Sign-ins always ask:** typing into a password field or sign-in page, or clicking *Sign in / Log in*, needs your approval
+  **even with approvals switched off**.
+* **Limits:** no OCR and no image classifier — text drawn inside images, games or remote-desktop windows can't be recognised,
+  and graphic content is caught by window/URL keywords only. Windows-only parts (window list, UIA fields) are untested here.
+
 ## Why it signs in through Claude Code (and not an embedded claude.ai session)
 
 The brief asked for an embedded `claude.ai` login with cookie capture and a DOM/network interceptor. **That is not

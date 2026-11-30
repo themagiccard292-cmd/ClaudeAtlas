@@ -88,7 +88,8 @@ class FakeScreenDriver:
 
 
 class FakeNode:
-    def __init__(self, name, control_type, rect, auto_id="", class_name="", enabled=True, value=None, kids=None):
+    def __init__(self, name, control_type, rect, auto_id="", class_name="", enabled=True, value=None, kids=None, is_password=False):
+        self.is_password = is_password
         self.name, self.control_type, self.rect = name, control_type, rect
         self.automation_id, self.class_name, self.enabled = auto_id, class_name, enabled
         self._value, self._kids = value, kids or []
@@ -118,8 +119,12 @@ class FakeUiaBackend:
         self.save_btn = FakeNode("Save", "Button", (100, 100, 180, 130), auto_id="btnSave")
         self.delete_btn = FakeNode("Delete", "Button", (200, 100, 280, 130))
         self.edit = FakeNode("File name", "Edit", (100, 200, 500, 230), value="report.txt")
+        self.signin_btn = FakeNode("Sign in", "Button", (300, 100, 380, 130))
+        self.pass_edit = FakeNode("Password", "Edit", (100, 300, 500, 330), value="hunter2", is_password=True)
+        self.email_text = FakeNode("Account: jane.doe@example.com", "Text", (100, 400, 400, 420))
+        self.focused_node = None
         self.window = FakeNode("Untitled - Notepad", "Window", (0, 0, 800, 600), class_name="Notepad", kids=[
-            FakeNode("", "Pane", (0, 0, 800, 600), kids=[self.save_btn, self.delete_btn, self.edit, FakeNode("hidden", "Button", (0, 0, 0, 0))]),
+            FakeNode("", "Pane", (0, 0, 800, 600), kids=[self.save_btn, self.delete_btn, self.edit, self.signin_btn, self.pass_edit, self.email_text, FakeNode("hidden", "Button", (0, 0, 0, 0))]),
         ])
         self.other = FakeNode("Calculator", "Window", (900, 0, 1400, 500), class_name="CalcFrame")
 
@@ -129,8 +134,11 @@ class FakeUiaBackend:
     def top_windows(self):
         return [self.window, self.other, FakeNode("", "Window", (0, 0, 10, 10))]
 
+    def focused(self):
+        return self.focused_node
+
     def element_at(self, x, y):
-        for n in (self.save_btn, self.delete_btn):
+        for n in (self.save_btn, self.delete_btn, self.signin_btn):
             l, t, r, b = n.rect
             if l <= x <= r and t <= y <= b:
                 return n

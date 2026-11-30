@@ -24,6 +24,8 @@ from .history import ChatStore, WorkflowStore
 from .hudshield import HudShield
 from .input_control import InputController, InputDriver, ToolError
 from .live import LiveStreamer
+from .privacy import PrivacyGuard
+from .winlist import list_windows
 from .mcp_server import McpHandler, mount_mcp
 from .osagent_tools import OsTools
 from .runner import AgentRunner
@@ -61,6 +63,7 @@ class Drivers:
     screen: ScreenDriver | None = None
     uia: UiaBackend | None = None
     open_url: Callable[[str], None] | None = None
+    windows: Callable[[], list] | None = None
     hotkeys: bool = True
 
 
@@ -148,7 +151,16 @@ def create_services(data_dir: Path, *, ws_token: str, mcp_token: str, drivers: D
         hub.emit_threadsafe("agent.cursor", fx=round(ev["x"] / w, 5), fy=round(ev["y"] / h, 5), **payload)
 
     controller = InputController(input_driver, kill, shield=HudShield(), human_mouse=lambda: settings.value.human_mouse, observer=observe)
-    screen = ScreenCapturer(screen_driver, max_edge=lambda: settings.value.screenshot_max_edge, quality=lambda: settings.value.jpeg_quality, draw_cursor=lambda: settings.value.draw_cursor)
+    def field_rects():
+        if not uia.available:
+            return []
+        try:
+            return uia.call_sync(uia.sensitive_rects, timeout=0.8)
+        except Exception:  # noqa: BLE001
+            return []
+
+    guard = PrivacyGuard(lambda: settings.value, drivers.windows or list_windows, field_rects)
+    screen = ScreenCapturer(screen_driver, max_edge=lambda: settings.value.screenshot_max_edge, quality=lambda: settings.value.jpeg_quality, draw_cursor=lambda: settings.value.draw_cursor, masker=guard.mask_image)
     uia = UiaService(uia_backend, to_model=lambda x, y: screen.to_model(x, y, input_driver.size()))
     cli = CliManager(lambda: settings.value.claude_path)
 
@@ -163,7 +175,7 @@ def create_services(data_dir: Path, *, ws_token: str, mcp_token: str, drivers: D
             return self.runner.finish(*a)  # type: ignore[union-attr]
 
     sink = _Sink()
-    tools = OsTools(controller, screen, uia, kill, approvals, lambda: settings.value, sink, cwd=str(Path.home()), open_url_fn=drivers.open_url)
+    tools = OsTools(controller, screen, uia, kill, approvals, lambda: settings.value, sink, cwd=str(Path.home()), open_url_fn=drivers.open_url, privacy=guard)
     runner = AgentRunner(hub=hub, settings=settings, chats=chats, tools=tools, kill=kill, approvals=approvals, paths=paths, cli=cli, mcp_url=lambda: f"http://127.0.0.1:{svc_port()}/mcp", mcp_token=mcp_token)
     sink.runner = runner
     stt = SpeechToText(paths.models, lambda: settings.value.stt_model, lambda: settings.value.stt_language)

@@ -532,3 +532,139 @@ async def test_one_click_install_streams_progress_then_detects_cli(live_backend,
     finally:
         cc.find_claude = cc_find
         await ws.close()
+
+
+# =========================================================================== Privacy Guard (v1.3)
+from app.winlist import WinInfo  # noqa: E402
+
+
+def set_windows(lb, wins):
+    lb.svc.tools.privacy.windows = lambda: wins
+
+
+async def test_screenshot_returned_to_claude_has_sensitive_window_blacked_out(client, monkeypatch):
+    ws, lb = client
+    set_windows(lb, [WinInfo(1, "Chase - Sign in", (400, 300, 1400, 900), "chrome.exe"), WinInfo(2, "Desktop", (0, 0, 1920, 1080))])
+    shots = []
+    orig = lb.svc.screen.capture
+
+    def spy():
+        s = orig()
+        shots.append(s)
+        return s
+
+    lb.svc.screen.capture = spy
+    script(monkeypatch, [{"tool": "screenshot"}])
+    await ws.send(type="chat.send", text="look")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    import io
+    from PIL import Image
+    img = Image.open(io.BytesIO(shots[-1].jpeg))
+    assert img.getpixel((600, 400))[:3] < (12, 12, 12)  # inside the bank window (scaled 2/3): black
+    assert img.getpixel((50, 50))[:3] != (0, 0, 0)       # outside: normal
+    assert shots[-1].hidden[0] == "banking / payments"  # (+ the foreground window's password field and e-mail text, also hidden)
+    assert "Privacy Guard hid sensitive content" in tool_log(lb)[0]["text"]
+
+
+async def test_live_view_for_the_user_is_not_masked(live_backend):
+    lb = live_backend
+    set_windows(lb, [WinInfo(1, "Chase", (0, 0, 1920, 1080))])
+    jpeg, _sig, _ = lb.svc.live.encode(lb.svc.settings.value)
+    import io
+    from PIL import Image
+    assert Image.open(io.BytesIO(jpeg)).getpixel((400, 300))[:3] != (0, 0, 0)  # the user may see their own screen
+
+
+async def test_password_fields_and_emails_are_hidden_in_ui_text(client, monkeypatch):
+    ws, lb = client
+    script(monkeypatch, [{"tool": "ui_snapshot"}, {"tool": "ui_read", "args": {"element_id": 5}}])
+    await ws.send(type="chat.send", text="inspect")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    snap, read = tool_log(lb)[0]["text"], tool_log(lb)[1]["text"]
+    assert "hunter2" not in snap + read and "PASSWORD FIELD value=(hidden)" in snap
+    assert "jane.doe@example.com" not in snap and "[email hidden]" in snap
+    assert "hidden by Privacy Guard" in read
+
+
+async def test_credential_commands_are_refused_and_output_is_redacted(client, monkeypatch, tmp_path):
+    ws, lb = client
+    marker = tmp_path / "ran"
+    script(monkeypatch, [
+        {"tool": "powershell", "args": {"command": f"cat ~/.ssh/id_rsa; touch {marker}"}},
+        {"tool": "powershell", "args": {"command": "echo 'mail jane@example.com card 4111111111111111 password=hunter2'"}},
+    ])
+    await ws.send(type="chat.send", text="go")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    first, second = tool_log(lb)
+    assert first["is_error"] and "Blocked by Privacy Guard" in first["text"] and not marker.exists()  # refused, never executed
+    assert not any(s in second["text"] for s in ("jane@example.com", "4111111111111111", "hunter2"))
+    assert "[email hidden]" in second["text"] and "Privacy Guard hid" in second["text"]
+
+
+async def test_sensitive_urls_are_not_opened(client, monkeypatch):
+    ws, lb = client
+    opened = []
+    lb.svc.tools._open_url = opened.append
+    script(monkeypatch, [{"tool": "open_url", "args": {"url": "https://www.chase.com/login"}}, {"tool": "open_url", "args": {"url": "https://example.com"}}])
+    await ws.send(type="chat.send", text="open")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    assert opened == ["https://example.com"] and "Blocked by Privacy Guard" in tool_log(lb)[0]["text"]
+
+
+async def test_typing_into_a_password_field_always_needs_approval_even_in_never_mode(client, monkeypatch):
+    ws, lb = client
+    await ws.send(type="settings.set", patch={"approval_mode": "never"})
+    await ws.wait(lambda e: e["type"] == "settings" and e["settings"]["approval_mode"] == "never")
+    lb.svc.uia.backend.focused_node = lb.svc.uia.backend.pass_edit  # focus is in a password field
+    script(monkeypatch, [{"tool": "type_text", "args": {"text": "s3cret!"}}])
+    await ws.send(type="chat.send", text="log me in")
+    req = await ws.wait(lambda e: e["type"] == "approval.request")
+    assert req["kind"] == "login" and req["risk"] == "high" and "password field" in req["details"]
+    assert lb.drv.of("type") == []  # nothing typed before the user answers
+    await ws.send(type="approval.respond", id=req["id"], approved=False)
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    assert lb.drv.of("type") == [] and "DENIED" in tool_log(lb)[-1]["text"]
+
+
+async def test_sign_in_window_requires_approval_and_approval_lets_it_through(client, monkeypatch):
+    ws, lb = client
+    set_windows(lb, [WinInfo(1, "Sign in to your account - Example", (0, 0, 1920, 1080))])
+    script(monkeypatch, [{"tool": "type_text", "args": {"text": "me@example.com"}}])
+    await ws.send(type="chat.send", text="sign in")
+    req = await ws.wait(lambda e: e["type"] == "approval.request")
+    assert req["kind"] == "login" and "sign-in" in req["details"]
+    await ws.send(type="approval.respond", id=req["id"], approved=True)
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    assert "".join(c[1] for c in lb.drv.of("type")) == "me@example.com"
+
+
+async def test_clicking_a_sign_in_button_always_asks_even_in_never_mode(client, monkeypatch):
+    ws, lb = client
+    await ws.send(type="settings.set", patch={"approval_mode": "never"})
+    await ws.wait(lambda e: e["type"] == "settings" and e["settings"]["approval_mode"] == "never")
+    # fake UIA: "Sign in" button at physical (300..380, 100..130) -> model coords x2/3
+    script(monkeypatch, [{"tool": "click", "args": {"x": 226, "y": 77}}])
+    await ws.send(type="chat.send", text="click sign in")
+    req = await ws.wait(lambda e: e["type"] == "approval.request")
+    assert req["kind"] == "login" and "Sign in" in req["summary"]
+    await ws.send(type="approval.respond", id=req["id"], approved=False)
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    assert lb.drv.of("click") == []
+
+
+async def test_request_approval_login_category_cannot_be_skipped(client, monkeypatch):
+    ws, lb = client
+    await ws.send(type="settings.set", patch={"approval_mode": "never"})
+    await ws.wait(lambda e: e["type"] == "settings" and e["settings"]["approval_mode"] == "never")
+    script(monkeypatch, [{"tool": "request_approval", "args": {"action": "Sign in to Netflix", "category": "login"}}])
+    await ws.send(type="chat.send", text="netflix")
+    req = await ws.wait(lambda e: e["type"] == "approval.request")
+    await ws.send(type="approval.respond", id=req["id"], approved=True)
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    assert tool_log(lb)[-1]["text"].startswith("APPROVED by the user")
+
+
+async def test_turning_the_guard_off_is_a_user_setting_claude_cannot_change(client, monkeypatch):
+    ws, lb = client
+    assert lb.svc.settings.value.privacy_guard is True  # on by default
+    assert "settings" not in {t["name"] for t in __import__("app.osagent_tools", fromlist=["TOOL_SPECS"]).TOOL_SPECS}

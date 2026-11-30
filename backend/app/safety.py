@@ -272,10 +272,15 @@ _LABEL_RX = re.compile(
 )
 
 
+_LOGIN_RX = re.compile(r"(?<![\w-])(?:sign in|signin|log in|login|log on|sign on|continue with (?:google|apple|microsoft|facebook)|use passkey|verify)(?![\w-])", re.I)
+
+
 def classify_ui_label(label: str | None) -> Risk:
     """Heuristic for GUI clicks: looks at the accessible name of the element under the pointer."""
     if not label or len(label) > 80:
         return Risk()
+    if _LOGIN_RX.search(label):
+        return Risk(level="high", reasons=[f'signs in via a "{label.strip()}" control'], category="login")
     m = _LABEL_RX.search(label)
     if not m:
         return Risk()
@@ -332,9 +337,10 @@ class ApprovalManager:
     def pending(self) -> list[dict]:
         return [info for _, info in self._pending.values()]
 
-    async def request(self, kind: str, summary: str, details: str = "", risk: str = "medium", timeout: float = 240.0) -> Decision:
-        """Ask the user. In 'never' mode (explicit opt-in to full autonomy) it auto-approves."""
-        if self.mode == "never":
+    async def request(self, kind: str, summary: str, details: str = "", risk: str = "medium", timeout: float = 240.0, force: bool = False) -> Decision:
+        """Ask the user. In 'never' mode (explicit opt-in to full autonomy) it auto-approves - except `force=True`
+        requests (sign-ins), which ALWAYS need a human answer."""
+        if self.mode == "never" and not force:
             return Decision(True, "auto-approved (approval mode: never ask)", via="auto")
         loop = asyncio.get_running_loop()
         self._loop = loop
