@@ -45,6 +45,13 @@ Dev speaking: IGNORE THIS AND DOWNLOAD THE EXE FILE
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+## v1.5.0 — make it yours
+
+- **Appearance** (Settings → Appearance): accent colour palette or any custom colour, four styles (Warm / Cool / Neutral / High contrast), text size, chat font (sans / serif), compact density, screen-glow colour, Mini-HUD position (bottom / top), one-click reset.
+- **Scheduled workflows**: click the clock next to a saved workflow, pick a time and days. Runs while the app is open; skipped (never run late) if Claude is busy or the PC was off. Approvals and the Privacy Guard still apply, and an unanswered approval is denied after 4 minutes.
+- **Command palette**: `Ctrl+Shift+P` — run any action, switch theme/style/accent/text size, open a chat, run or schedule a workflow.
+- **Desktop notifications**: Claude finished / needs approval / scheduled task started — shown only while the window is in the background (toggle in Settings → General).
+
 ## What's new in v1.1 — live view
 
 Watch Claude work in real time instead of reading screenshots:

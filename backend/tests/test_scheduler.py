@@ -64,7 +64,6 @@ def test_appearance_settings_reject_bad_values(patch, tmp_path):
 
 # ---- through the real server
 async def test_scheduler_fires_a_workflow_once_and_skips_when_busy(live_backend, monkeypatch):
-    import asyncio
     lb = live_backend
     svc = lb.svc
     wf = svc.workflows.save("Morning check", "Open the calculator")
@@ -91,7 +90,6 @@ async def test_scheduler_fires_a_workflow_once_and_skips_when_busy(live_backend,
 
 
 async def test_schedules_over_the_websocket(live_backend):
-    import asyncio
     from test_e2e import Ws
     from websockets.asyncio.client import connect
     lb = live_backend

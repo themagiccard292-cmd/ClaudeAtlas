@@ -24,7 +24,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
 
 export function Markdown({ text, streaming }: { text: string; streaming?: boolean }) {
   return (
-    <div className={`md selectable ${streaming ? 'caret' : ''}`}>
+    <div className={`md chat-text selectable ${streaming ? 'caret' : ''}`}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{

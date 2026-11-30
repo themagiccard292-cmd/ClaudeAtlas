@@ -35,6 +35,14 @@
   --c-danger: #EF7B6D;
 }
 
+/* Surface styles (Settings > Appearance). The default "warm" set is the :root/.dark block above. */
+html[data-surface="cool"] { --c-bg:#F2F5F8; --c-soft:#E9EEF3; --c-card:#FFFFFF; --c-hover:#DEE5EC; --c-line:#CFD8E1; --c-ink:#1B1F24; --c-muted:#66707B; }
+html[data-surface="cool"].dark { --c-bg:#1E2329; --c-soft:#181C21; --c-card:#262C34; --c-hover:#313842; --c-line:#3A424C; --c-ink:#E8EDF2; --c-muted:#98A2AE; }
+html[data-surface="neutral"] { --c-bg:#F6F6F6; --c-soft:#EEEEEE; --c-card:#FFFFFF; --c-hover:#E4E4E4; --c-line:#D8D8D8; --c-ink:#1E1E1E; --c-muted:#6B6B6B; }
+html[data-surface="neutral"].dark { --c-bg:#232323; --c-soft:#1B1B1B; --c-card:#2E2E2E; --c-hover:#393939; --c-line:#444444; --c-ink:#F2F2F2; --c-muted:#A0A0A0; }
+html[data-surface="contrast"] { --c-bg:#FFFFFF; --c-soft:#F2F2F2; --c-card:#FFFFFF; --c-hover:#E6E6E6; --c-line:#8A8A8A; --c-ink:#000000; --c-muted:#3F3F3F; }
+html[data-surface="contrast"].dark { --c-bg:#000000; --c-soft:#0B0B0B; --c-card:#141414; --c-hover:#262626; --c-line:#8E8E8E; --c-ink:#FFFFFF; --c-muted:#C8C8C8; }
+
 @theme inline {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
   --font-serif: "Newsreader Variable", "Iowan Old Style", Georgia, serif;
@@ -66,6 +74,14 @@ body {
   user-select: none;
 }
 html.hud, html.hud body { background: transparent; }
+/* Chat typography + density (Settings > Appearance) */
+.chat-text { font-family: var(--chat-font, var(--font-sans)); }
+html[data-chat-font="serif"] { --chat-font: var(--font-serif); }
+html[data-chat-font="serif"] .chat-text { font-size: 1.07em; line-height: 1.6; }
+.chat-flow > * + * { margin-top: 16px; }
+html[data-density="compact"] .chat-flow > * + * { margin-top: 8px; }
+html[data-density="compact"] .md p { margin: .35em 0; }
+html[data-density="compact"] .md ul, html[data-density="compact"] .md ol { margin: .35em 0; }
 .selectable, .selectable * { user-select: text; }
 .drag { -webkit-app-region: drag; }
 .no-drag { -webkit-app-region: no-drag; }
@@ -102,7 +118,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 @keyframes ripple { from { transform: translate(-50%,-50%) scale(.25); opacity: 1; } to { transform: translate(-50%,-50%) scale(1.9); opacity: 0; } }
 
 /* Orange "Claude is in control" glow around the whole screen */
-.screen-glow { position: fixed; inset: 0; pointer-events: none; border: 3px solid rgba(255, 140, 80, .95);
-  box-shadow: inset 0 0 26px 5px rgba(255, 122, 51, .85), inset 0 0 70px 12px rgba(255, 106, 30, .4);
+.screen-glow { position: fixed; inset: 0; pointer-events: none; border: 3px solid var(--glow-edge, rgba(255, 140, 80, .95));
+  box-shadow: inset 0 0 26px 5px var(--glow-in1, rgba(255, 122, 51, .85)), inset 0 0 70px 12px var(--glow-in2, rgba(255, 106, 30, .4));
   animation: glow-pulse 2.6s ease-in-out infinite; transition: opacity .4s; }
 @keyframes glow-pulse { 0%, 100% { filter: brightness(.85) } 50% { filter: brightness(1.25) } }

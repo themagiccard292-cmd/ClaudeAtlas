@@ -110,7 +110,7 @@ const UserBubble = memo(function UserBubble({ item }: { item: Item }) {
   const setUi = useStore((s) => s.setUi)
   return (
     <div className="group rise flex flex-col items-end">
-      <div className="selectable max-w-[82%] whitespace-pre-wrap rounded-2xl bg-hover px-4 py-2.5 text-[14.5px]">{item.text}</div>
+      <div className="selectable chat-text max-w-[82%] whitespace-pre-wrap rounded-2xl bg-hover px-4 py-2.5 text-[14.5px]">{item.text}</div>
       <button onClick={() => setUi({ workflowDraft: { name: (item.text ?? '').slice(0, 40), prompt: item.text ?? '' } })} className="mt-1 flex items-center gap-1 text-[11.5px] text-muted opacity-0 transition-opacity hover:text-ink group-hover:opacity-100">
         <Bookmark size={12} /> Save as workflow
       </button>
@@ -203,7 +203,7 @@ export function ChatView() {
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
       }}
     >
-      <div className="mx-auto max-w-[760px] space-y-4 px-6 pb-10 pt-6">
+      <div className="chat-flow mx-auto max-w-[760px] px-6 pb-10 pt-6">
         {blocks.map((b, i) => {
           if (b.kind === 'actions') return <ActionGroup key={b.items[0].id} items={b.items} live={live && i === blocks.length - 1} />
           const it = b.item

@@ -41,6 +41,15 @@ export interface Workflow {
   last_run: number | null
 }
 
+export interface Schedule {
+  id: string
+  workflow_id: string
+  time: string // HH:MM, 24-hour
+  days: number[] // 0 = Monday … 6 = Sunday
+  enabled: boolean
+  last_run: string | null
+}
+
 export interface AuthStatus {
   cli_found: boolean
   path: string
@@ -72,6 +81,14 @@ export interface Settings {
   blocked_keywords: string
   draw_cursor: boolean
   hud_enabled: boolean
+  accent: string
+  surface: 'warm' | 'cool' | 'neutral' | 'contrast'
+  font_scale: 'small' | 'medium' | 'large' | 'xlarge'
+  chat_font: 'sans' | 'serif'
+  density: 'comfortable' | 'compact'
+  glow_color: string
+  hud_position: 'bottom' | 'top'
+  notifications: boolean
   live_view: 'panel' | 'off'
   live_fps: number
   live_width: number

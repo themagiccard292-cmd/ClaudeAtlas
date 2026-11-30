@@ -1,0 +1,107 @@
+import { Search } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { client } from '../lib/backend'
+import { ACCENTS, SURFACES } from '../lib/theme'
+import { useStore } from '../store'
+import type { Settings } from '../types'
+import { cx } from './ui'
+
+interface Cmd {
+  id: string
+  label: string
+  group: string
+  hint?: string
+  disabled?: boolean
+  run: () => void
+}
+
+/** Ctrl+Shift+P: every action in the app, searchable from the keyboard. */
+export function CommandPalette() {
+  const setUi = useStore((s) => s.setUi)
+  const settings = useStore((s) => s.settings)
+  const chats = useStore((s) => s.chats)
+  const workflows = useStore((s) => s.workflows)
+  const agentState = useStore((s) => s.agentState)
+  const [q, setQ] = useState('')
+  const [sel, setSel] = useState(0)
+  const listRef = useRef<HTMLDivElement>(null)
+  const close = () => setUi({ palette: false })
+
+  const cmds = useMemo<Cmd[]>(() => {
+    const set = (patch: Partial<Settings>) => client.send({ type: 'settings.set', patch })
+    const busy = agentState !== 'idle'
+    const tab = (id: string, label: string): Cmd => ({ id: `tab-${id}`, group: 'Go to', label: `Settings: ${label}`, run: () => setUi({ settingsOpen: true, settingsTab: id }) })
+    const out: Cmd[] = [
+      { id: 'new', group: 'Chat', label: 'New chat', hint: 'Ctrl+N', run: () => useStore.getState().newChat() },
+      { id: 'stop', group: 'Claude', label: 'Stop Claude', hint: 'Esc Esc', disabled: !busy, run: () => client.send({ type: 'agent.stop' }) },
+      { id: 'sidebar', group: 'View', label: 'Toggle sidebar', hint: 'Ctrl+B', run: () => setUi({ sidebarOpen: !useStore.getState().ui.sidebarOpen }) },
+      { id: 'search', group: 'Chat', label: 'Search chats', hint: 'Ctrl+K', run: () => { setUi({ sidebarOpen: true }); setTimeout(() => document.getElementById('chat-search')?.focus(), 80) } },
+      { id: 'new-workflow', group: 'Workflows', label: 'New workflow', run: () => setUi({ workflowDraft: { name: '', prompt: '' } }) },
+      tab('general', 'General'), tab('appearance', 'Appearance'), tab('account', 'Claude account'), tab('safety', 'Safety & control'), tab('voice', 'Voice'), tab('about', 'About'),
+      { id: 'whatsnew', group: 'Go to', label: 'What’s new in this version', run: () => setUi({ whatsNew: true }) },
+      { id: 'update', group: 'App', label: 'Check for updates', run: () => { useStore.getState().setUpdate({ state: 'checking' }); void window.api?.checkForUpdates() } },
+      { id: 'theme-light', group: 'Appearance', label: 'Theme: Light', run: () => set({ theme: 'light' }) },
+      { id: 'theme-dark', group: 'Appearance', label: 'Theme: Dark', run: () => set({ theme: 'dark' }) },
+      { id: 'theme-system', group: 'Appearance', label: 'Theme: Match system', run: () => set({ theme: 'system' }) },
+      ...SURFACES.map((s): Cmd => ({ id: `surface-${s.id}`, group: 'Appearance', label: `Style: ${s.name}`, hint: s.hint, run: () => set({ surface: s.id }) })),
+      ...ACCENTS.map((a): Cmd => ({ id: `accent-${a.name}`, group: 'Appearance', label: `Accent colour: ${a.name}`, run: () => set({ accent: a.hex }) })),
+      { id: 'size-s', group: 'Appearance', label: 'Text size: Small', run: () => set({ font_scale: 'small' }) },
+      { id: 'size-m', group: 'Appearance', label: 'Text size: Medium', run: () => set({ font_scale: 'medium' }) },
+      { id: 'size-l', group: 'Appearance', label: 'Text size: Large', run: () => set({ font_scale: 'large' }) },
+      { id: 'size-xl', group: 'Appearance', label: 'Text size: Extra large', run: () => set({ font_scale: 'xlarge' }) },
+      { id: 'density', group: 'Appearance', label: settings.density === 'compact' ? 'Density: Comfortable' : 'Density: Compact', run: () => set({ density: settings.density === 'compact' ? 'comfortable' : 'compact' }) },
+      { id: 'font', group: 'Appearance', label: settings.chat_font === 'serif' ? 'Chat font: Sans-serif' : 'Chat font: Serif', run: () => set({ chat_font: settings.chat_font === 'serif' ? 'sans' : 'serif' }) },
+      { id: 'appr-smart', group: 'Safety', label: 'Approvals: Smart (recommended)', run: () => set({ approval_mode: 'smart' }) },
+      { id: 'appr-all', group: 'Safety', label: 'Approvals: Ask for everything', run: () => set({ approval_mode: 'all' }) },
+      { id: 'glow', group: 'Claude', label: `${settings.screen_glow ? 'Turn off' : 'Turn on'} screen glow`, run: () => set({ screen_glow: !settings.screen_glow }) },
+      { id: 'notif', group: 'Claude', label: `${settings.notifications ? 'Turn off' : 'Turn on'} desktop notifications`, run: () => set({ notifications: !settings.notifications }) },
+      { id: 'speak', group: 'Voice', label: `${settings.speak_responses ? 'Stop' : 'Start'} speaking replies`, run: () => set({ speak_responses: !settings.speak_responses }) },
+      ...workflows.map((w): Cmd => ({ id: `wf-${w.id}`, group: 'Workflows', label: `Run workflow: ${w.name}`, disabled: busy, run: () => client.send({ type: 'workflows.run', id: w.id }) })),
+      ...workflows.map((w): Cmd => ({ id: `wfs-${w.id}`, group: 'Workflows', label: `Schedule workflow: ${w.name}`, run: () => setUi({ scheduleFor: w.id }) })),
+      ...chats.slice(0, 30).map((c): Cmd => ({ id: `chat-${c.id}`, group: 'Chats', label: `Open chat: ${c.title}`, run: () => client.send({ type: 'chat.load', id: c.id }) })),
+    ]
+    return out
+  }, [settings, chats, workflows, agentState, setUi])
+
+  const shown = useMemo(() => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+    return cmds.filter((c) => { const hay = `${c.label} ${c.group} ${c.hint ?? ''}`.toLowerCase(); return words.every((w) => hay.includes(w)) })
+  }, [cmds, q])
+
+  useEffect(() => setSel(0), [q])
+  useEffect(() => { listRef.current?.querySelector('[data-sel="true"]')?.scrollIntoView({ block: 'nearest' }) }, [sel])
+
+  const run = (c: Cmd | undefined) => {
+    if (!c || c.disabled) return
+    close()
+    c.run()
+  }
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(shown.length - 1, s + 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(0, s - 1)) }
+    else if (e.key === 'Enter') { e.preventDefault(); run(shown[sel]) }
+    else if (e.key === 'Escape') { e.preventDefault(); close() }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-start justify-center bg-black/40 p-6 pt-[14vh] backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div role="dialog" aria-label="Command palette" className="rise flex max-h-[60vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-line bg-bg shadow-2xl">
+        <label className="flex items-center gap-2.5 border-b border-line px-4 py-3">
+          <Search size={16} className="text-muted" />
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder="Type a command…" aria-label="Command" style={{ outline: 'none' }} className="selectable min-w-0 flex-1 bg-transparent text-[14.5px] outline-none placeholder:text-muted" />
+          <kbd className="rounded border border-line px-1.5 font-mono text-[11px] text-muted">Esc</kbd>
+        </label>
+        <div ref={listRef} role="listbox" className="min-h-0 flex-1 overflow-y-auto p-1.5">
+          {shown.length === 0 && <div className="px-3 py-6 text-center text-[13px] text-muted">No matching command.</div>}
+          {shown.map((c, i) => (
+            <button key={c.id} role="option" aria-selected={i === sel} data-sel={i === sel} disabled={c.disabled} onMouseMove={() => setSel(i)} onClick={() => run(c)} className={cx('no-drag flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[13.5px] disabled:opacity-40', i === sel && 'bg-hover')}>
+              <span className="min-w-0 flex-1 truncate">{c.label}</span>
+              {c.hint && <span className="shrink-0 text-[11.5px] text-muted">{c.hint}</span>}
+              <span className="shrink-0 rounded-full bg-soft px-2 py-0.5 text-[10.5px] text-muted">{c.group}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
