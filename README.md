@@ -48,6 +48,10 @@ Dev speaking: IGNORE THIS AND DOWNLOAD THE EXE FILE
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+## v2.1.0 — the full ChatGPT lineup
+
+The ChatGPT model menu in the prompt bar lists the whole Codex lineup (GPT-6.2 Astra / Sol, GPT-6.1 Sol / Terra, GPT-6 Astra / Luna, or Default). Availability depends on your ChatGPT plan; the app explains it if a model isn't available.
+
 ## v2.0.1 — bug fixes
 
 Fixes the generic icon on the Windows taskbar and a crash on the first-run “Connect your AI” screen.

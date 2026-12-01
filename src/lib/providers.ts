@@ -20,3 +20,33 @@ export function useProvider(): Provider {
     return chat?.provider ?? s.settings.provider
   })
 }
+
+export interface GptModel {
+  id: string
+  name: string
+  desc: string
+  minCli?: string // Codex CLI version this model needs
+}
+
+/** The ChatGPT lineup in Codex (OpenAI's "Models" page). "" = let Codex choose for your plan. Which ones you can use depends on your ChatGPT plan. */
+export const CHATGPT_MODELS: GptModel[] = [
+  { id: '', name: 'Default', desc: 'Whatever Codex picks for your ChatGPT plan' },
+  { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra', desc: 'Most capable — demanding code, apps and research' },
+  { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', desc: 'Everyday coding, writing and multi-step work' },
+  { id: 'gpt-6.1-sol', name: 'GPT-6.1 Sol', desc: 'Close to GPT-6 Astra for complex work, lower cost' },
+  { id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra', desc: 'Fast and efficient — visuals and computer use', minCli: '0.159.0' },
+  { id: 'gpt-6-astra', name: 'GPT-6 Astra', desc: 'Reasoning plus computer use for complex work' },
+  { id: 'gpt-6-luna', name: 'GPT-6 Luna', desc: 'Most efficient — focused, repeatable tasks' },
+]
+
+export const gptModelName = (id: string): string => CHATGPT_MODELS.find((m) => m.id === id)?.name ?? (id || 'Default')
+
+/** Is the installed Codex ("codex-cli 0.150.0") at least `min`? null = can't tell. */
+export function cliAtLeast(version: string | undefined, min: string): boolean | null {
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(version ?? '')
+  if (!m) return null
+  const have = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const need = min.split('.').map(Number)
+  for (let i = 0; i < 3; i++) if (have[i] !== need[i]) return have[i] > need[i]
+  return true
+}

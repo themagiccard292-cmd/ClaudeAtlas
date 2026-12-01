@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { client } from '../lib/backend'
 import { useStore } from '../store'
 import { cx } from './ui'
-import { useProvider } from '../lib/providers'
+import { CHATGPT_MODELS, cliAtLeast, gptModelName, useProvider } from '../lib/providers'
 
 const MODELS: Array<{ id: string; name: string; desc: string }> = [
   { id: '', name: 'Default', desc: 'Whatever Claude Code picks for your plan' },
@@ -40,8 +40,14 @@ export function ModelMenu() {
     }
   }, [open])
 
-  const models = gpt ? [{ id: '', name: 'ChatGPT default', desc: 'Whatever Codex picks for your ChatGPT plan' }, ...(model ? [{ id: model, name: model, desc: 'Custom model (set in Settings → Accounts)' }] : [])] : MODELS
-  const current = models.find((m) => m.id === model) ?? { id: model, name: model, desc: '' }
+  const codexVersion = useStore((s) => s.codex?.version)
+  const models: Array<{ id: string; name: string; desc: string }> = gpt
+    ? [
+        ...CHATGPT_MODELS.map((m) => ({ ...m, desc: m.minCli && cliAtLeast(codexVersion, m.minCli) === false ? `${m.desc} · needs Codex ${m.minCli}+ (update Codex)` : m.desc })),
+        ...(model && !CHATGPT_MODELS.some((m) => m.id === model) ? [{ id: model, name: model, desc: 'Custom model (set in Settings → Accounts)' }] : []),
+      ]
+    : MODELS
+  const current = models.find((m) => m.id === model) ?? { id: model, name: gpt ? gptModelName(model) : model, desc: '' }
   const modelKey = gpt ? 'chatgpt_model' : 'model'
   const effortKey = gpt ? 'chatgpt_effort' : 'effort'
   const efforts = EFFORTS
@@ -53,7 +59,7 @@ export function ModelMenu() {
         <ChevronDown size={13} className={cx('text-muted transition-transform', open && 'rotate-180')} />
       </button>
       {open && (
-        <div role="menu" className="rise absolute bottom-full right-0 z-30 mb-2 w-[290px] overflow-hidden rounded-2xl border border-line bg-card p-1.5 shadow-xl">
+        <div role="menu" className={cx('rise absolute bottom-full right-0 z-30 mb-2 max-h-[70vh] overflow-y-auto rounded-2xl border border-line bg-card p-1.5 shadow-xl', gpt ? 'w-[340px]' : 'w-[290px]')}>
           {models.map((m) => (
             <button key={m.id} role="menuitemradio" aria-checked={m.id === model} onClick={() => { set({ [modelKey]: m.id }); setOpen(false) }} className="flex w-full items-start gap-2 rounded-xl px-3 py-2 text-left hover:bg-hover">
               <span className="min-w-0 flex-1">
@@ -73,7 +79,7 @@ export function ModelMenu() {
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-[11.5px] leading-snug text-muted">Applies to your next message. Higher effort is more careful but uses more of your plan.{gpt ? ' To use another ChatGPT model, type its name in Settings → Accounts.' : ''}</p>
+            <p className="mt-2 text-[11.5px] leading-snug text-muted">Applies to your next message. Higher effort is more careful but uses more of your plan.{gpt ? ' Which models you can use depends on your ChatGPT plan; for any other model, type its name in Settings → Accounts.' : ''}</p>
           </div>
         </div>
       )}

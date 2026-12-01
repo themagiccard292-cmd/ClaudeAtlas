@@ -7,6 +7,15 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '2.1.0',
+    title: 'The full ChatGPT lineup',
+    items: [
+      'The ChatGPT model menu in the prompt bar now lists the whole lineup: GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Sol, GPT-6.1 Terra, GPT-6 Astra and GPT-6 Luna (or Default).',
+      'Which models you can use depends on your ChatGPT plan — if one isn’t available you get a clear message telling you to pick another.',
+      'You can still type any other model name in Settings → Accounts.',
+    ],
+  },
+  {
     version: '2.0.1',
     title: 'Bug fixes',
     items: ['Bug fixes and reliability improvements, including the app icon on the Windows taskbar.'],
