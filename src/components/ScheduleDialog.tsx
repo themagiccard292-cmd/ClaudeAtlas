@@ -70,7 +70,7 @@ export function ScheduleDialog({ workflowId }: { workflowId: string }) {
           Enabled <Toggle label="Schedule enabled" checked={enabled} onChange={setEnabled} />
         </div>
         <p className="rounded-xl bg-soft p-3 text-[12.5px] leading-relaxed text-muted">
-          Runs only while Claude OS Agent is open (turn on “Start with Windows” in Settings to keep it running). If Claude is busy or the PC was off at that time, that day’s run is skipped. Approvals and the Privacy Guard still apply — an approval nobody answers within 4 minutes is denied.
+          Runs only while DZA OS Agent is open (turn on “Start with Windows” in Settings to keep it running). If the AI is busy or the PC was off at that time, that day’s run is skipped. Approvals and the Privacy Guard still apply — an approval nobody answers within 4 minutes is denied.
         </p>
         <div className="flex items-center justify-between gap-2 pt-1">
           {existing ? <Button variant="danger" onClick={() => { client.send({ type: 'schedules.delete', id: existing.id }); close() }}>Remove schedule</Button> : <span />}

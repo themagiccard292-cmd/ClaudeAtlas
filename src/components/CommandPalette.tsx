@@ -2,6 +2,7 @@ import { Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { client } from '../lib/backend'
 import { ACCENTS, SURFACES } from '../lib/theme'
+import { agentName, useProvider } from '../lib/providers'
 import { useStore } from '../store'
 import type { Settings } from '../types'
 import { cx } from './ui'
@@ -22,6 +23,7 @@ export function CommandPalette() {
   const chats = useStore((s) => s.chats)
   const workflows = useStore((s) => s.workflows)
   const agentState = useStore((s) => s.agentState)
+  const provider = useProvider()
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
@@ -30,14 +32,17 @@ export function CommandPalette() {
   const cmds = useMemo<Cmd[]>(() => {
     const set = (patch: Partial<Settings>) => client.send({ type: 'settings.set', patch })
     const busy = agentState !== 'idle'
+    const busyNow = busy
     const tab = (id: string, label: string): Cmd => ({ id: `tab-${id}`, group: 'Go to', label: `Settings: ${label}`, run: () => setUi({ settingsOpen: true, settingsTab: id }) })
     const out: Cmd[] = [
+      { id: 'use-claude', group: 'AI', label: 'Use Claude for the next message', disabled: busyNow, run: () => { useStore.getState().setUi({ composeProvider: 'claude' }); set({ provider: 'claude' }) } },
+      { id: 'use-chatgpt', group: 'AI', label: 'Use ChatGPT for the next message', disabled: busyNow, run: () => { useStore.getState().setUi({ composeProvider: 'chatgpt' }); set({ provider: 'chatgpt' }) } },
       { id: 'new', group: 'Chat', label: 'New chat', hint: 'Ctrl+N', run: () => useStore.getState().newChat() },
-      { id: 'stop', group: 'Claude', label: 'Stop Claude', hint: 'Esc Esc', disabled: !busy, run: () => client.send({ type: 'agent.stop' }) },
+      { id: 'stop', group: 'AI', label: `Stop ${agentName(provider)}`, hint: 'Esc Esc', disabled: !busy, run: () => client.send({ type: 'agent.stop' }) },
       { id: 'sidebar', group: 'View', label: 'Toggle sidebar', hint: 'Ctrl+B', run: () => setUi({ sidebarOpen: !useStore.getState().ui.sidebarOpen }) },
       { id: 'search', group: 'Chat', label: 'Search chats', hint: 'Ctrl+K', run: () => { setUi({ sidebarOpen: true }); setTimeout(() => document.getElementById('chat-search')?.focus(), 80) } },
       { id: 'new-workflow', group: 'Workflows', label: 'New workflow', run: () => setUi({ workflowDraft: { name: '', prompt: '' } }) },
-      tab('general', 'General'), tab('appearance', 'Appearance'), tab('account', 'Claude account'), tab('safety', 'Safety & control'), tab('voice', 'Voice'), tab('about', 'About'),
+      tab('general', 'General'), tab('appearance', 'Appearance'), tab('account', 'Accounts'), tab('safety', 'Safety & control'), tab('voice', 'Voice'), tab('about', 'About'),
       { id: 'privacy', group: 'Go to', label: 'Privacy Policy', run: () => setUi({ legal: 'privacy' }) },
       { id: 'terms', group: 'Go to', label: 'Terms & Conditions', run: () => setUi({ legal: 'terms' }) },
       { id: 'whatsnew', group: 'Go to', label: 'What’s new in this version', run: () => setUi({ whatsNew: true }) },
@@ -55,8 +60,8 @@ export function CommandPalette() {
       { id: 'font', group: 'Appearance', label: settings.chat_font === 'serif' ? 'Chat font: Sans-serif' : 'Chat font: Serif', run: () => set({ chat_font: settings.chat_font === 'serif' ? 'sans' : 'serif' }) },
       { id: 'appr-smart', group: 'Safety', label: 'Approvals: Smart (recommended)', run: () => set({ approval_mode: 'smart' }) },
       { id: 'appr-all', group: 'Safety', label: 'Approvals: Ask for everything', run: () => set({ approval_mode: 'all' }) },
-      { id: 'glow', group: 'Claude', label: `${settings.screen_glow ? 'Turn off' : 'Turn on'} screen glow`, run: () => set({ screen_glow: !settings.screen_glow }) },
-      { id: 'notif', group: 'Claude', label: `${settings.notifications ? 'Turn off' : 'Turn on'} desktop notifications`, run: () => set({ notifications: !settings.notifications }) },
+      { id: 'glow', group: 'AI', label: `${settings.screen_glow ? 'Turn off' : 'Turn on'} screen glow`, run: () => set({ screen_glow: !settings.screen_glow }) },
+      { id: 'notif', group: 'AI', label: `${settings.notifications ? 'Turn off' : 'Turn on'} desktop notifications`, run: () => set({ notifications: !settings.notifications }) },
       { id: 'speak', group: 'Voice', label: `${settings.speak_responses ? 'Stop' : 'Start'} speaking replies`, run: () => set({ speak_responses: !settings.speak_responses }) },
       ...workflows.map((w): Cmd => ({ id: `wf-${w.id}`, group: 'Workflows', label: `Run workflow: ${w.name}`, disabled: busy, run: () => client.send({ type: 'workflows.run', id: w.id }) })),
       ...workflows.map((w): Cmd => ({ id: `wfs-${w.id}`, group: 'Workflows', label: `Schedule workflow: ${w.name}`, run: () => setUi({ scheduleFor: w.id }) })),

@@ -3,8 +3,12 @@ import * as path from 'path'
 import { autoUpdater } from 'electron-updater'
 import { BackendManager } from './backend'
 
+// Keep the data folder of the pre-2.0 versions ("Claude OS Agent"): chats, settings and sign-in state stay exactly where they were.
+// Must run before anything reads app.getPath('userData').
+app.setPath('userData', path.join(app.getPath('appData'), 'Claude OS Agent'))
+
 const DEV_URL = !app.isPackaged && process.env.ELECTRON_DEV === '1' ? 'http://localhost:5173' : null
-const HUD_TITLE = 'Claude OS Agent HUD' // the Python side finds these by exact title (click-through shield)
+const HUD_TITLE = 'DZA OS Agent HUD' // the Python side finds these by exact title (click-through shield)
 
 let mainWin: BrowserWindow | null = null
 let hudWin: BrowserWindow | null = null
@@ -60,7 +64,7 @@ function createMainWindow(): void {
     minHeight: 520,
     show: false,
     backgroundColor: c.bg,
-    title: 'Claude OS Agent',
+    title: 'DZA OS Agent',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     titleBarStyle: 'hidden', // Claude-style: content runs to the top, native caption buttons stay
     titleBarOverlay: { color: c.bg, symbolColor: c.fg, height: 40 },
@@ -133,7 +137,7 @@ function createOverlay(): BrowserWindow {
   const b = screen.getPrimaryDisplay().bounds
   const win = new BrowserWindow({
     x: b.x, y: b.y, width: b.width, height: b.height, frame: false, transparent: true, resizable: false, movable: false,
-    skipTaskbar: true, alwaysOnTop: true, focusable: false, hasShadow: false, show: false, title: 'Claude OS Agent Overlay', webPreferences: auxWebPrefs(),
+    skipTaskbar: true, alwaysOnTop: true, focusable: false, hasShadow: false, show: false, title: 'DZA OS Agent Overlay', webPreferences: auxWebPrefs(),
   })
   win.setAlwaysOnTop(true, 'screen-saver', 0) // lowest of ours: must never sit above the HUD buttons
   win.setIgnoreMouseEvents(true, { forward: true }) // never intercepts a click
@@ -307,7 +311,7 @@ function registerIpc(): void {
   ipcMain.handle('notify:show', (e, title: unknown, body: unknown, force: unknown) => {
     if (e.sender !== mainWin?.webContents || !Notification.isSupported()) return
     if (force !== true && mainWin && mainWin.isFocused() && mainWin.isVisible() && !mainWin.isMinimized()) return // you are looking at it already
-    const n = new Notification({ title: String(title ?? '').slice(0, 80) || 'Claude OS Agent', body: String(body ?? '').slice(0, 200), silent: false })
+    const n = new Notification({ title: String(title ?? '').slice(0, 80) || 'DZA OS Agent', body: String(body ?? '').slice(0, 200), silent: false })
     n.on('click', () => {
       if (!mainWin) return
       if (mainWin.isMinimized()) mainWin.restore()

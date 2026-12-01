@@ -4,7 +4,8 @@ import { client } from '../lib/backend'
 import { useStore } from '../store'
 import type { ActionKind, Item } from '../types'
 import { Markdown } from './Markdown'
-import { ClaudeMark, cx } from './ui'
+import { RobotMark, cx } from './ui'
+import { useProvider } from '../lib/providers'
 
 const KIND_ICON: Record<ActionKind, ReactNode> = {
   mouse: <MousePointerClick size={15} />,
@@ -121,7 +122,7 @@ const UserBubble = memo(function UserBubble({ item }: { item: Item }) {
 const AssistantMessage = memo(function AssistantMessage({ item }: { item: Item }) {
   return (
     <div className="rise flex gap-3">
-      <ClaudeMark size={20} className="mt-[3px]" />
+      <RobotMark size={20} provider={item.provider ?? 'claude'} className="mt-[3px]" />
       <div className="min-w-0 flex-1 text-[14.5px] leading-[1.65]">
         <Markdown text={item.text ?? ''} streaming={item.streaming} />
       </div>
@@ -156,11 +157,12 @@ function groupItems(items: Item[]): Block[] {
 const SUGGESTIONS = ['Open Notepad and write a packing list for a weekend trip', 'Find the 10 largest files in my Downloads folder', 'Open my browser and look up today’s weather in Seattle', 'Show me what’s using the most memory right now']
 
 function EmptyState() {
+  const provider = useProvider()
   const h = new Date().getHours()
   const greet = h < 5 ? 'Still up' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
   return (
     <div className="mx-auto flex h-full max-w-[640px] flex-col items-center justify-center px-6 pb-24 text-center">
-      <ClaudeMark size={44} />
+      <RobotMark size={44} provider={provider} />
       <h1 className="mt-5 font-serif text-[38px] font-medium leading-tight tracking-tight">{greet}.</h1>
       <p className="mt-2 font-serif text-[22px] text-muted">What should I do on your PC?</p>
       <div className="mt-8 grid w-full gap-2 sm:grid-cols-2">
@@ -213,7 +215,7 @@ export function ChatView() {
         })}
         {live && blocks[blocks.length - 1]?.kind === 'item' && blocks[blocks.length - 1].kind === 'item' && (blocks[blocks.length - 1] as { item: Item }).item.role === 'user' && (
           <div className="flex items-center gap-3 text-muted">
-            <ClaudeMark size={20} className="spin" /> <span className="text-[13px]">Working…</span>
+            <RobotMark size={20} className="spin" /> <span className="text-[13px]">Working…</span>
           </div>
         )}
       </div>

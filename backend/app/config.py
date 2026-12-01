@@ -33,6 +33,16 @@ class Settings(BaseModel):
             raise ValueError("colour must be empty or #RRGGBB")
         return v.upper()
 
+    @field_validator("chatgpt_model", mode="before")
+    @classmethod
+    def _model_name(cls, v):
+        import re
+
+        v = (v or "").strip()
+        if v and not re.fullmatch(r"[A-Za-z0-9._:/-]{1,80}", v):
+            raise ValueError("model name may only contain letters, digits and . _ : / -")
+        return v
+
     @field_validator("live_view", mode="before")
     @classmethod
     def _migrate_live_view(cls, v):
@@ -40,6 +50,12 @@ class Settings(BaseModel):
 
     # --- appearance
     theme: Literal["light", "dark", "system"] = "system"
+    # --- provider: which AI drives new chats (each chat remembers its own)
+    provider: Literal["claude", "chatgpt"] = "claude"
+    # --- ChatGPT (OpenAI Codex CLI, signed in with a ChatGPT plan)
+    codex_path: str = ""  # empty = auto-detect
+    chatgpt_model: str = ""  # "" = Codex default
+    chatgpt_effort: Literal["", "low", "medium", "high"] = ""
     # --- Claude Code (Pro login)
     claude_path: str = ""  # empty = auto-detect
     model: str = ""  # "", "opus", "sonnet", "haiku" or a full model name

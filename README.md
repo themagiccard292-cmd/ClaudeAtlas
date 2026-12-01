@@ -1,7 +1,9 @@
-# Claude OS Agent
+<p align="center"><img src="build/icon.png" alt="DZA OS Agent robot logo" width="110"/></p>
+
+# DZA OS Agent
 
 <p align="center">
-  <b>Let Claude use your Windows PC — with your own Claude Pro account. No API key.</b><br/>
+  <b>Let Claude <i>or</i> ChatGPT use your Windows PC — with your own subscription. No API key.</b><br/>
   <i>By DZA devs</i>
 </p>
 
@@ -11,18 +13,18 @@
   <a href="https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/themagiccard292-cmd/ClaudeAtlas?label=latest%20version&style=for-the-badge&color=D97757&cacheSeconds=300"/></a>
 </p>
 
-### 🪟 [**Download the Installer — Claude-OS-Agent-Setup.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/Claude-OS-Agent-Setup.exe)
+### 🪟 [**Download the Installer — DZA-OS-Agent-Setup.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Setup.exe)
 Recommended. Installs normally, adds a shortcut, and **updates itself automatically** — you never download again.
 
-### 💼 [**Download Portable — Claude-OS-Agent-Portable.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/Claude-OS-Agent-Portable.exe)
+### 💼 [**Download Portable — DZA-OS-Agent-Portable.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Portable.exe)
 No install: double-click and run (USB stick, locked-down PC). Does **not** auto-update.
 
 ➡️ **[All versions and what changed → Releases page](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases)**
 
-**First launch:** the app helps you install Claude Code if needed, then you sign in with your Claude Pro account in your browser.
+**First launch:** the app helps you install Claude Code and/or Codex (ChatGPT) if needed, then you sign in with your own account in your browser. Connect one AI or both.
 **Windows warning?** The app is not code-signed yet. On the blue SmartScreen screen choose **More info → Run anyway**.
 If *Smart App Control* blocks it (Windows 11, no "Run anyway" button) you must turn Smart App Control off, or use a PC without it.
-Requires Windows 10/11 (64-bit) and a Claude Pro (or higher) subscription.
+Requires Windows 10/11 (64-bit) and a Claude Pro (or higher) and/or ChatGPT (Plus or higher) subscription.
 [Privacy Policy](docs/PRIVACY.md) · [Terms & Conditions](docs/TERMS.md)
 
 ---
@@ -45,6 +47,15 @@ Dev speaking: IGNORE THIS AND DOWNLOAD THE EXE FILE
 │   Voice  : faster-whisper (local STT) · edge-tts · push-to-talk · wake word    │
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+## v2.0.0 — DZA OS Agent: Claude + ChatGPT
+
+- **New name and logo.** Claude OS Agent is now **DZA OS Agent**, with a new robot mark (one orange eye for Claude, one blue eye for ChatGPT).
+- **ChatGPT, no API key.** Sign in with your ChatGPT plan; the app drives OpenAI's own **Codex** app (installed for you, no Node.js needed), exactly like it drives Claude Code for Claude.
+- **Both in one app.** Each chat remembers its AI; switch AI from the prompt bar (even mid-chat), the sidebar dots show which is which, and Ctrl+Shift+P can switch too.
+- **Everything ChatGPT is blue**; Claude stays terracotta.
+- **Safety is identical for both:** the AI can act on your PC only through the app's guarded tools (approvals, Privacy Guard, kill switch). Codex's own command tool is switched off.
+- Existing installs update in place and keep their chats and settings.
 
 ## v1.5.3 — Privacy Policy & Terms
 
@@ -121,7 +132,7 @@ Enforced in the backend tool layer (Claude can't argue around it); on by default
 * **Talk to Claude works**: click the mic once and speak (auto-sends when you stop), hold it, or hold Alt+Space.
 * **What's New** popup after each update (also in Settings → About) and a **big Update button** (sidebar + banner).
 * **More**: chat search (Ctrl+K), rename (double-click), export to Markdown, shortcuts (Ctrl+N / B / ,), start with Windows.
-* **Startup screen** now reads *Claude OS Agent — By DZA devs*.
+* **Startup screen** now reads *DZA OS Agent — By DZA devs*.
 * **Security audit fixes**: the control-socket token is no longer inherited by Claude's PowerShell (Claude could have used it to
   switch off the Privacy Guard); the PowerShell filter is case-insensitive and protects the app's own data folder; UI Automation
   tools obey the window guard; password fields filled by id need approval; spoken approvals only via push-to-talk and never for
@@ -130,7 +141,7 @@ Enforced in the backend tool layer (Claude can't argue around it); on by default
 * **Every change is re-checked automatically**: `npm run verify` locally, and the **CI** workflow on every pull request
   (type-check, builds, 246 backend tests).
 
-## Why it signs in through Claude Code (and not an embedded claude.ai session)
+## Why it signs in through Claude Code and Codex (and not an embedded claude.ai / chatgpt.com session)
 
 The brief asked for an embedded `claude.ai` login with cookie capture and a DOM/network interceptor. **That is not
 built, deliberately.** Anthropic's Claude Code terms say third-party developers may not *"offer Claude.ai login into
@@ -151,11 +162,24 @@ Claude Code binary with their own subscription.** So:
   silently bill the API instead of your plan), and runs are refused unless `auth status` shows a subscription login.
 * Intended for **personal use on your own PC with your own login**. Plan limits assume ordinary individual use.
 
+**ChatGPT works the same way.** OpenAI's own **Codex** app supports "Sign in with ChatGPT" (your subscription, no API key),
+so the app never scripts chatgpt.com either:
+
+* **Sign in with ChatGPT** → the app runs `codex login` (OpenAI's own flow, in your browser); `codex login status`
+  must report a ChatGPT sign-in, otherwise runs are refused (an API-key login is rejected).
+* Each task is one `codex exec --json` process with the prompt on stdin. The app is attached as a local MCP server
+  (`osagent`); the bearer token travels in a child-only environment variable, never on the command line.
+* **Same guard rails as Claude:** Codex's own command tool is disabled (`features.shell_tool=false`), its sandbox is
+  read-only, user config/rules are ignored, and if a built-in command or file-change event ever appears the run is
+  stopped. The AI can act on your PC only through the app's guarded tools.
+* `OPENAI_API_KEY`, `CODEX_API_KEY` & friends are stripped from the child's environment.
+* The app never reads `~/.codex/auth.json`.
+
 ## Folder structure
 
 ```
 ClaudeAtlas/
-├─ build.bat                    one-click build → release\Claude-OS-Agent-Setup.exe + …-Portable.exe
+├─ build.bat                    one-click build → release\DZA-OS-Agent-Setup.exe + …-Portable.exe
 ├─ package.json                 scripts + electron-builder config (NSIS + portable, extraResources)
 ├─ electron/                    main process (TypeScript)
 │  ├─ main.ts                   windows, Mini-HUD, theme, IPC, Alt+Space swallow
@@ -277,7 +301,7 @@ Verified in a Linux container:
 **Not verified (needs a real Windows box + Claude login):** pyautogui/pynput/pywinauto/mss on Windows, the low-level
 hotkey hook, DPI behaviour on scaled displays, the HUD click-through shield, `claude auth login`, an actual model run
 (`claude -p` stream-json shapes are implemented from Anthropic's docs and parsed defensively), electron-builder output.
-Use **Settings → Claude account → Run test** after installing; logs are in `%APPDATA%\Claude OS Agent\logs`.
+Use **Settings → Claude account → Run test** after installing; logs are in `%APPDATA%\DZA OS Agent\logs`.
 
 ## Troubleshooting
 

@@ -2,8 +2,11 @@ import { ArrowUp, AudioLines, Mic, ShieldCheck, ShieldOff, Square } from 'lucide
 import { useEffect, useRef, useState } from 'react'
 import { client } from '../lib/backend'
 import { voice } from '../lib/voice'
+import { useShallow } from 'zustand/react/shallow'
 import { useStore } from '../store'
 import { ModelMenu } from './ModelMenu'
+import { PROVIDERS, agentName, useProvider } from '../lib/providers'
+import type { Provider } from '../types'
 import { Visualizer } from './Visualizer'
 import { cx } from './ui'
 
@@ -16,6 +19,8 @@ export function PromptBar() {
   const [text, setText] = useState('')
   const area = useRef<HTMLTextAreaElement>(null)
   const busy = agentState !== 'idle'
+  const provider = useProvider()
+  const name = agentName(provider)
   const listening = v.mode === 'listening' || v.mode === 'speaking' || v.mode === 'transcribing' // (model loading no longer covers the text box)
 
   useEffect(() => {
@@ -31,10 +36,10 @@ export function PromptBar() {
     const running = useStore.getState().runningChatId
     if (busy && running && running !== activeChat) {
       // the engine would refuse this (it belongs to another chat): say so here and keep the draft instead of losing it
-      toast('Claude is still working in another chat. Stop it or wait until it finishes — your message is kept.', 'warn')
+      toast(`${agentName(useStore.getState().runProvider)} is still working in another chat. Stop it or wait until it finishes — your message is kept.`, 'warn')
       return
     }
-    if (!client.send({ type: 'chat.send', chat_id: activeChat, text: t })) {
+    if (!client.send({ type: 'chat.send', chat_id: activeChat, text: t, provider })) {
       toast('Not connected to the engine yet — your message is kept.', 'error')
       return // keep the draft: a message typed during a reconnect must not vanish
     }
@@ -48,7 +53,7 @@ export function PromptBar() {
 
   const approvalsOn = settings.approval_mode !== 'never'
   const toggleApprovals = () => {
-    if (approvalsOn && !window.confirm('Turn OFF approvals?\n\nClaude will delete files, send messages, make purchases and change settings WITHOUT asking you first.\n\n(Signing in to accounts will still always ask.)')) return
+    if (approvalsOn && !window.confirm(`Turn OFF approvals?\n\n${name} will delete files, send messages, make purchases and change settings WITHOUT asking you first.\n\n(Signing in to accounts will still always ask.)`)) return
     client.send({ type: 'settings.set', patch: { approval_mode: approvalsOn ? 'never' : 'smart' } })
   }
 
@@ -58,7 +63,7 @@ export function PromptBar() {
     <div className="mx-auto w-full max-w-[760px] px-6 pb-5">
       {busy && (
         <div className="mb-2 flex items-center justify-between px-1 text-[12px] text-muted">
-          <span>{agentState === 'paused' ? 'Paused — waiting for your instruction' : 'Claude is working — send a message to redirect it, or press Stop.'}</span>
+          <span>{agentState === 'paused' ? 'Paused — waiting for your instruction' : `${agentName(useStore.getState().runProvider ?? provider)} is working — send a message to redirect it, or press Stop.`}</span>
           <span className="font-mono">Esc Esc · Ctrl+Shift+Esc = emergency stop</span>
         </div>
       )}
@@ -82,13 +87,13 @@ export function PromptBar() {
                   send()
                 }
               }}
-              placeholder={busy ? 'Redirect Claude…' : 'Tell Claude what to do on your PC'}
+              placeholder={busy ? `Redirect ${name}…` : `Tell ${name} what to do on your PC`}
               className="selectable block max-h-[200px] min-h-[44px] w-full resize-none bg-transparent px-3 py-[10px] text-[15px] outline-none placeholder:text-muted"
               aria-label="Message"
             />
           </div>
           <button
-            aria-label="Talk to Claude"
+            aria-label={`Talk to ${name}`}
             title="Click to talk (it sends when you stop speaking) — or hold to talk. Hotkey: Alt+Space"
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId)
@@ -114,14 +119,43 @@ export function PromptBar() {
           <button onClick={() => setHandsFree(!settings.hands_free)} aria-pressed={settings.hands_free} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', settings.hands_free && 'bg-accent/15 text-accent')}>
             <AudioLines size={14} /> Hands-free {settings.hands_free ? 'on' : 'off'}
           </button>
-          <button onClick={toggleApprovals} aria-pressed={approvalsOn} title={approvalsOn ? 'Claude asks before risky actions (click to turn off). Sign-ins always ask.' : 'Claude will NOT ask before risky actions (click to turn on). Sign-ins still always ask.'} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', approvalsOn ? '' : 'bg-warn/15 text-warn')}>
+          <button onClick={toggleApprovals} aria-pressed={approvalsOn} title={approvalsOn ? `${name} asks before risky actions (click to turn off). Sign-ins always ask.` : `${name} will NOT ask before risky actions (click to turn on). Sign-ins still always ask.`} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', approvalsOn ? '' : 'bg-warn/15 text-warn')}>
             {approvalsOn ? <ShieldCheck size={14} /> : <ShieldOff size={14} />} Approvals {approvalsOn ? 'on' : 'off'}
           </button>
           <span className="hidden md:inline">Hold <kbd className="rounded border border-line px-1 font-mono text-[11px]">Alt</kbd>+<kbd className="rounded border border-line px-1 font-mono text-[11px]">Space</kbd> to talk</span>
           <span className="ml-auto" />
+          <ProviderSwitch />
           <ModelMenu />
         </div>
       </div>
+    </div>
+  )
+}
+
+/** Pick which AI answers the next message. Each chat remembers its AI; you can also switch inside a chat. */
+function ProviderSwitch() {
+  const provider = useProvider()
+  const busy = useStore((s) => s.agentState !== 'idle')
+  const ready = useStore(useShallow((s) => ({ claude: !!s.auth?.subscription_ok, chatgpt: !!s.codex?.subscription_ok })))
+  const setUi = useStore((s) => s.setUi)
+  const toast = useStore((s) => s.toast)
+  const pick = (p: Provider) => {
+    if (p === provider) return
+    if (!ready[p]) {
+      toast(`${PROVIDERS[p].name} isn’t connected yet — connect it in Settings → Accounts.`, 'warn')
+      setUi({ settingsOpen: true, settingsTab: 'account' })
+      return
+    }
+    setUi({ composeProvider: p })
+    client.send({ type: 'settings.set', patch: { provider: p } }) // new chats start with the AI you used last
+  }
+  return (
+    <div role="radiogroup" aria-label="AI" className="no-drag mr-1 flex rounded-full border border-line bg-soft p-0.5">
+      {(['claude', 'chatgpt'] as Provider[]).map((p) => (
+        <button key={p} role="radio" aria-checked={p === provider} disabled={busy} title={busy ? 'Wait until the current task has finished' : `Answer with ${PROVIDERS[p].name}`} onClick={() => pick(p)} className={cx('flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors disabled:cursor-not-allowed', p === provider ? (p === 'chatgpt' ? 'bg-gpt text-white' : 'bg-claude text-white') : 'text-muted hover:text-ink')}>
+          <span className={cx('h-2 w-2 rounded-full', p === 'chatgpt' ? 'bg-gpt' : 'bg-claude', p === provider && '!bg-white')} /> {PROVIDERS[p].name}
+        </button>
+      ))}
     </div>
   )
 }

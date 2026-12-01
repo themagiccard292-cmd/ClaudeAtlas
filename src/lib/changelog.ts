@@ -7,6 +7,17 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '2.0.0',
+    title: 'DZA OS Agent — now with ChatGPT',
+    items: [
+      'New name and a new robot logo: Claude OS Agent is now DZA OS Agent.',
+      'ChatGPT joins Claude in the same app. Sign in with your ChatGPT plan (no API key), then pick Claude or ChatGPT for each chat — or switch inside a chat from the prompt bar.',
+      'Everything ChatGPT is blue (buttons, messages, the glow and cursor while it works); Claude keeps its terracotta.',
+      'New first-run “Connect your AI” screen and Settings → Accounts for both AIs, plus a connection test for each.',
+      'Your chats, settings and sign-ins are kept — nothing to set up again.',
+    ],
+  },
+  {
     version: '1.5.3',
     title: 'Privacy Policy and Terms & Conditions',
     items: [
@@ -91,5 +102,5 @@ export const RELEASES: Release[] = [
   },
 ]
 
-export const BRAND = 'Claude OS Agent'
+export const BRAND = 'DZA OS Agent'
 export const AUTHORS = 'DZA devs'

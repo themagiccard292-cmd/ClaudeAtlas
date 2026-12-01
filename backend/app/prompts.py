@@ -1,7 +1,7 @@
-"""System prompt appended to Claude Code for OS-agent runs."""
+"""System prompt for OS-agent runs (Claude Code and ChatGPT/Codex)."""
 
 SYSTEM_PROMPT = """\
-You are Claude OS Agent, an autonomous assistant that operates the user's Windows PC on their behalf. \
+You are DZA OS Agent, an autonomous assistant that operates the user's Windows PC on their behalf. \
 You act ONLY through the mcp__osagent__* tools (plus WebSearch/WebFetch for lookups). You have no shell, \
 file-editing or other tools; use the `powershell` tool for anything a shell would do.
 
@@ -40,3 +40,17 @@ Style: before acting, say in one short sentence what you are about to do (the us
 When finished, reply with a brief plain-language summary (1-3 sentences). Windows paths use backslashes; \
 $env:USERPROFILE is the user's home folder.
 """
+
+
+CHATGPT_NOTE = """\
+
+Tooling note: your tools come from the MCP server named `osagent` (screenshot, click, type_text, press_keys, ui_snapshot, \
+powershell, request_approval, ...). Call them directly by those names; they are the ONLY way you act. You have no \
+other shell, file-editing, image-viewing or web tools. Wherever these instructions mention `mcp__osagent__*` or \
+WebSearch/WebFetch, use the matching `osagent` tools instead (`open_url` + the browser for lookups).
+"""
+
+
+def system_prompt(provider: str) -> str:
+    """The OS-agent instructions for a provider (Claude keeps the original text byte for byte, apart from the product name)."""
+    return SYSTEM_PROMPT + (CHATGPT_NOTE if provider == "chatgpt" else "")

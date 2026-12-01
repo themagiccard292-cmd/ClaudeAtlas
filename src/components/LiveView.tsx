@@ -3,15 +3,18 @@ import { client } from '../lib/backend'
 import { liveBus, type Ripple } from '../lib/live'
 import { useStore } from '../store'
 import { cx } from './ui'
+import { agentName, useProvider } from '../lib/providers'
+import type { Provider } from '../types'
 
 /** Claude's cursor: terracotta arrow with a name tag. `size` is the arrow height in px. */
-export function AgentCursor({ size = 22, label = 'Claude', badge = '', pressed = false }: { size?: number; label?: string; badge?: string; pressed?: boolean }) {
+export function AgentCursor({ size = 22, label = 'Claude', badge = '', pressed = false, provider = 'claude' }: { size?: number; label?: string; badge?: string; pressed?: boolean; provider?: Provider }) {
+  const color = provider === 'chatgpt' ? '#2F6FEB' : '#D97757'
   return (
     <div style={{ transform: pressed ? 'scale(.88)' : 'none', transition: 'transform .08s' }}>
       <svg width={size} height={size * 1.25} viewBox="0 0 20 25" style={{ display: 'block', filter: 'drop-shadow(0 2px 3px rgba(0,0,0,.45))' }}>
-        <path d="M2 1.5 L2 20 L7 15.3 L10.4 23 L13.6 21.6 L10.3 14.2 L17.5 14 Z" fill="#D97757" stroke="#fff" strokeWidth="1.7" strokeLinejoin="round" />
+        <path d="M2 1.5 L2 20 L7 15.3 L10.4 23 L13.6 21.6 L10.3 14.2 L17.5 14 Z" fill={color} stroke="#fff" strokeWidth="1.7" strokeLinejoin="round" />
       </svg>
-      <div className="absolute left-[14px] top-[18px] flex items-center gap-1 whitespace-nowrap rounded-full bg-[#D97757] px-2 py-[2px] text-[11px] font-semibold leading-4 text-white shadow-md">
+      <div style={{ background: color }} className="absolute left-[14px] top-[18px] flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-[2px] text-[11px] font-semibold leading-4 text-white shadow-md">
         {label}
         {badge && <span className="font-medium opacity-90">· {badge}</span>}
       </div>
@@ -19,12 +22,12 @@ export function AgentCursor({ size = 22, label = 'Claude', badge = '', pressed =
   )
 }
 
-function RippleDot({ r, w, h, onDone }: { r: Ripple; w: number; h: number; onDone: () => void }) {
+function RippleDot({ r, w, h, onDone, provider }: { r: Ripple; w: number; h: number; onDone: () => void; provider: Provider }) {
   useEffect(() => {
     const t = setTimeout(onDone, 900)
     return () => clearTimeout(t)
   }, [onDone])
-  const color = r.kind === 'right' ? '#6aa9ff' : '#D97757'
+  const color = provider === 'chatgpt' ? (r.kind === 'right' ? '#ffffff' : '#3B8BFF') : r.kind === 'right' ? '#6aa9ff' : '#D97757'
   return (
     <span className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: r.fx * w, top: r.fy * h }}>
       {(r.kind === 'double' ? [0, 140] : [0]).map((d) => (
@@ -37,6 +40,7 @@ function RippleDot({ r, w, h, onDone }: { r: Ripple; w: number; h: number; onDon
 /** Smooth cursor layer: draws Claude's cursor (interpolated each animation frame) + click ripples over a box of size w x h. */
 export function CursorLayer({ w, h, cursorSize = 22, className }: { w: number; h: number; cursorSize?: number; className?: string }) {
   const el = useRef<HTMLDivElement>(null)
+  const provider = useProvider()
   const [badge, setBadge] = useState('')
   const [pressed, setPressed] = useState(false)
   const [ripples, setRipples] = useState<Ripple[]>([])
@@ -75,10 +79,10 @@ export function CursorLayer({ w, h, cursorSize = 22, className }: { w: number; h
   return (
     <div className={cx('pointer-events-none absolute inset-0 overflow-hidden', className)}>
       {ripples.map((r) => (
-        <RippleDot key={r.id} r={r} w={w} h={h} onDone={() => setRipples((l) => l.filter((x) => x.id !== r.id))} />
+        <RippleDot key={r.id} r={r} w={w} h={h} provider={provider} onDone={() => setRipples((l) => l.filter((x) => x.id !== r.id))} />
       ))}
       <div ref={el} className="absolute left-0 top-0 will-change-transform" style={{ opacity: 0 }}>
-        <AgentCursor size={cursorSize} badge={badge} pressed={pressed} />
+        <AgentCursor size={cursorSize} badge={badge} pressed={pressed} provider={provider} label={agentName(provider)} />
       </div>
     </div>
   )

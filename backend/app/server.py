@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse
 
 from . import __version__
 from .claude_cli import CliManager
+from .codex_cli import CodexManager
 from .config import Paths, SettingsStore
 from .events import Client, Hub
 from .history import ChatStore, WorkflowStore
@@ -96,6 +97,7 @@ class Services:
     port: int = 0
     os_errors: list[str] = field(default_factory=list)
     hotkeys_ok: bool = False
+    codex: CliManager | None = None
     tts_task: asyncio.Task | None = None
     voice_paused: bool = False
 
@@ -168,6 +170,7 @@ def create_services(data_dir: Path, *, ws_token: str, mcp_token: str, drivers: D
     screen = ScreenCapturer(screen_driver, max_edge=lambda: settings.value.screenshot_max_edge, quality=lambda: settings.value.jpeg_quality, draw_cursor=lambda: settings.value.draw_cursor, masker=guard.mask_image)
     uia = UiaService(uia_backend, to_model=lambda x, y: screen.to_model(x, y, input_driver.size()))
     cli = CliManager(lambda: settings.value.claude_path)
+    codex = CodexManager(lambda: settings.value.codex_path)
 
     # The runner is the ActionSink; create tools with a forwarding sink to break the cycle.
     class _Sink:
@@ -181,19 +184,20 @@ def create_services(data_dir: Path, *, ws_token: str, mcp_token: str, drivers: D
 
     sink = _Sink()
     tools = OsTools(controller, screen, uia, kill, approvals, lambda: settings.value, sink, cwd=str(Path.home()), open_url_fn=drivers.open_url, privacy=guard)
-    runner = AgentRunner(hub=hub, settings=settings, chats=chats, tools=tools, kill=kill, approvals=approvals, paths=paths, cli=cli, mcp_url=lambda: f"http://127.0.0.1:{svc_port()}/mcp", mcp_token=mcp_token)
+    runner = AgentRunner(hub=hub, settings=settings, chats=chats, tools=tools, kill=kill, approvals=approvals, paths=paths, cli=cli, codex=codex, mcp_url=lambda: f"http://127.0.0.1:{svc_port()}/mcp", mcp_token=mcp_token)
     sink.runner = runner
     stt = SpeechToText(paths.models, lambda: settings.value.stt_model, lambda: settings.value.stt_language)
     live = LiveStreamer(hub, screen_driver.grab, lambda: settings.value)
     schedules = ScheduleStore(paths.root / "schedules.json")
     scheduler = Scheduler(schedules, workflows, chats, runner, hub)
+    scheduler.default_provider = lambda: settings.value.provider
 
     holder: dict[str, int] = {"port": port}
 
     def svc_port() -> int:
         return holder["port"]
 
-    svc = Services(paths, settings, hub, kill, approvals, chats, workflows, controller, screen, uia, tools, runner, cli, stt, live, schedules, scheduler, McpHandler(tools), ws_token, mcp_token, port=port, os_errors=os_errors)
+    svc = Services(paths, settings, hub, kill, approvals, chats, workflows, controller, screen, uia, tools, runner, cli, stt, live, schedules, scheduler, McpHandler(tools), ws_token, mcp_token, port=port, os_errors=os_errors, codex=codex)
     svc._port_holder = holder  # type: ignore[attr-defined]
 
     if drivers.hotkeys:
@@ -237,7 +241,7 @@ def create_app(svc: Services) -> FastAPI:
         with contextlib.suppress(OSError):  # the per-launch MCP token must not outlive this process
             (svc.paths.runtime / "mcp.json").unlink()
 
-    app = FastAPI(title="Claude OS Agent backend", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="DZA OS Agent backend", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     mount_mcp(app, svc.mcp, svc.mcp_token)
 
     @app.get("/health")
@@ -293,9 +297,19 @@ def screen_info(svc: Services) -> dict:
         return {"error": str(e)}
 
 
-async def refresh_auth(svc: Services, force: bool = False) -> None:
-    a = await asyncio.to_thread(svc.cli.auth, force)
-    svc.hub.emit("auth.status", **a.to_event())
+def manager_for(svc: Services, which: str) -> CliManager | None:
+    return svc.codex if which == "chatgpt" else svc.cli
+
+
+async def refresh_auth(svc: Services, force: bool = False, which: str = "claude") -> None:
+    mgr = manager_for(svc, which)
+    if mgr is None:
+        return
+    a = await asyncio.to_thread(mgr.auth, force)
+    if which == "chatgpt":
+        svc.hub.emit("codex.status", **mgr.auth_event(a))
+    else:
+        svc.hub.emit("auth.status", **a.to_event())  # unchanged shape for Claude
 
 
 async def dispatch(svc: Services, client: Client, msg: dict) -> None:
@@ -312,45 +326,47 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
         for p in svc.approvals.pending():
             hub.send_to(client, "approval.request", **p)
         asyncio.create_task(refresh_auth(svc))
+        asyncio.create_task(refresh_auth(svc, False, "chatgpt"))
 
-    elif t == "auth.status":
-        await refresh_auth(svc, bool(msg.get("force")))
+    elif t in ("auth.status", "auth.login", "auth.install", "auth.cancel", "auth.logout"):
+        which = "chatgpt" if msg.get("which") == "chatgpt" else "claude"
+        mgr = manager_for(svc, which)
+        if mgr is None:
+            return
+        if t == "auth.status":
+            await refresh_auth(svc, bool(msg.get("force")), which)
+        elif t == "auth.login":
+            def on_url(url: str) -> None:
+                hub.emit_threadsafe("auth.login.url", url=url, which=which)
 
-    elif t == "auth.login":
-        def on_url(url: str) -> None:
-            hub.emit_threadsafe("auth.login.url", url=url)
+            def on_done(ok: bool, detail: str) -> None:
+                mgr.invalidate()
+                hub.emit_threadsafe("auth.login.done", ok=ok, detail=detail, which=which)
+                loop = hub._loop
+                if loop:
+                    asyncio.run_coroutine_threadsafe(refresh_auth(svc, True, which), loop)
 
-        def on_done(ok: bool, detail: str) -> None:
-            svc.cli.invalidate()
-            hub.emit_threadsafe("auth.login.done", ok=ok, detail=detail)
-            loop = hub._loop
-            if loop:
-                asyncio.run_coroutine_threadsafe(refresh_auth(svc, True), loop)
+            started = await asyncio.to_thread(mgr.start_login, on_url, on_done)
+            hub.send_to(client, "auth.login.started", started=started, which=which)
+            if not started:
+                await refresh_auth(svc, True, which)  # CLI missing -> status explains how to install it
+        elif t == "auth.install":
+            def on_line(line: str) -> None:
+                hub.emit_threadsafe("auth.install.line", line=line[:300], which=which)
 
-        started = await asyncio.to_thread(svc.cli.start_login, on_url, on_done)
-        hub.send_to(client, "auth.login.started", started=started)
-        if not started:
-            await refresh_auth(svc, True)  # CLI missing -> status explains how to install it
+            def on_done(ok: bool, detail: str) -> None:
+                hub.emit_threadsafe("auth.install.done", ok=ok, detail=detail, which=which)
+                loop = hub._loop
+                if loop:
+                    asyncio.run_coroutine_threadsafe(refresh_auth(svc, True, which), loop)
 
-    elif t == "auth.install":
-        def on_line(line: str) -> None:
-            hub.emit_threadsafe("auth.install.line", line=line[:300])
-
-        def on_done(ok: bool, detail: str) -> None:
-            hub.emit_threadsafe("auth.install.done", ok=ok, detail=detail)
-            loop = hub._loop
-            if loop:
-                asyncio.run_coroutine_threadsafe(refresh_auth(svc, True), loop)
-
-        started = await asyncio.to_thread(svc.cli.start_install, on_line, on_done)
-        hub.send_to(client, "auth.install.started", started=started)
-
-    elif t == "auth.cancel":
-        svc.cli.cancel_login()
-
-    elif t == "auth.logout":
-        await asyncio.to_thread(svc.cli.logout)
-        await refresh_auth(svc, True)
+            started = await asyncio.to_thread(mgr.start_install, on_line, on_done)
+            hub.send_to(client, "auth.install.started", started=started, which=which)
+        elif t == "auth.cancel":
+            mgr.cancel_login()
+        elif t == "auth.logout":
+            await asyncio.to_thread(mgr.logout)
+            await refresh_auth(svc, True, which)
 
     elif t == "settings.set":
         try:
@@ -359,9 +375,13 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
             hub.send_to(client, "error", message=f"Invalid settings: {e}")
             return
         hub.emit("settings", settings=s.model_dump())
-        if "claude_path" in (msg.get("patch") or {}):
+        patch = msg.get("patch") or {}
+        if "claude_path" in patch:
             await asyncio.to_thread(svc.cli.info, True)  # probing runs the CLI: never block the event loop
             await refresh_auth(svc, True)
+        if "codex_path" in patch and svc.codex is not None:
+            await asyncio.to_thread(svc.codex.info, True)
+            await refresh_auth(svc, True, "chatgpt")
 
     elif t == "chats.list":
         hub.send_to(client, "chats", chats=svc.chats.list())
@@ -393,9 +413,10 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
                 return
             await runner.send(None, text)
             return
-        chat = (svc.chats.get(msg["chat_id"]) if msg.get("chat_id") else None) or svc.chats.create()
+        provider = msg.get("provider") if msg.get("provider") in ("claude", "chatgpt") else None
+        chat = (svc.chats.get(msg["chat_id"]) if msg.get("chat_id") else None) or svc.chats.create(provider=provider or svc.settings.value.provider)
         hub.emit("chat.opened", chat=chat)
-        await runner.send(chat["id"], text)
+        await runner.send(chat["id"], text, provider)
 
     elif t == "agent.stop":
         await runner.stop("Stopped by you")
@@ -430,10 +451,11 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
         svc.scheduler.dismiss(str(msg.get("id", "")))
     elif t == "diagnostics.get":
         auth = await asyncio.to_thread(svc.cli.auth)  # probes the Claude CLI: never on the event loop
+        codex_auth = (await asyncio.to_thread(svc.codex.auth)).to_event() if svc.codex else None
         text = await asyncio.to_thread(
             build_report, ready={"screen": screen_info(svc), "uia": svc.uia.available, "stt": SpeechToText.available()[0], "hotkeys": svc.hotkeys_ok, "os_errors": svc.os_errors},
             settings=svc.settings.value.model_dump(), auth=auth.to_event(), schedules=svc.schedules.view(svc.scheduler.now()), workflows=len(svc.workflows.list()), chats=len(svc.chats.list()),
-            log_file=svc.paths.logs / "backend.log", extra_private=(auth.email.split("@")[0] if auth.email else "",),
+            log_file=svc.paths.logs / "backend.log", extra_private=(auth.email.split("@")[0] if auth.email else "",), codex=codex_auth,
         )
         hub.send_to(client, "diagnostics", text=text)
     elif t == "workflows.delete":
@@ -445,7 +467,7 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
         wf = svc.workflows.get(str(msg.get("id", "")))
         if wf and not runner.active:
             svc.workflows.touch(wf["id"])
-            chat = svc.chats.create(wf["name"])
+            chat = svc.chats.create(wf["name"], provider=svc.settings.value.provider)
             hub.emit("chat.opened", chat=chat)
             hub.emit("workflows", workflows=svc.workflows.list())
             await runner.send(chat["id"], wf["prompt"])
@@ -565,7 +587,7 @@ async def handle_utterance(svc: Services, msg: dict) -> None:
     if runner.active:
         await runner.send(None, text)  # voice interruption: abort the current step and follow the new instruction
     else:
-        chat = (svc.chats.get(msg["chat_id"]) if msg.get("chat_id") else None) or svc.chats.create()
+        chat = (svc.chats.get(msg["chat_id"]) if msg.get("chat_id") else None) or svc.chats.create(provider=svc.settings.value.provider)
         hub.emit("chat.opened", chat=chat)
         await runner.send(chat["id"], text)
 

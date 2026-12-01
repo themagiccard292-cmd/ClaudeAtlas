@@ -4,12 +4,15 @@ import { client } from '../lib/backend'
 import { useStore } from '../store'
 import { Visualizer } from './Visualizer'
 import { respond } from './ApprovalModal'
+import { agentName, useProvider } from '../lib/providers'
 
-/** Floating always-on-top pill shown while Claude controls the mouse/keyboard. */
+/** Floating always-on-top pill shown while the AI (Claude or ChatGPT) controls the mouse/keyboard. */
 export function Hud() {
   const agentState = useStore((s) => s.agentState)
   const hud = useStore((s) => s.hud)
   const approval = useStore((s) => s.approvals[0])
+  const provider = useProvider()
+  const name = agentName(provider)
   const [voice, setVoice] = useState({ level: 0, mode: 'idle' })
 
   useEffect(() => window.api?.onVoiceLevel((v) => setVoice(v)), [])
@@ -20,7 +23,7 @@ export function Hud() {
 
   const paused = agentState === 'paused'
   const talking = voice.mode === 'listening' || voice.mode === 'speaking'
-  const status = approval ? approval.summary : paused ? 'Paused — listening for your instruction…' : hud.status || 'Claude is working…'
+  const status = approval ? approval.summary : paused ? 'Paused — listening for your instruction…' : hud.status || `${name} is working…`
 
   return (
     <div className="flex h-full w-full items-center justify-center p-[10px]">
@@ -47,7 +50,7 @@ export function Hud() {
         ) : (
           <button
             onClick={() => client.send({ type: 'agent.stop' })}
-            title="Stop Claude and take over (or press Esc twice)"
+            title={`Stop ${name} and take over (or press Esc twice)`}
             className="no-drag flex h-11 shrink-0 items-center gap-2 rounded-full bg-[#c23b2b] px-5 text-[13px] font-bold tracking-wide text-white transition hover:bg-[#d4493a] active:scale-95"
           >
             <OctagonX size={17} /> STOP / TAKE OVER

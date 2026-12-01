@@ -1,21 +1,21 @@
 @echo off
 rem ===========================================================================
-rem  Claude OS Agent - one-click Windows build
+rem  DZA OS Agent - one-click Windows build
 rem
 rem  Produces (in .\release):
-rem     Claude-OS-Agent-Setup.exe      NSIS installer
-rem     Claude-OS-Agent-Portable.exe   single-file portable build
+rem     DZA-OS-Agent-Setup.exe      NSIS installer
+rem     DZA-OS-Agent-Portable.exe   single-file portable build
 rem
 rem  Build machine needs: Windows 10/11 x64, Node.js 22+, Python 3.10-3.13 (both on PATH).
 rem  The END USER needs neither - nor an API key (they sign in with Claude Pro via Claude Code).
 rem ===========================================================================
 setlocal EnableExtensions
 cd /d "%~dp0"
-title Claude OS Agent - build
+title DZA OS Agent - build
 
 echo.
 echo ============================================================
-echo   Claude OS Agent - Windows build
+echo   DZA OS Agent - Windows build
 echo ============================================================
 
 rem ---- prerequisites -------------------------------------------------------
@@ -81,8 +81,8 @@ echo   SUCCESS. Output in: %CD%\release
 echo ============================================================
 dir /b "release\*.exe" 2>nul
 echo.
-echo Installer : release\Claude-OS-Agent-Setup.exe
-echo Portable  : release\Claude-OS-Agent-Portable.exe
+echo Installer : release\DZA-OS-Agent-Setup.exe
+echo Portable  : release\DZA-OS-Agent-Portable.exe
 echo.
 echo On first launch the app asks the user to sign in with Claude Pro ^(via Claude Code^).
 endlocal

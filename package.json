@@ -1,9 +1,9 @@
 {
   "name": "claude-os-agent",
-  "productName": "Claude OS Agent",
-  "version": "1.5.3",
-  "description": "Desktop agent that operates Windows through your own Claude Code (Claude Pro) sign-in.",
-  "author": "Claude OS Agent",
+  "productName": "DZA OS Agent",
+  "version": "2.0.0",
+  "description": "Desktop agent that operates Windows through your own Claude (Claude Code) and/or ChatGPT (Codex) sign-in - no API key.",
+  "author": "DZA devs",
   "license": "MIT",
   "private": true,
   "main": "dist-electron/main.js",
@@ -48,8 +48,8 @@
   },
   "build": {
     "appId": "com.claudeosagent.app",
-    "productName": "Claude OS Agent",
-    "copyright": "Copyright \u00a9 Claude OS Agent",
+    "productName": "DZA OS Agent",
+    "copyright": "Copyright © DZA devs",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -93,13 +93,13 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Claude OS Agent",
-      "uninstallDisplayName": "Claude OS Agent",
+      "shortcutName": "DZA OS Agent",
+      "uninstallDisplayName": "DZA OS Agent",
       "deleteAppDataOnUninstall": false,
-      "artifactName": "Claude-OS-Agent-Setup.${ext}"
+      "artifactName": "DZA-OS-Agent-Setup.${ext}"
     },
     "portable": {
-      "artifactName": "Claude-OS-Agent-Portable.${ext}"
+      "artifactName": "DZA-OS-Agent-Portable.${ext}"
     },
     "publish": [
       {

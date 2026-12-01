@@ -1,9 +1,13 @@
 import { create } from 'zustand'
 import type { BackendEvent, ConnState } from './lib/backend'
-import type { UpdateStatus, AgentState, Approval, AuthStatus, BackendInfo, Chat, ChatMeta, Item, ReadyInfo, Schedule, Settings, Toast, VoiceMode, Workflow } from './types'
+import type { Provider, UpdateStatus, AgentState, Approval, AuthStatus, BackendInfo, Chat, ChatMeta, Item, ReadyInfo, Schedule, Settings, Toast, VoiceMode, Workflow } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
+  provider: 'claude',
+  codex_path: '',
+  chatgpt_model: '',
+  chatgpt_effort: '',
   claude_path: '',
   model: '',
   effort: '',
@@ -55,8 +59,10 @@ interface State {
   ready: ReadyInfo | null
   settings: Settings
   auth: AuthStatus | null
-  login: LoginFlow
-  install: { active: boolean; lines: string[]; error: string }
+  codex: AuthStatus | null
+  login: Record<Provider, LoginFlow>
+  install: Record<Provider, { active: boolean; lines: string[]; error: string }>
+  runProvider: Provider | null
   update: UpdateStatus
   chats: ChatMeta[]
   workflows: Workflow[]
@@ -69,7 +75,7 @@ interface State {
   voice: { mode: VoiceMode; level: number; micError: string; lastTranscript: string; modelState: 'idle' | 'loading' | 'ready' | 'error'; modelMessage: string }
   hud: { status: string; steps: number }
   toasts: Toast[]
-  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; palette: boolean; scheduleFor: string | null; legal: 'privacy' | 'terms' | null }
+  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; palette: boolean; scheduleFor: string | null; legal: 'privacy' | 'terms' | null; composeProvider: Provider | null }
 
   setUpdate(u: UpdateStatus): void
   setConn(c: ConnState): void
@@ -90,8 +96,10 @@ export const useStore = create<State>((set, get) => ({
   ready: null,
   settings: DEFAULT_SETTINGS,
   auth: null,
-  login: { active: false, url: '', error: '' },
-  install: { active: false, lines: [], error: '' },
+  codex: null,
+  login: { claude: { active: false, url: '', error: '' }, chatgpt: { active: false, url: '', error: '' } },
+  install: { claude: { active: false, lines: [], error: '' }, chatgpt: { active: false, lines: [], error: '' } },
+  runProvider: null,
   update: { state: 'idle' },
   chats: [],
   workflows: [],
@@ -104,13 +112,13 @@ export const useStore = create<State>((set, get) => ({
   voice: { mode: 'idle', level: 0, micError: '', lastTranscript: '', modelState: 'idle', modelMessage: '' },
   hud: { status: '', steps: 0 },
   toasts: [],
-  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, palette: false, scheduleFor: null, legal: null },
+  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, palette: false, scheduleFor: null, legal: null, composeProvider: null },
 
   setUpdate: (update) => set({ update }),
   setConn: (conn) => set({ conn }),
   setBackend: (backend) => set({ backend }),
   setVoice: (p) => set((s) => ({ voice: { ...s.voice, ...p } })),
-  newChat: () => set({ activeChatId: null, items: [] }),
+  newChat: () => set((s) => ({ activeChatId: null, items: [], ui: { ...s.ui, composeProvider: null } })),
   setUi: (p) => set((s) => ({ ui: { ...s.ui, ...p } })),
   toast: (text, kind = 'info') => {
     const id = toastSeq++
@@ -131,27 +139,44 @@ export const useStore = create<State>((set, get) => ({
         break
       case 'auth.status': {
         const { type: _t, ...auth } = e
-        set({ auth: auth as unknown as AuthStatus, login: auth.subscription_ok ? { active: false, url: '', error: '' } : s.login })
+        set({ auth: auth as unknown as AuthStatus, login: auth.subscription_ok ? { ...s.login, claude: { active: false, url: '', error: '' } } : s.login })
         break
       }
-      case 'auth.login.started':
-        set({ login: { active: !!e.started, url: '', error: e.started ? '' : s.login.error } })
+      case 'codex.status': {
+        const { type: _t, ...codex } = e
+        set({ codex: codex as unknown as AuthStatus, login: codex.subscription_ok ? { ...s.login, chatgpt: { active: false, url: '', error: '' } } : s.login })
         break
-      case 'auth.login.url':
-        set({ login: { ...s.login, url: e.url as string } })
+      }
+      case 'auth.login.started': {
+        const w: Provider = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
+        set({ login: { ...s.login, [w]: { active: !!e.started, url: '', error: e.started ? '' : s.login[w].error } } })
         break
-      case 'auth.login.done':
-        set({ login: { active: false, url: '', error: e.ok ? '' : (e.detail as string) || 'Sign-in did not complete.' } })
+      }
+      case 'auth.login.url': {
+        const w: Provider = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
+        set({ login: { ...s.login, [w]: { ...s.login[w], url: e.url as string } } })
         break
-      case 'auth.install.started':
-        set({ install: { active: !!e.started, lines: [], error: '' } })
+      }
+      case 'auth.login.done': {
+        const w: Provider = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
+        set({ login: { ...s.login, [w]: { active: false, url: '', error: e.ok ? '' : (e.detail as string) || 'Sign-in did not complete.' } } })
         break
-      case 'auth.install.line':
-        set({ install: { ...s.install, lines: [...s.install.lines.slice(-5), e.line as string] } })
+      }
+      case 'auth.install.started': {
+        const w: Provider = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
+        set({ install: { ...s.install, [w]: { active: !!e.started, lines: [], error: '' } } })
         break
-      case 'auth.install.done':
-        set({ install: { active: false, lines: s.install.lines, error: e.ok ? '' : (e.detail as string) || 'Installation did not finish.' } })
+      }
+      case 'auth.install.line': {
+        const w: Provider = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
+        set({ install: { ...s.install, [w]: { ...s.install[w], lines: [...s.install[w].lines.slice(-5), e.line as string] } } })
         break
+      }
+      case 'auth.install.done': {
+        const w: Provider = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
+        set({ install: { ...s.install, [w]: { active: false, lines: s.install[w].lines, error: e.ok ? '' : (e.detail as string) || 'Installation did not finish.' } } })
+        break
+      }
       case 'chats': {
         const chats = e.chats as ChatMeta[]
         // the open chat was deleted: don't keep showing a ghost
@@ -169,11 +194,11 @@ export const useStore = create<State>((set, get) => ({
         break
       case 'chat.opened': {
         const chat = e.chat as Chat
-        set({ activeChatId: chat.id, items: chat.items })
+        set({ activeChatId: chat.id, items: chat.items, ui: { ...s.ui, composeProvider: null } })
         break
       }
       case 'state':
-        set({ agentState: e.state as AgentState, runningChatId: (e.chat_id as string | null) ?? null, ...(e.state === 'idle' ? { hud: { status: '', steps: 0 } } : {}) })
+        set({ agentState: e.state as AgentState, runningChatId: (e.chat_id as string | null) ?? null, runProvider: e.state === 'idle' ? null : (e.provider as Provider | null) ?? s.runProvider, ...(e.state === 'idle' ? { hud: { status: '', steps: 0 } } : {}) })
         break
       case 'item': {
         const item = e.item as Item

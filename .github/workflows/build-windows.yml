@@ -13,7 +13,7 @@ on:
       tag:
         description: 'Release tag (e.g. v1.4.1) - becomes the app version, so it must be higher than the last release'
         type: string
-        default: 'v1.5.3'
+        default: 'v2.0.0'
   push:
     tags: ['v*']
 
@@ -41,28 +41,28 @@ jobs:
         run: call build.bat
       - uses: actions/upload-artifact@v4
         with:
-          name: Claude-OS-Agent-Windows
+          name: DZA-OS-Agent-Windows
           path: |
-            release/Claude-OS-Agent-Setup.exe
-            release/Claude-OS-Agent-Portable.exe
+            release/DZA-OS-Agent-Setup.exe
+            release/DZA-OS-Agent-Portable.exe
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-          name: Claude OS Agent ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          name: DZA OS Agent ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
           target_commitish: ${{ github.sha }}
           make_latest: true
           generate_release_notes: true
           body: |
             ## Download
-            - **Claude-OS-Agent-Setup.exe** — recommended installer. Installs normally and **updates itself automatically**.
-            - **Claude-OS-Agent-Portable.exe** — no install needed; does not auto-update.
+            - **DZA-OS-Agent-Setup.exe** — recommended installer. Installs normally and **updates itself automatically**.
+            - **DZA-OS-Agent-Portable.exe** — no install needed; does not auto-update.
 
             Windows may show a SmartScreen warning (the app is not code-signed yet): choose **More info → Run anyway**.
-            You need Windows 10/11 (64-bit) and a Claude Pro account; the app helps you install Claude Code and sign in.
+            You need Windows 10/11 (64-bit) and a Claude and/or ChatGPT subscription; the app helps you install Claude Code or Codex and sign in.
           files: |
-            release/Claude-OS-Agent-Setup.exe
-            release/Claude-OS-Agent-Setup.exe.blockmap
-            release/Claude-OS-Agent-Portable.exe
+            release/DZA-OS-Agent-Setup.exe
+            release/DZA-OS-Agent-Setup.exe.blockmap
+            release/DZA-OS-Agent-Portable.exe
             release/latest.yml

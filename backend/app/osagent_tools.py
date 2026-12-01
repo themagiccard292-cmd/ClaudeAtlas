@@ -135,7 +135,7 @@ class OsTools:
         if name not in {t["name"] for t in TOOL_SPECS}:
             return ToolOutput(f"Unknown tool '{name}'.", is_error=True)
         if not self.active:
-            return ToolOutput("No agent run is active; the OS bridge only accepts calls during a run started from the Claude OS Agent app.", is_error=True)
+            return ToolOutput("No agent run is active; the OS bridge only accepts calls during a run started from the DZA OS Agent app.", is_error=True)
         self.count += 1
         cfg = self.settings()
         if self.count > cfg.max_actions:

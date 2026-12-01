@@ -1,18 +1,18 @@
 # Privacy Policy
 
-**Claude OS Agent** — by DZA devs · Last updated: 30 November 2026
+**DZA OS Agent** — by DZA devs · Last updated: 1 December 2026
 
-This policy explains what Claude OS Agent ("the app", "we") does with your information. The short version: **the app runs on your PC, has no accounts, no analytics and no servers of ours, and never sees your Claude password or tokens.** Everything it does send out goes to the services listed below, and only to make a feature you use work.
+This policy explains what DZA OS Agent ("the app", "we") does with your information. The short version: **the app runs on your PC, has no accounts, no analytics and no servers of ours, and never sees your Claude or ChatGPT password or tokens.** Everything it does send out goes to the services listed below, and only to make a feature you use work.
 
 ## 1. Who we are
 
-Claude OS Agent is an independent Windows app made by DZA devs. It is **not made, endorsed or operated by Anthropic.** It works by driving your own, unmodified Claude Code installation that you sign in to with your own Claude account.
+DZA OS Agent is an independent Windows app made by DZA devs. It is **not made, endorsed or operated by Anthropic or OpenAI.** It works by driving your own, unmodified Claude Code and/or OpenAI Codex installation that you sign in to with your own Claude and/or ChatGPT account.
 
 ## 2. What stays on your PC
 
-The app stores the following in its data folder (`%APPDATA%\ClaudeOSAgent`):
+The app stores the following in its data folder (`%APPDATA%\Claude OS Agent`):
 
-- your chats, including screenshots Claude took while working for you;
+- your chats, including screenshots the AI took while working for you, and which AI (Claude or ChatGPT) each chat used;
 - your saved workflows and schedules;
 - your settings (including appearance, voice and Privacy Guard options, and any extra "words to hide" you type);
 - log files used to fix problems.
@@ -23,9 +23,10 @@ We do not receive any of this. You can delete a chat (and its screenshots) from 
 
 | Service | What is sent | Why |
 |---|---|---|
-| **Claude, through your Claude Code** (Anthropic) | Your messages, screenshots of your screen, text read from windows, and command output that Claude asks for | This is how Claude sees and controls your PC. Anthropic's own terms and privacy policy apply to this data. |
-| **Web search / page fetch** (through Claude Code, only if Claude uses them) | Search terms or addresses | So Claude can look things up for a task. |
-| **Microsoft's online text-to-speech** (edge-tts) | The text of Claude's replies | Only when **Speak replies** is turned on. Turn it off and nothing is sent. |
+| **Claude, through your Claude Code** (Anthropic) | Your messages, screenshots of your screen, text read from windows, and command output that Claude asks for | Only for chats that use Claude. This is how Claude sees and controls your PC. Anthropic's own terms and privacy policy apply to this data. |
+| **ChatGPT, through your Codex** (OpenAI) | The same kind of data: your messages, screenshots of your screen, text read from windows, and command output that ChatGPT asks for | Only for chats that use ChatGPT. This is how ChatGPT sees and controls your PC. OpenAI's own terms and privacy policy apply to this data. |
+| **Web search / page fetch** (through Claude Code or Codex, only if the AI uses them) | Search terms or addresses | So the AI can look things up for a task. |
+| **Microsoft's online text-to-speech** (edge-tts) | The text of the AI's replies (Claude's or ChatGPT's) | Only when **Speak replies** is turned on. Turn it off and nothing is sent. |
 | **Speech-recognition model host** (Hugging Face) | A normal download request | A one-time download of the speech model the first time you use voice. |
 | **GitHub** | A normal web request (your IP address and the app version) | To check for and download app updates. |
 
@@ -33,13 +34,13 @@ We do not receive any of this. You can delete a chat (and its screenshots) from 
 
 We do not run any server that receives data from the app, and the app contains no advertising, tracking or analytics.
 
-## 4. Your Claude account
+## 4. Your Claude and ChatGPT accounts
 
-You sign in through Anthropic's own sign-in flow in your browser. **The app never sees or stores your password, cookies or access tokens**, and it does not use an API key. Whether your account can be used this way is governed by Anthropic's terms (see our Terms & Conditions).
+You sign in through Anthropic's or OpenAI's own sign-in flow in your browser. **The app never sees or stores your passwords, cookies or access tokens**, and it does not use an API key. Whether your accounts can be used this way is governed by Anthropic's and OpenAI's terms (see our Terms & Conditions). When you switch a chat from one AI to the other, the earlier messages of that chat are sent to the AI you switched to, so it can continue the conversation.
 
 ## 5. Privacy Guard (sensitive information)
 
-By default the app tries to keep sensitive material away from Claude before anything leaves your PC: it hides windows and pages that look like banking and payments, password managers, e-mail and graphic/adult content, blacks out password fields, and removes things like e-mail addresses, card numbers and secrets from text. Signing in to anything **always** asks for your approval first.
+By default the app tries to keep sensitive material away from the AI (Claude or ChatGPT) before anything leaves your PC: it hides windows and pages that look like banking and payments, password managers, e-mail and graphic/adult content, blacks out password fields, and removes things like e-mail addresses, card numbers and secrets from text. Signing in to anything **always** asks for your approval first.
 
 **This is a best-effort safeguard, not a guarantee.** It works from window titles, web addresses, form fields and text patterns, and it cannot recognise sensitive content inside an image. Do not leave sensitive material on screen when Claude is working. You can add your own words to hide in Settings → Safety & control.
 
@@ -53,14 +54,15 @@ Settings → About → **Copy diagnostics** builds a report only when you press 
 
 ## 8. Your choices
 
+- Choose, per chat, whether Claude or ChatGPT answers (and never connect the one you do not want to use).
 - Turn **Privacy Guard**, **Speak replies**, **Desktop notifications** and **Start with Windows** on or off in Settings.
 - Delete any chat, workflow or schedule.
-- Stop Claude at any moment with the STOP button or by pressing Esc twice.
+- Stop the AI at any moment with the STOP button or by pressing Esc twice.
 - Delete the data folder, and uninstall the app, to remove everything we store.
 
 ## 9. Children
 
-The app is intended for adults. Claude has its own minimum-age requirements, which you must meet.
+The app is intended for adults. Claude and ChatGPT have their own minimum-age requirements, which you must meet.
 
 ## 10. Changes to this policy
 

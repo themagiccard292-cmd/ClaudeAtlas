@@ -1,5 +1,6 @@
-"""Orchestrates an agent run: spawns `claude -p` (Pro login), relays its stream-json to the UI,
-records the transcript, and implements stop / pause / voice-interrupt (kill + `--resume`)."""
+"""Orchestrates an agent run: spawns `claude -p` (Claude Pro login) or `codex exec` (ChatGPT login) per chat,
+relays its event stream to the UI, records the transcript, and implements stop / pause / voice-interrupt
+(kill + resume)."""
 from __future__ import annotations
 
 import asyncio
@@ -14,12 +15,13 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .claude_cli import CliManager, build_run_argv, parse_stream_line, sanitized_env
+from .codex_cli import TOKEN_ENV, build_codex_argv, parse_codex_line, sanitized_env as codex_env
 from .config import Paths, SettingsStore
 from .events import Hub
 from .history import ChatStore
 from .osagent_tools import SERVER_NAME, OsTools, allowed_tool_names
 from .procutil import kill_tree, popen_flags
-from .prompts import SYSTEM_PROMPT
+from .prompts import system_prompt
 from .safety import ApprovalManager, KillSwitch
 from .screen import Shot
 
@@ -29,6 +31,7 @@ log = logging.getLogger("runner")
 @dataclass
 class Run:
     chat: dict
+    provider: str = "claude"
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:10])
     proc: subprocess.Popen | None = None
     session_id: str | None = None
@@ -39,6 +42,7 @@ class Run:
     failed: str = ""
     resume_failed: bool = False
     original_prompt: str = ""
+    last_warning: str = ""
     started: float = field(default_factory=time.time)
 
 
@@ -76,10 +80,12 @@ class AgentRunner:
         cli: CliManager,
         mcp_url: Callable[[], str],
         mcp_token: str,
+        codex: CliManager | None = None,
     ) -> None:
         self.hub, self.settings, self.chats, self.tools = hub, settings, chats, tools
         self.kill, self.approvals, self.paths, self.cli = kill, approvals, paths, cli
         self.mcp_url, self.mcp_token = mcp_url, mcp_token
+        self.codex = codex
         self.run: Run | None = None
         self.state = "idle"
         self.on_finished: Callable[[str, str, str], None] | None = None  # (chat_id, status, final_text)
@@ -96,7 +102,7 @@ class AgentRunner:
     def active(self) -> bool:
         return self.run is not None
 
-    async def send(self, chat_id: str | None, text: str) -> dict:
+    async def send(self, chat_id: str | None, text: str, provider: str | None = None) -> dict:
         text = text.strip()
         if not text:
             return {"ok": False, "error": "empty message"}
@@ -104,8 +110,8 @@ class AgentRunner:
         if self.run:  # steer a run in progress (e.g. typed or spoken interruption)
             await self.interrupt_with(text)
             return {"ok": True, "chat_id": self.run.chat["id"], "injected": True}
-        chat = (self.chats.get(chat_id) if chat_id else None) or self.chats.create()
-        self._task = asyncio.create_task(self._main(chat, text))
+        chat = (self.chats.get(chat_id) if chat_id else None) or self.chats.create(provider=provider or self.settings.value.provider)
+        self._task = asyncio.create_task(self._main(chat, text, provider))
         return {"ok": True, "chat_id": chat["id"], "injected": False}
 
     async def stop(self, reason: str = "Stopped by you") -> None:
@@ -168,14 +174,14 @@ class AgentRunner:
         run = self.run
         proc = run.proc if run else None
         if proc and proc.poll() is None:
-            log.info("terminating claude process (%s)", why)
+            log.info("terminating %s process (%s)", self.run.provider if self.run else "agent", why)
             threading.Thread(target=kill_tree, args=(proc.pid,), daemon=True).start()
 
     # ------------------------------------------------------------------ state / transcript helpers
     def _set_state(self, state: str, **extra: Any) -> None:
         self.state = state
         chat_id = self.run.chat["id"] if self.run else None
-        self.hub.emit("state", state=state, chat_id=chat_id, **extra)
+        self.hub.emit("state", state=state, chat_id=chat_id, provider=self.run.provider if self.run else None, **extra)
 
     def _add_item(self, item: dict) -> dict:
         chat = self.run.chat if self.run else None
@@ -183,6 +189,8 @@ class AgentRunner:
             return item
         item.setdefault("id", uuid.uuid4().hex[:10])
         item.setdefault("ts", time.time())
+        if item.get("role") == "assistant" and self.run:
+            item.setdefault("provider", self.run.provider)
         chat["items"].append(item)
         self.hub.emit("item", chat_id=chat["id"], item=item)
         self._save()
@@ -229,8 +237,24 @@ class AgentRunner:
         self._patch_item(action_id, **patch)
 
     # ------------------------------------------------------------------ main loop
-    async def _main(self, chat: dict, text: str) -> None:
-        run = Run(chat=chat, original_prompt=text)
+    # per-provider session ids: a Claude session can never be resumed by Codex (or the reverse)
+    @staticmethod
+    def _sid(chat: dict, provider: str) -> str | None:
+        return chat.get("session_id") if provider == "claude" else (chat.get("sessions") or {}).get(provider)
+
+    @staticmethod
+    def _set_sid(chat: dict, provider: str, sid: str | None) -> None:
+        if provider == "claude":
+            chat["session_id"] = sid
+        else:
+            chat.setdefault("sessions", {})[provider] = sid
+
+    async def _main(self, chat: dict, text: str, provider: str | None = None) -> None:
+        provider = provider if provider in ("claude", "chatgpt") else (chat.get("provider") or self.settings.value.provider)
+        if provider not in ("claude", "chatgpt"):
+            provider = "claude"
+        chat["provider"] = provider  # the chat now belongs to the AI that is answering (switching is allowed between messages)
+        run = Run(chat=chat, provider=provider, original_prompt=text)
         self.run = run
         self.kill.reset()
         self.tools.begin_run()
@@ -242,7 +266,9 @@ class AgentRunner:
             self.hub.emit("chats", chats=self.chats.list())
         status = "done"
         try:
-            prompt, resume = text, chat.get("session_id")
+            prompt, resume = text, self._sid(chat, provider)
+            if resume is None and any(it.get("role") in ("user", "assistant") and it.get("text") for it in chat["items"][:-1]):
+                prompt = self._context_prompt(chat, text)  # this AI has not seen the earlier messages of this chat yet
             retried = False
             while True:
                 await self._one_process(run, prompt, resume)
@@ -253,7 +279,7 @@ class AgentRunner:
                     self.kill.reset()
                     self._note("Interrupted — following your new instruction.")
                     self._add_item({"role": "user", "text": new})
-                    resume = run.session_id or chat.get("session_id")
+                    resume = run.session_id or self._sid(chat, provider)
                     prompt = (
                         f"[The user interrupted what you were doing.] Their new instruction: {new}\n"
                         "Take a fresh screenshot first: the screen may have changed since your last action."
@@ -265,7 +291,7 @@ class AgentRunner:
                 if run.resume_failed and not retried:
                     retried = True
                     run.resume_failed = run.failed = ""
-                    chat["session_id"] = None
+                    self._set_sid(chat, provider, None)
                     prompt = self._context_prompt(chat, text)
                     resume = None
                     continue
@@ -310,31 +336,49 @@ class AgentRunner:
     # ------------------------------------------------------------------ one CLI process
     async def _one_process(self, run: Run, prompt: str, resume: str | None) -> None:
         chat = run.chat
-        info = await asyncio.to_thread(self.cli.info)
-        if not info:
-            run.failed = "Claude Code is not installed."
-            self._note("Claude Code (the `claude` CLI) was not found. Install it and sign in with your Claude Pro account.", "error")
-            self.hub.emit("auth.status", **(await asyncio.to_thread(self.cli.auth, True)).to_event())
+        gpt = run.provider == "chatgpt"
+        mgr = self.codex if gpt else self.cli
+        product, who = ("Codex (ChatGPT)", "ChatGPT") if gpt else ("Claude Code", "Claude")
+        status_event = "codex.status" if gpt else "auth.status"
+        if mgr is None:
+            run.failed = f"{product} is not available."
+            self._note(f"{product} is not available in this build.", "error")
             return
-        auth = await asyncio.to_thread(self.cli.auth)
+        info = await asyncio.to_thread(mgr.info)
+        if not info:
+            run.failed = f"{product} is not installed."
+            self._note(
+                "ChatGPT Codex (the `codex` CLI) was not found. Open Settings → Accounts to install it and sign in with your ChatGPT account." if gpt
+                else "Claude Code (the `claude` CLI) was not found. Install it and sign in with your Claude Pro account.", "error")
+            self.hub.emit(status_event, **mgr.auth_event(await asyncio.to_thread(mgr.auth, True)))
+            return
+        auth = await asyncio.to_thread(mgr.auth)
         if not auth.subscription_ok:
             run.failed = auth.message or "Not signed in."
-            self._note(auth.message or "Not signed in with a Claude subscription.", "error")
-            self.hub.emit("auth.status", **auth.to_event())
+            self._note(auth.message or f"Not signed in with a {'ChatGPT' if gpt else 'Claude'} subscription.", "error")
+            self.hub.emit(status_event, **mgr.auth_event(auth))
             return
 
         cfg = self.settings.value
         rt = self.paths.runtime
-        mcp_cfg = rt / "mcp.json"
-        # Literal URL + token (not ${VAR} placeholders): robust across CLI versions. The token is random per
-        # app launch, only valid for this backend process, and the file lives in the user's private AppData.
-        write_private(mcp_cfg, json.dumps({"mcpServers": {SERVER_NAME: {"type": "http", "url": self.mcp_url(), "headers": {"Authorization": f"Bearer {self.mcp_token}"}}}}))
-        sp_file = rt / "system-prompt.txt"
-        sp_file.write_text(SYSTEM_PROMPT, encoding="utf-8")
-        allowed = allowed_tool_names() + ["WebSearch", "WebFetch"]
-        argv = build_run_argv(info, mcp_config=mcp_cfg, allowed_tools=allowed, system_prompt=SYSTEM_PROMPT, prompt_file=sp_file, model=cfg.model, effort=cfg.effort, resume_id=resume)
-        env = sanitized_env()
-        log.info("spawning: %s", " ".join(argv[:6]) + " ...")
+        if gpt:
+            # The MCP URL carries no secret; the bearer token travels in a child-only environment variable (never on the command line).
+            argv = build_codex_argv(info, server_name=SERVER_NAME, mcp_url=self.mcp_url(), workspace=self.paths.workspace, instructions=system_prompt("chatgpt"), model=cfg.chatgpt_model, effort=cfg.chatgpt_effort, resume_id=resume)
+            env = codex_env({TOKEN_ENV: self.mcp_token})
+            parse = parse_codex_line
+        else:
+            mcp_cfg = rt / "mcp.json"
+            # Literal URL + token (not ${VAR} placeholders): robust across CLI versions. The token is random per
+            # app launch, only valid for this backend process, and the file lives in the user's private AppData.
+            write_private(mcp_cfg, json.dumps({"mcpServers": {SERVER_NAME: {"type": "http", "url": self.mcp_url(), "headers": {"Authorization": f"Bearer {self.mcp_token}"}}}}))
+            sp_file = rt / "system-prompt.txt"
+            sp_text = system_prompt("claude")
+            sp_file.write_text(sp_text, encoding="utf-8")
+            allowed = allowed_tool_names() + ["WebSearch", "WebFetch"]
+            argv = build_run_argv(info, mcp_config=mcp_cfg, allowed_tools=allowed, system_prompt=sp_text, prompt_file=sp_file, model=cfg.model, effort=cfg.effort, resume_id=resume)
+            env = sanitized_env()
+            parse = parse_stream_line
+        log.info("spawning (%s): %s", run.provider, " ".join(argv[:6]) + " ...")
 
         if run.user_stopped or self.kill.halted:  # Stop/kill arrived while we were checking the CLI/auth: don't start it at all
             return
@@ -342,7 +386,7 @@ class AgentRunner:
             proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(self.paths.workspace), env=env, **popen_flags())
         except OSError as e:
             run.failed = str(e)
-            self._note(f"Could not start Claude Code: {e}", "error")
+            self._note(f"Could not start {product}: {e}", "error")
             return
         run.proc = proc
         loop = asyncio.get_running_loop()
@@ -385,23 +429,25 @@ class AgentRunner:
                 line = await q.get()
                 if line is None:
                     break
-                for ev in parse_stream_line(line):
+                for ev in parse(line):
                     got_result = self._handle(run, ev) or got_result
         finally:
             if proc.poll() is None:
                 await asyncio.to_thread(kill_tree, proc.pid)
             rc = await asyncio.to_thread(proc.wait)
             self._stream_item = None
-        if chat.get("session_id") != run.session_id and run.session_id:
-            chat["session_id"] = run.session_id
+        if run.session_id and self._sid(chat, run.provider) != run.session_id:
+            self._set_sid(chat, run.provider, run.session_id)
         interrupted = bool(run.pending_interrupt) or run.user_stopped
         if not got_result and not interrupted:
+            if gpt and run.failed:
+                return  # already reported (e.g. a forbidden built-in tool was stopped)
             tail = " ".join(stderr_lines[-6:]).strip()
-            if "No conversation found" in tail or "No conversation found" in run.failed:
-                run.resume_failed = True
+            if "No conversation found" in tail or "No conversation found" in run.failed or (gpt and resume):
+                run.resume_failed = True  # the saved session is gone / not resumable: retry once with the chat history as context
                 return
-            run.failed = tail or f"Claude Code exited unexpectedly (code {rc})."
-            self._note(f"Claude Code stopped unexpectedly: {run.failed[:400]}", "error")
+            run.failed = run.last_warning or tail or f"{product} exited unexpectedly (code {rc})."
+            self._note(f"{product} stopped unexpectedly: {run.failed[:400]}", "error")
 
     # ------------------------------------------------------------------ event handling
     def _handle(self, run: Run, ev: dict) -> bool:
@@ -414,6 +460,15 @@ class AgentRunner:
                 run.failed = f"OS bridge status: {status}"
                 self._note(f"Claude Code could not connect to this app's OS-control bridge (status: {status}). {json.dumps(ev.get('errors'))[:300]}", "error")
                 self._terminate("mcp not connected")
+        elif kind == "forbidden":
+            # ChatGPT reached for Codex's own shell / file tools. They are switched off; if one still ran it would bypass approvals + Privacy Guard.
+            run.failed = "ChatGPT tried to use a built-in command tool, which is not allowed."
+            self._note(f"Stopped: ChatGPT tried to use Codex's built-in {ev.get('what', 'tool').replace('_', ' ')} instead of this app's guarded tools.", "error")
+            self._terminate("forbidden built-in tool")
+        elif kind == "mcp_failed":
+            self._note(f"A tool call failed: {ev.get('tool')}: {ev.get('error')}", "error")
+        elif kind == "warning":
+            run.last_warning = ev.get("text", "")
         elif kind == "text_delta":
             if self._stream_item is None:
                 self._stream_item = self._add_item({"role": "assistant", "text": "", "streaming": True})
@@ -455,11 +510,15 @@ class AgentRunner:
             run.failed = text
             return
         run.failed = text
+        gpt = run.provider == "chatgpt"
+        who, product, usage_hint = ("ChatGPT", "Codex", "chatgpt.com/codex/settings/usage") if gpt else ("Claude", "Claude Code", "claude.ai/settings/usage")
+        mgr = (self.codex if gpt else self.cli)
         if "limit" in low and any(w in low for w in ("reached", "resets", "exceeded", "usage")):
-            msg = f"You've reached your Claude plan's usage limit: {text}. Wait for the limit to reset, or check your usage at claude.ai/settings/usage."
-        elif "login" in low or "authenticat" in low or "401" in low or "oauth" in low:
-            self.cli.invalidate()
-            msg = f"Claude Code says you need to sign in again: {text}"
+            msg = f"You've reached your {who} plan's usage limit: {text}. Wait for the limit to reset, or check your usage at {usage_hint}."
+        elif "login" in low or "authenticat" in low or "401" in low or "oauth" in low or "sign in" in low:
+            if mgr:
+                mgr.invalidate()
+            msg = f"{product} says you need to sign in again: {text}"
         else:
-            msg = f"Claude Code reported an error: {text}"
+            msg = f"{product} reported an error: {text}"
         self._note(msg[:600], "error")

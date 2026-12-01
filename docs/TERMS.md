@@ -1,25 +1,25 @@
 # Terms & Conditions
 
-**Claude OS Agent** — by DZA devs · Last updated: 30 November 2026
+**DZA OS Agent** — by DZA devs · Last updated: 1 December 2026
 
-Please read these terms before using the app. By installing or using Claude OS Agent ("the app") you agree to them. If you do not agree, do not use the app.
+Please read these terms before using the app. By installing or using DZA OS Agent ("the app") you agree to them. If you do not agree, do not use the app.
 
 ## 1. What the app is
 
-Claude OS Agent lets Claude operate your Windows PC (mouse, keyboard, screen, Windows UI Automation and PowerShell) while you watch. It is an **independent project by DZA devs and is not made, endorsed or supported by Anthropic.** "Claude" is a trademark of Anthropic.
+DZA OS Agent lets an AI of your choice — Claude (Anthropic) or ChatGPT (OpenAI) — operate your Windows PC (mouse, keyboard, screen, Windows UI Automation and PowerShell) while you watch. It is an **independent project by DZA devs and is not made, endorsed or supported by Anthropic or OpenAI.** "Claude" is a trademark of Anthropic; "ChatGPT" and "Codex" are trademarks of OpenAI. The robot logo is our own.
 
-## 2. Your Claude account and Anthropic's terms
+## 2. Your Claude and ChatGPT accounts, and their terms
 
-The app works by running your own, unmodified Claude Code that you sign in to with your own Claude account. You are responsible for having the right to use that account this way and for following **Anthropic's terms, usage policies and rate limits**. The app does not use an API key and does not bypass, share or resell any account. If Anthropic's rules change, parts of the app may stop working.
+The app works by running your own, unmodified Claude Code and/or OpenAI Codex that you sign in to with your own Claude and/or ChatGPT account. You are responsible for having the right to use those accounts this way and for following **Anthropic's and OpenAI's terms, usage policies and rate limits**. The app does not use an API key and does not bypass, share or resell any account. If either company's rules change, parts of the app may stop working.
 
 ## 3. You are in control — and responsible
 
-Claude is an AI and **can make mistakes.** When it controls your PC it can open, change, move, delete or send things, and some actions cannot be undone. You are responsible for everything the app does on your PC at your request. In particular:
+Claude and ChatGPT are AIs and **can make mistakes.** When they control your PC it can open, change, move, delete or send things, and some actions cannot be undone. You are responsible for everything the app does on your PC at your request. In particular:
 
 - keep important files backed up;
-- watch Claude while it works and use **STOP** or press **Esc twice** if anything looks wrong;
+- watch the AI while it works and use **STOP** or press **Esc twice** if anything looks wrong;
 - read approval prompts before you answer them, and think carefully before turning approvals off;
-- do not leave sensitive information on screen while Claude is working.
+- do not leave sensitive information on screen while the AI is working.
 
 ## 4. Safety features are aids, not guarantees
 
@@ -36,7 +36,7 @@ You agree to use the app only:
 
 ## 6. Third-party services
 
-The app relies on services we do not control, including Claude / Anthropic, Microsoft's text-to-speech, a speech-model host and GitHub. They have their own terms and may change or become unavailable at any time. See the Privacy Policy for what is sent to each.
+The app relies on services we do not control, including Claude / Anthropic, ChatGPT / OpenAI, Microsoft's text-to-speech, a speech-model host and GitHub. They have their own terms and may change or become unavailable at any time. See the Privacy Policy for what is sent to each.
 
 ## 7. Updates
 
@@ -52,7 +52,7 @@ The app is provided **"as is" and "as available", without warranties of any kind
 
 ## 10. Limitation of liability
 
-To the maximum extent permitted by law, DZA devs and the contributors to the app are **not liable** for any loss or damage arising from your use of the app, including lost or damaged data or files, unintended actions taken by Claude, unauthorised access or exposure of information, lost accounts, purchases or messages, or lost profits. Nothing in these terms limits any right you have by law that cannot be limited, such as consumer rights in your country.
+To the maximum extent permitted by law, DZA devs and the contributors to the app are **not liable** for any loss or damage arising from your use of the app, including lost or damaged data or files, unintended actions taken by Claude or ChatGPT, unauthorised access or exposure of information, lost accounts, purchases or messages, or lost profits. Nothing in these terms limits any right you have by law that cannot be limited, such as consumer rights in your country.
 
 ## 11. Ending your use
 
