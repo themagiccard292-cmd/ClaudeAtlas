@@ -31,6 +31,11 @@ export function SignIn({ canContinue, onContinue }: { canContinue: boolean; onCo
           <button className="no-drag text-accent underline underline-offset-2" onClick={() => setUi({ legal: 'terms' })}>Terms &amp; Conditions</button> and{' '}
           <button className="no-drag text-accent underline underline-offset-2" onClick={() => setUi({ legal: 'privacy' })}>Privacy Policy</button>.
         </p>
+        <p className="mx-auto mt-3 max-w-[380px] text-[12px] text-muted">
+          By continuing you agree to the{' '}
+          <button className="no-drag text-accent underline underline-offset-2" onClick={() => useAppStore.getState().setUi({ legal: 'terms' })}>Terms &amp; Conditions</button> and{' '}
+          <button className="no-drag text-accent underline underline-offset-2" onClick={() => useAppStore.getState().setUi({ legal: 'privacy' })}>Privacy Policy</button>.
+        </p>
       </div>
     </div>
   )
