@@ -46,9 +46,9 @@ class ChatStore:
     def _path(self, chat_id: str) -> Path:
         return self.dir / f"{safe_id(chat_id)}.json"
 
-    def create(self, title: str = "New chat") -> dict:
+    def create(self, title: str = "New chat", provider: str = "claude") -> dict:
         now = time.time()
-        chat = {"id": new_id(), "title": title, "created": now, "updated": now, "session_id": None, "items": []}
+        chat = {"id": new_id(), "title": title, "created": now, "updated": now, "session_id": None, "provider": provider, "items": []}
         self.save(chat)
         return chat
 
@@ -68,7 +68,7 @@ class ChatStore:
         for p in self.dir.glob("*.json"):
             try:
                 c = json.loads(p.read_text(encoding="utf-8"))
-                out.append({"id": c["id"], "title": c.get("title", "Chat"), "updated": c.get("updated", 0), "created": c.get("created", 0)})
+                out.append({"id": c["id"], "title": c.get("title", "Chat"), "updated": c.get("updated", 0), "created": c.get("created", 0), "provider": c.get("provider") or "claude"})
             except (json.JSONDecodeError, KeyError, OSError):
                 continue
         out.sort(key=lambda c: c["updated"], reverse=True)

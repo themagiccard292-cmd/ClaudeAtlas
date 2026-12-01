@@ -172,6 +172,15 @@ def fake_claude_path(tmp_path) -> str:
     return str(wrapper)
 
 
+@pytest.fixture
+def fake_codex_path(tmp_path) -> str:
+    wrapper = tmp_path / "bin" / "codex"
+    wrapper.parent.mkdir(exist_ok=True)
+    wrapper.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{HERE / "fake_codex.py"}" "$@"\n')
+    wrapper.chmod(wrapper.stat().st_mode | stat.S_IEXEC)
+    return str(wrapper)
+
+
 class LiveBackend:
     def __init__(self, svc, port, ws_token, drv):
         self.svc, self.port, self.ws_token, self.drv = svc, port, ws_token, drv
@@ -179,18 +188,20 @@ class LiveBackend:
 
 
 @pytest.fixture
-def live_backend(tmp_path, fake_claude_path, fake_uia, monkeypatch):
+def live_backend(tmp_path, fake_claude_path, fake_codex_path, fake_uia, monkeypatch):
     """A real uvicorn server (real sockets, so the fake CLI can call /mcp) with fake OS drivers."""
     import uvicorn
 
     monkeypatch.setenv("FAKE_CLAUDE_LOG", str(tmp_path / "claude-calls.jsonl"))
     monkeypatch.setenv("FAKE_CLAUDE_TOOLLOG", str(tmp_path / "tool-calls.jsonl"))
+    monkeypatch.setenv("FAKE_CODEX_LOG", str(tmp_path / "codex-calls.jsonl"))
+    monkeypatch.setenv("FAKE_CODEX_TOOLLOG", str(tmp_path / "codex-tool-calls.jsonl"))
     inp = FakeInputDriver()
     drv = Drivers(input=inp, screen=FakeScreenDriver(inp), uia=fake_uia, open_url=lambda u: None, hotkeys=False)
     ws_token = "w" * 32
     port = _free_port()
     svc = create_services(tmp_path / "data", ws_token=ws_token, mcp_token="m" * 32, drivers=drv, port=port)
-    svc.settings.update({"claude_path": fake_claude_path, "settle_ms": 0, "human_mouse": False})
+    svc.settings.update({"claude_path": fake_claude_path, "codex_path": fake_codex_path, "settle_ms": 0, "human_mouse": False})
     set_port(svc, port)
     app = create_app(svc)
     sock = socket.socket()

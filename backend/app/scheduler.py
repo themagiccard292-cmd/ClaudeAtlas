@@ -155,6 +155,7 @@ class Scheduler:
         self.store, self.workflows, self.chats, self.runner, self.hub, self.now = store, workflows, chats, runner, hub, now
         self._task: asyncio.Task | None = None
         self._sig: list | None = None
+        self.default_provider: Callable[[], str] = lambda: "claude"  # set by the server to the user's chosen AI
 
     def start(self) -> None:
         if self._task is None:
@@ -188,7 +189,7 @@ class Scheduler:
     async def _start(self, s: dict, wf: dict, now: datetime, title: str) -> None:
         self.store.mark_run(s["id"], now)
         self.workflows.touch(wf["id"])
-        chat = self.chats.create(f"⏰ {wf['name']}")
+        chat = self.chats.create(f"⏰ {wf['name']}", provider=self.default_provider())
         self.hub.emit("chat.opened", chat=chat)
         self.publish(force=True)
         self.hub.emit("notify", title=title, body=wf["name"], kind="schedule")

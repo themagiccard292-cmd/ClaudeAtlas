@@ -104,10 +104,10 @@ class AuthInfo:
     subscription_ok: bool = False
     message: str = ""
 
-    def to_event(self) -> dict:
+    def to_event(self, install_command: str = "", install_guide_url: str = "") -> dict:
         d = {k: getattr(self, k) for k in ("cli_found", "path", "version", "logged_in", "method", "provider", "email", "plan", "subscription_ok", "message")}
-        d["install_command"] = INSTALL_COMMAND
-        d["install_guide_url"] = INSTALL_GUIDE_URL
+        d["install_command"] = install_command or INSTALL_COMMAND
+        d["install_guide_url"] = install_guide_url or INSTALL_GUIDE_URL
         return d
 
 
@@ -142,6 +142,9 @@ def parse_auth_status(raw: str) -> AuthInfo:
 class CliManager:
     """Caches CLI discovery/probing and exposes auth operations (all blocking; call from threads)."""
 
+    NOT_INSTALLED = "Claude Code is not installed."
+    PRODUCT = "Claude Code"
+
     def __init__(self, custom_path: Callable[[], str]) -> None:
         self._custom = custom_path
         self._info: CliInfo | None = None
@@ -149,8 +152,34 @@ class CliManager:
         self._login: LoginFlow | None = None
         self._auth_cache: tuple[float, AuthInfo] | None = None
 
+    # ---- hooks (the ChatGPT/Codex manager overrides these) -------------------------------
+    def _find(self) -> str | None:
+        return find_claude(self._custom())
+
+    def _probe(self, path: str) -> CliInfo | None:
+        return probe(path)
+
+    def _env(self) -> dict[str, str]:
+        return sanitized_env()
+
+    def _fetch_auth(self, info: CliInfo) -> AuthInfo:
+        cp = run_quiet([info.path, "auth", "status", "--json"], timeout=30, env=self._env())
+        return parse_auth_status((cp.stdout or b"").decode("utf-8", "replace"))
+
+    def _login_argv(self, info: CliInfo) -> list[str]:
+        return [info.path, "auth", "login", "--claudeai"]
+
+    def _logout_argv(self, info: CliInfo) -> list[str]:
+        return [info.path, "auth", "logout"]
+
+    def _install_default(self) -> list[str]:
+        return ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", INSTALL_COMMAND]
+
+    def auth_event(self, a: AuthInfo) -> dict:
+        return a.to_event()
+
     def info(self, force: bool = False) -> CliInfo | None:
-        path = find_claude(self._custom())
+        path = self._find()
         if not path:
             self._info = None
             return None
@@ -159,7 +188,7 @@ class CliManager:
         except OSError:
             key = (path, 0)
         if force or self._info is None or self._info_key != key:
-            self._info = probe(path)
+            self._info = self._probe(path)
             self._info_key = key
         return self._info
 
@@ -168,14 +197,13 @@ class CliManager:
             return self._auth_cache[1]
         info = self.info()
         if not info:
-            a = AuthInfo(cli_found=False, message="Claude Code is not installed.")
+            a = AuthInfo(cli_found=False, message=self.NOT_INSTALLED)
             self._auth_cache = None
             return a
         try:
-            cp = run_quiet([info.path, "auth", "status", "--json"], timeout=30, env=sanitized_env())
-            a = parse_auth_status((cp.stdout or b"").decode("utf-8", "replace"))
+            a = self._fetch_auth(info)
         except Exception as e:  # noqa: BLE001
-            a = AuthInfo(cli_found=True, message=f"`claude auth status` failed: {e}")
+            a = AuthInfo(cli_found=True, message=f"Could not check the {self.PRODUCT} sign-in: {e}")
         a.path, a.version = info.path, info.version
         self._auth_cache = (time.monotonic(), a)
         return a
@@ -188,7 +216,7 @@ class CliManager:
         info = self.info()
         if not info or (self._login and self._login.running):
             return False
-        self._login = LoginFlow(info.path, on_url, on_done)
+        self._login = LoginFlow(info.path, on_url, on_done, argv=self._login_argv(info), env=self._env())
         self._login.start()
         return True
 
@@ -205,7 +233,7 @@ class CliManager:
             return False
         if getattr(self, "_installing", False):
             return False
-        argv = self.install_argv or ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", INSTALL_COMMAND]
+        argv = self.install_argv or self._install_default()
         import subprocess
 
         self._installing = True
@@ -213,7 +241,7 @@ class CliManager:
         def run() -> None:
             ok, tail = False, ""
             try:
-                proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=sanitized_env(), **popen_flags())
+                proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=self._env(), **popen_flags())
                 assert proc.stdout
                 for raw in iter(proc.stdout.readline, b""):
                     line = raw.decode("utf-8", "replace").rstrip()
@@ -235,7 +263,7 @@ class CliManager:
     def logout(self) -> None:
         info = self.info()
         if info:
-            run_quiet([info.path, "auth", "logout"], timeout=30, env=sanitized_env())
+            run_quiet(self._logout_argv(info), timeout=30, env=self._env())
         self.invalidate()
 
 
@@ -248,8 +276,9 @@ class LoginFlow:
 
     _URL = re.compile(r"https?://[^\s\"'<>]+")
 
-    def __init__(self, path: str, on_url: Callable[[str], None], on_done: Callable[[bool, str], None]) -> None:
+    def __init__(self, path: str, on_url: Callable[[str], None], on_done: Callable[[bool, str], None], argv: list[str] | None = None, env: dict[str, str] | None = None) -> None:
         self.path, self.on_url, self.on_done = path, on_url, on_done
+        self.argv, self.env = argv, env
         self.proc = None
         self.running = False
         self._cancelled = False
@@ -258,8 +287,8 @@ class LoginFlow:
         import subprocess
 
         self.proc = subprocess.Popen(
-            [self.path, "auth", "login", "--claudeai"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            env=sanitized_env(), **popen_flags(),
+            self.argv or [self.path, "auth", "login", "--claudeai"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            env=self.env or sanitized_env(), **popen_flags(),
         )
         self.running = True
         threading.Thread(target=self._pump, daemon=True).start()
@@ -272,9 +301,12 @@ class LoginFlow:
             line = raw.decode("utf-8", "replace").strip()
             tail = (tail + [line])[-8:]
             for m in self._URL.findall(line):
-                if m not in seen:
-                    seen.add(m)
-                    self.on_url(m.rstrip(".,)"))
+                url = m.rstrip(".,)")
+                if re.match(r"https?://(localhost|127\.0\.0\.1|\[::1\])(:|/|$)", url):
+                    continue  # a local callback server (e.g. Codex's http://localhost:1455), not the page to sign in at
+                if url not in seen:
+                    seen.add(url)
+                    self.on_url(url)
         rc = self.proc.wait()
         self.running = False
         ok = rc == 0 and not self._cancelled
