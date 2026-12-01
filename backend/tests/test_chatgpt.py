@@ -19,6 +19,11 @@ def gscript(monkeypatch, steps, auth_text=None, auth_rc=None):
         monkeypatch.setenv("FAKE_CODEX_AUTH_RC", str(auth_rc))
 
 
+async def settled(ws):
+    """Wait for the status check the client triggers on connect, so it cannot finish later and cache a stale answer."""
+    await ws.wait(lambda e: e["type"] == "codex.status")
+
+
 def codex_log(lb):
     p = lb.tmp / "codex-calls.jsonl"
     return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
@@ -103,6 +108,7 @@ def test_parse_documented_events():
 # --------------------------------------------------------------------------- e2e through the real backend
 async def test_codex_status_event_and_fail_closed(client, monkeypatch):  # noqa: F811
     ws, lb = client
+    await settled(ws)
     n = len(ws.events)
     await ws.send(type="auth.status", which="chatgpt", force=True)
     st = await ws.wait(lambda e: e["type"] == "codex.status", start=n)
@@ -198,6 +204,7 @@ async def test_builtin_shell_use_is_stopped(client, monkeypatch):  # noqa: F811
 @pytest.mark.parametrize("text,rc,expect", [("Logged in using an API key", 0, "API key"), ("Not logged in", 1, "Not signed in"), ("Logged in", 0, "Could not confirm")])
 async def test_unsafe_or_missing_sign_in_never_spawns_codex(client, monkeypatch, text, rc, expect):  # noqa: F811
     ws, lb = client
+    await settled(ws)
     gscript(monkeypatch, [{"say": "x"}], auth_text=text, auth_rc=rc)
     lb.svc.codex.invalidate()
     await ws.send(type="chat.send", chat_id=None, provider="chatgpt", text="go")
@@ -260,3 +267,22 @@ async def test_diagnostics_includes_chatgpt_without_private_data(client):  # noq
     await ws.send(type="diagnostics.get")
     text = (await ws.wait(lambda e: e["type"] == "diagnostics"))["text"]
     assert "ChatGPT Codex: found=True" in text and "subscription_ok=True" in text
+
+
+# ---- v2.1: model lineup
+async def test_chosen_model_is_passed_and_unavailable_models_are_explained(client, monkeypatch):  # noqa: F811
+    ws, lb = client
+    lb.svc.settings.update({"chatgpt_model": "gpt-6.2-sol"})
+    gscript(monkeypatch, [{"say": "ok"}])
+    await ws.send(type="chat.send", chat_id=None, provider="chatgpt", text="hi")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    argv = codex_log(lb)[-1]["argv"]
+    assert argv[argv.index("--model") + 1] == "gpt-6.2-sol"
+    lb.svc.settings.update({"chatgpt_model": "gpt-6-astra"})
+    n = len(ws.events)
+    gscript(monkeypatch, [{"fail": "The model `gpt-6-astra` does not exist or you do not have access to it."}])
+    await ws.send(type="chat.send", chat_id=None, provider="chatgpt", text="try astra")
+    fin = await ws.wait(lambda e: e["type"] == "run.finished" and e["status"] == "error", start=n, timeout=20)
+    assert fin
+    notes = " ".join(i["text"] for i in items(ws, "system"))
+    assert "gpt-6-astra" in notes and "model menu" in notes and "Default" in notes

@@ -447,7 +447,7 @@ class AgentRunner:
                 run.resume_failed = True  # the saved session is gone / not resumable: retry once with the chat history as context
                 return
             run.failed = run.last_warning or tail or f"{product} exited unexpectedly (code {rc})."
-            self._note(f"{product} stopped unexpectedly: {run.failed[:400]}", "error")
+            self._note(f"{product} stopped unexpectedly: {run.failed[:400]}" + self._model_hint(run, run.failed), "error")
 
     # ------------------------------------------------------------------ event handling
     def _handle(self, run: Run, ev: dict) -> bool:
@@ -503,6 +503,18 @@ class AgentRunner:
             return True
         return False
 
+    def _model_hint(self, run: Run, text: str) -> str:
+        """ChatGPT only: when the failure looks like 'that model is not available to you', say what to do about it."""
+        import re
+
+        model = self.settings.value.chatgpt_model
+        if run.provider != "chatgpt" or not model:
+            return ""
+        low = text.lower()
+        if "model" in low and re.search(r"not (available|supported|found|enabled)|does not exist|unknown model|no access|do not have access|don't have access|unsupported", low):
+            return f" The model “{model}” may not be available on your ChatGPT plan (or needs a newer Codex). Pick another model from the model menu in the prompt bar, or choose Default."
+        return ""
+
     def _on_result_error(self, run: Run, text: str) -> None:
         low = text.lower()
         if "no conversation found" in low:
@@ -521,4 +533,4 @@ class AgentRunner:
             msg = f"{product} says you need to sign in again: {text}"
         else:
             msg = f"{product} reported an error: {text}"
-        self._note(msg[:600], "error")
+        self._note((msg[:480] + self._model_hint(run, text))[:700], "error")

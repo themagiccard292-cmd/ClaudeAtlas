@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { client } from '../lib/backend'
 import { ACCENTS, APPEARANCE_DEFAULTS, GLOWS, SURFACES, isHex } from '../lib/theme'
+import { CHATGPT_MODELS } from '../lib/providers'
 import { voice } from '../lib/voice'
 import { useStore } from '../store'
 import type { Settings } from '../types'
@@ -248,9 +249,10 @@ export function SettingsModal() {
               <Row title="Codex (ChatGPT) location" hint={codex?.path ? <span className="break-all font-mono text-[11.5px]">{codex.path}</span> : 'Not found'}>
                 <input aria-label="Codex path" defaultValue={settings.codex_path} placeholder="Auto-detect" onBlur={(e) => e.target.value !== settings.codex_path && set({ codex_path: e.target.value.trim() })} className="selectable no-drag h-9 w-[220px] rounded-xl border border-line bg-card px-3 text-[13px] outline-none focus:border-gpt" />
               </Row>
-              <Row title="ChatGPT model" hint="Leave empty to use Codex’s default for your ChatGPT plan, or type a model name.">
-                <input aria-label="ChatGPT model" defaultValue={settings.chatgpt_model} placeholder="Default" onBlur={(e) => e.target.value.trim() !== settings.chatgpt_model && set({ chatgpt_model: e.target.value.trim() })} className="selectable no-drag h-9 w-[220px] rounded-xl border border-line bg-card px-3 text-[13px] outline-none focus:border-gpt" />
+              <Row title="ChatGPT model" hint="Pick from the prompt bar menu, or type any model name here. Leave empty for Codex’s default for your plan.">
+                <input aria-label="ChatGPT model" list="chatgpt-models" defaultValue={settings.chatgpt_model} placeholder="Default" onBlur={(e) => e.target.value.trim() !== settings.chatgpt_model && set({ chatgpt_model: e.target.value.trim() })} className="selectable no-drag h-9 w-[220px] rounded-xl border border-line bg-card px-3 text-[13px] outline-none focus:border-gpt" />
               </Row>
+              <datalist id="chatgpt-models">{CHATGPT_MODELS.filter((m) => m.id).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</datalist>
               <Row title="Test the connection" hint="Runs a tiny task (takes a screenshot) to verify sign-in and the OS bridge end-to-end — and that the AI can really see the screen. Uses a little of your plan.">
                 <div className="flex gap-2">
                   <Button disabled={!auth?.subscription_ok} onClick={() => { close(); client.send({ type: 'chat.send', chat_id: null, provider: 'claude', text: TEST_PROMPT }) }}>Test Claude</Button>
