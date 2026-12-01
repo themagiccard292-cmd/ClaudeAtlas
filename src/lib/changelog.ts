@@ -7,6 +7,11 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '2.0.1',
+    title: 'Bug fixes',
+    items: ['Bug fixes and reliability improvements, including the app icon on the Windows taskbar.'],
+  },
+  {
     version: '2.0.0',
     title: 'DZA OS Agent — now with ChatGPT',
     items: [

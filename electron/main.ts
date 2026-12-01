@@ -1,13 +1,47 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeTheme, Notification, screen, session, shell } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, session, shell } from 'electron'
+import * as fs from 'fs'
 import * as path from 'path'
 import { autoUpdater } from 'electron-updater'
 import { BackendManager } from './backend'
+
+// The Windows taskbar groups and icons windows by this id; it must equal the installer's shortcut id (electron-builder uses appId).
+// Set it before anything else so the very first window already belongs to the right taskbar button.
+const APP_ID = 'com.claudeosagent.app'
+app.setAppUserModelId(APP_ID)
 
 // Keep the data folder of the pre-2.0 versions ("Claude OS Agent"): chats, settings and sign-in state stay exactly where they were.
 // Must run before anything reads app.getPath('userData').
 app.setPath('userData', path.join(app.getPath('appData'), 'Claude OS Agent'))
 
 const DEV_URL = !app.isPackaged && process.env.ELECTRON_DEV === '1' ? 'http://localhost:5173' : null
+/** The app icon for windows. build/ is NOT inside app.asar, so a packaged build reads the copy shipped as resources/icon.ico
+ *  (package.json -> build.extraResources); development reads build/ directly. */
+function appIcon(): Electron.NativeImage | undefined {
+  const name = process.platform === 'win32' ? 'icon.ico' : 'icon.png' // Windows uses the multi-size .ico; other platforms the PNG
+  const file = app.isPackaged ? path.join(process.resourcesPath, name) : path.join(__dirname, '..', 'build', name)
+  const img = nativeImage.createFromPath(file)
+  return img.isEmpty() ? undefined : img
+}
+
+/** Taskbar pins made by an older version point at an exe that no longer exists (the app was renamed), which Windows shows as a
+ *  generic icon. Re-point only OUR OWN dangling pins (same AppUserModelID, missing target) at this exe. */
+function repairPinnedShortcuts(): void {
+  if (process.platform !== 'win32' || !app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR) return
+  const base = path.join(app.getPath('appData'), 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned')
+  for (const dir of [path.join(base, 'TaskBar'), path.join(base, 'StartMenu')]) {
+    let names: string[] = []
+    try { names = fs.readdirSync(dir).filter((n) => n.toLowerCase().endsWith('.lnk')) } catch { continue }
+    for (const n of names) {
+      const lnk = path.join(dir, n)
+      try {
+        const cur = shell.readShortcutLink(lnk)
+        if (cur.appUserModelId !== APP_ID || (cur.target && fs.existsSync(cur.target))) continue
+        shell.writeShortcutLink(lnk, 'update', { target: process.execPath, cwd: path.dirname(process.execPath), icon: process.execPath, iconIndex: 0, appUserModelId: APP_ID, description: 'DZA OS Agent' })
+      } catch { /* not ours / locked: leave it alone */ }
+    }
+  }
+}
+
 const HUD_TITLE = 'DZA OS Agent HUD' // the Python side finds these by exact title (click-through shield)
 
 let mainWin: BrowserWindow | null = null
@@ -65,7 +99,7 @@ function createMainWindow(): void {
     show: false,
     backgroundColor: c.bg,
     title: 'DZA OS Agent',
-    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    icon: appIcon(),
     titleBarStyle: 'hidden', // Claude-style: content runs to the top, native caption buttons stay
     titleBarOverlay: { color: c.bg, symbolColor: c.fg, height: 40 },
     webPreferences: {
@@ -344,11 +378,11 @@ function registerIpc(): void {
 
 // Voice: hotkey-started capture/TTS has no user gesture; without this Chromium keeps AudioContexts suspended (no audio).
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
-app.setAppUserModelId('com.claudeosagent.app')
 
 app.whenReady().then(async () => {
   if (!app.hasSingleInstanceLock()) return
   if (app.isPackaged) Menu.setApplicationMenu(null)
+  repairPinnedShortcuts()
   registerIpc()
   setupUpdater()
 
