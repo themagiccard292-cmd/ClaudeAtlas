@@ -41,7 +41,7 @@ def tail(path: Path, lines: int = 120) -> str:
 def build_report(*, ready: dict, settings: dict, auth: dict, schedules: list[dict], workflows: int, chats: int, log_file: Path, extra_private: tuple[str, ...] = (), codex: dict | None = None) -> str:
     s = {k: ("<set>" if v else "<empty>") if k in _SECRET_SETTINGS else v for k, v in settings.items()}
     out = [
-        f"Claude OS Agent diagnostics (backend {__version__})",
+        f"DZA OS Agent diagnostics (backend {__version__})",
         f"platform: {sys.platform} · {platform.platform()} · python {platform.python_version()}",
         f"screen: {ready.get('screen')}",
         f"UI Automation: {ready.get('uia')} · speech recognition: {ready.get('stt')} · hotkey hook: {ready.get('hotkeys')}",

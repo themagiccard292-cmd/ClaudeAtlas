@@ -1,4 +1,8 @@
-import type { Settings } from '../types'
+import type { Provider, Settings } from '../types'
+
+/** ChatGPT's blue (kept here so the theme engine has no store dependency). */
+const CHATGPT_BLUE = '#2F6FEB'
+const CHATGPT_GLOW = '#3B8BFF'
 
 /** Appearance engine: turns the appearance settings into CSS variables on <html>. Runs in every window. */
 
@@ -60,8 +64,11 @@ export function accentVars(hex: string, dark: boolean): { accent: string; hover:
 }
 
 /** CSS variables for the orange "Claude is in control" glow; empty colour = the original orange. */
-export function glowVars(hex: string): Record<string, string> {
-  if (!isHex(hex)) return {}
+export function glowVars(hex: string, provider: Provider = 'claude'): Record<string, string> {
+  if (!isHex(hex)) {
+    if (provider !== 'chatgpt') return {}
+    hex = CHATGPT_GLOW // ChatGPT runs glow blue unless you picked a colour yourself
+  }
   const c = toRgb(hex)
   const edge = mix(c, [255, 255, 255], 0.18)
   const rgba = (v: RGB, a: number) => `rgba(${Math.round(v[0])}, ${Math.round(v[1])}, ${Math.round(v[2])}, ${a})`
@@ -71,14 +78,17 @@ export function glowVars(hex: string): Record<string, string> {
 type Appearance = Pick<Settings, 'accent' | 'surface' | 'font_scale' | 'chat_font' | 'density'>
 
 /** `main` = the app window; only it is zoomed (the HUD pill and the full-screen overlay must keep their exact size). */
-export function applyAppearance(s: Appearance, dark: boolean, main: boolean): void {
+export function applyAppearance(s: Appearance, dark: boolean, main: boolean, provider: Provider = 'claude'): void {
   const root = document.documentElement
   root.dataset.surface = s.surface
+  root.dataset.provider = provider
   root.dataset.density = s.density
   root.dataset.chatFont = s.chat_font
   for (const p of ['--c-accent', '--c-accent-hover', '--c-accent-fg']) root.style.removeProperty(p)
-  if (isHex(s.accent)) {
-    const v = accentVars(s.accent, dark)
+  // everything ChatGPT is blue (overrides your accent while ChatGPT is the active AI); Claude keeps your accent
+  const accent = provider === 'chatgpt' ? CHATGPT_BLUE : s.accent
+  if (isHex(accent)) {
+    const v = accentVars(accent, dark)
     root.style.setProperty('--c-accent', v.accent)
     root.style.setProperty('--c-accent-hover', v.hover)
     root.style.setProperty('--c-accent-fg', v.fg)

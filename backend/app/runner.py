@@ -189,6 +189,8 @@ class AgentRunner:
             return item
         item.setdefault("id", uuid.uuid4().hex[:10])
         item.setdefault("ts", time.time())
+        if item.get("role") == "assistant" and self.run:
+            item.setdefault("provider", self.run.provider)
         chat["items"].append(item)
         self.hub.emit("item", chat_id=chat["id"], item=item)
         self._save()

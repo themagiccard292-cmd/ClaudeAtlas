@@ -18,6 +18,8 @@
   --c-ok: #3C8A58;
   --c-warn: #B07312;
   --c-danger: #C23B2B;
+  --c-claude: #C96442;
+  --c-gpt: #2F6FEB;
 }
 .dark {
   --c-bg: #262624;
@@ -33,6 +35,8 @@
   --c-ok: #6FBF8A;
   --c-warn: #E0AF55;
   --c-danger: #EF7B6D;
+  --c-claude: #D97757;
+  --c-gpt: #5B9BFF;
 }
 
 /* Surface styles (Settings > Appearance). The default "warm" set is the :root/.dark block above. */
@@ -59,6 +63,8 @@ html[data-surface="contrast"].dark { --c-bg:#000000; --c-soft:#0B0B0B; --c-card:
   --color-ok: var(--c-ok);
   --color-warn: var(--c-warn);
   --color-danger: var(--c-danger);
+  --color-claude: var(--c-claude);
+  --color-gpt: var(--c-gpt);
 }
 
 html, body, #root { height: 100%; }

@@ -41,7 +41,7 @@ def watch_parent(pid: int, data_dir: Path | None = None) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="Claude OS Agent backend")
+    p = argparse.ArgumentParser(description="DZA OS Agent backend")
     p.add_argument("--port", type=int, default=0, help="localhost port (0 = pick a free one)")
     p.add_argument("--data-dir", type=Path, default=None)
     p.add_argument("--parent-pid", type=int, default=0)

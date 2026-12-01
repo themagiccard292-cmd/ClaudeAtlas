@@ -241,7 +241,7 @@ def create_app(svc: Services) -> FastAPI:
         with contextlib.suppress(OSError):  # the per-launch MCP token must not outlive this process
             (svc.paths.runtime / "mcp.json").unlink()
 
-    app = FastAPI(title="Claude OS Agent backend", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="DZA OS Agent backend", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     mount_mcp(app, svc.mcp, svc.mcp_token)
 
     @app.get("/health")

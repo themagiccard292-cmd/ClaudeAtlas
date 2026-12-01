@@ -38,12 +38,16 @@ export function DiagnosticsPanel() {
       const info = await api.appInfo()
       push({ name: 'App', state: 'pass', detail: `v${info.version} · ${info.packaged ? 'installed build' : 'development build'}` })
 
+      const { auth, codex } = useStore.getState()
+      push({ name: 'Claude', state: auth?.subscription_ok ? 'pass' : 'check', detail: !auth ? 'No status yet.' : auth.subscription_ok ? `Signed in${auth.plan ? ` (${auth.plan})` : ''} via Claude Code ${auth.version}.` : auth.cli_found ? 'Not signed in (optional if you only use ChatGPT).' : 'Claude Code is not installed (optional if you only use ChatGPT).' })
+      push({ name: 'ChatGPT', state: codex?.subscription_ok ? 'pass' : 'check', detail: !codex ? 'No status yet.' : codex.subscription_ok ? `Signed in via Codex ${codex.version}. Use Settings → Accounts → “Test ChatGPT” to confirm it can see your screen.` : codex.cli_found ? `Not signed in: ${codex.message || 'sign in with ChatGPT'} (optional if you only use Claude).` : 'Codex is not installed (optional if you only use Claude).' })
+
       const c = chromeColors()
       if (c) { await api.setChrome?.(c.bg, c.fg); push({ name: 'Title bar colour', state: 'check', detail: `Sent ${c.bg} / ${c.fg}. The window buttons (— ☐ ✕) at the top right should match the window colour.` }) }
       else push({ name: 'Title bar colour', state: 'fail', detail: 'Could not read the theme colours.' })
 
       const before = await api.windowState()
-      await api.notify?.('Claude OS Agent test', 'If you can read this, desktop notifications work.', true)
+      await api.notify?.('DZA OS Agent test', 'If you can read this, desktop notifications work.', true)
       push({ name: 'Desktop notification', state: before.notifications === false ? 'fail' : 'check', detail: before.notifications === false ? 'Windows reports notifications as unsupported for this app.' : 'A test notification was sent — look at the bottom-right corner (or the notification centre).' })
 
       const position = useStore.getState().settings.hud_position
@@ -108,7 +112,7 @@ export function DiagnosticsPanel() {
   return (
     <div className="rounded-xl border border-line bg-card p-3 text-[12.5px]">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={() => void selfTest()} disabled={running || busy} title={busy ? 'Wait until Claude has finished its task' : undefined}>
+        <Button size="sm" onClick={() => void selfTest()} disabled={running || busy} title={busy ? 'Wait until the AI has finished its task' : undefined}>
           {running ? <LoaderCircle size={14} className="spin" /> : <FlaskConical size={14} />} Run Windows self-test
         </Button>
         <Button size="sm" onClick={() => void copy()} disabled={copying}>

@@ -6,6 +6,7 @@ import { voice } from '../lib/voice'
 import { useStore } from '../store'
 import type { ChatMeta } from '../types'
 import { describeSchedule, missedLabel } from './ScheduleDialog'
+import { PROVIDERS, useProvider } from '../lib/providers'
 import { Badge, Button, IconButton, Modal, Toggle, cx } from './ui'
 
 function group(chats: ChatMeta[]): Array<[string, ChatMeta[]]> {
@@ -42,7 +43,7 @@ export function WorkflowDialog() {
           <input value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder="e.g. Morning routine" className="selectable mt-1 h-10 w-full rounded-xl border border-line bg-card px-3 text-[14px] outline-none focus:border-accent" />
         </label>
         <label className="block text-[13px] font-medium">
-          What should Claude do?
+          What should the AI do?
           <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={5} className="selectable mt-1 w-full resize-none rounded-xl border border-line bg-card px-3 py-2 text-[14px] outline-none focus:border-accent" />
         </label>
         <div className="flex justify-end gap-2 pt-1">
@@ -65,7 +66,10 @@ export function Sidebar() {
   const filtered = useMemo(() => chats.filter((c) => c.title.toLowerCase().includes(query.trim().toLowerCase())), [chats, query])
   const grouped = useMemo(() => group(filtered), [filtered])
   const busy = agentState !== 'idle'
-  const initial = (auth?.email || 'C')[0].toUpperCase()
+  const provider = useProvider()
+  const codex = useStore((s) => s.codex)
+  const acct = provider === 'chatgpt' ? codex : auth
+  const initial = (acct?.email || PROVIDERS[provider].name)[0].toUpperCase()
   const patch = (p: Record<string, unknown>) => client.send({ type: 'settings.set', patch: p })
 
   return (
@@ -151,8 +155,9 @@ export function Sidebar() {
                     if (e.key === 'Enter') { client.send({ type: 'chat.rename', id: c.id, title: (e.target as HTMLInputElement).value }); setRenaming(null) }
                   }} className="selectable mx-1 my-0.5 min-w-0 flex-1 rounded-lg border border-accent bg-card px-2 py-1 text-[13.5px] outline-none" />
                 ) : (
-                  <button onClick={() => client.send({ type: 'chat.load', id: c.id })} onDoubleClick={() => setRenaming(c.id)} className="min-w-0 flex-1 truncate px-3 py-1.5 text-left text-[13.5px]" title={`${c.title} (double-click to rename)`}>
-                    {c.title}
+                  <button onClick={() => client.send({ type: 'chat.load', id: c.id })} onDoubleClick={() => setRenaming(c.id)} className="flex min-w-0 flex-1 items-center gap-2 truncate px-3 py-1.5 text-left text-[13.5px]" title={`${c.title} — ${PROVIDERS[c.provider ?? 'claude'].name} (double-click to rename)`}>
+                    <span aria-label={PROVIDERS[c.provider ?? 'claude'].name} className={cx('h-2 w-2 shrink-0 rounded-full', c.provider === 'chatgpt' ? 'bg-gpt' : 'bg-claude')} />
+                    <span className="truncate">{c.title}</span>
                   </button>
                 )}
                 <IconButton label="Delete chat" className="h-6 w-6 opacity-0 group-hover:opacity-100" onClick={() => client.send({ type: 'chat.delete', id: c.id })}>
@@ -185,8 +190,8 @@ export function Sidebar() {
             <span className={cx('absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-soft', conn === 'open' ? 'bg-ok' : 'bg-warn')} />
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-[13px] font-medium">{auth?.email || 'Claude account'}</span>
-            <Badge tone="accent" className="mt-0.5">Claude {auth?.plan || 'subscription'}</Badge>
+            <span className="block truncate text-[13px] font-medium">{acct?.email || `${PROVIDERS[provider].name} account`}</span>
+            <Badge tone="accent" className="mt-0.5">{PROVIDERS[provider].name} {acct?.plan || 'subscription'}</Badge>
           </span>
         </button>
         <IconButton label="Settings" onClick={() => setUi({ settingsOpen: true, settingsTab: 'general' })}>

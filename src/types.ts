@@ -1,3 +1,4 @@
+export type Provider = 'claude' | 'chatgpt'
 export type Role = 'user' | 'assistant' | 'action' | 'system'
 export type ActionKind = 'mouse' | 'keyboard' | 'terminal' | 'screen' | 'uia' | 'web' | 'approval' | 'other'
 
@@ -8,6 +9,7 @@ export interface Item {
   text?: string
   streaming?: boolean
   level?: 'info' | 'error'
+  provider?: Provider
   // action items
   tool?: string
   summary?: string
@@ -26,12 +28,14 @@ export interface ChatMeta {
   title: string
   updated: number
   created: number
+  provider?: Provider
 }
 export interface Chat {
   id: string
   title: string
   items: Item[]
   session_id?: string | null
+  provider?: Provider
 }
 export interface Workflow {
   id: string
@@ -69,6 +73,10 @@ export interface AuthStatus {
 
 export interface Settings {
   theme: 'light' | 'dark' | 'system'
+  provider: Provider
+  codex_path: string
+  chatgpt_model: string
+  chatgpt_effort: '' | 'low' | 'medium' | 'high'
   claude_path: string
   model: string
   effort: '' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'

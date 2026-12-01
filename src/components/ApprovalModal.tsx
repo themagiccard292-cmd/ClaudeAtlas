@@ -1,6 +1,7 @@
 import { Mic, ShieldAlert } from 'lucide-react'
 import { client } from '../lib/backend'
 import { useStore } from '../store'
+import { agentName, useProvider } from '../lib/providers'
 import { Badge, Button, cx } from './ui'
 
 const KIND_TITLE: Record<string, string> = {
@@ -23,6 +24,7 @@ export function respond(id: string, approved: boolean): void {
 export function ApprovalModal() {
   const approval = useStore((s) => s.approvals[0])
   const more = useStore((s) => s.approvals.length - 1)
+  const provider = useProvider()
   if (!approval) return null
   const high = approval.risk === 'high'
   return (
@@ -36,7 +38,7 @@ export function ApprovalModal() {
             <div>
               <h2 className="font-serif text-lg font-semibold">{KIND_TITLE[approval.kind] ?? KIND_TITLE.other}</h2>
               <div className="flex items-center gap-2 text-[12.5px] text-muted">
-                Claude is asking for your permission <Badge tone={high ? 'danger' : 'warn'}>{high ? 'High risk' : 'Needs approval'}</Badge>
+                {agentName(provider)} is asking for your permission <Badge tone={high ? 'danger' : 'warn'}>{high ? 'High risk' : 'Needs approval'}</Badge>
                 {more > 0 && <span>· +{more} more waiting</span>}
               </div>
             </div>

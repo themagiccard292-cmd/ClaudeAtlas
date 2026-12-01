@@ -1,5 +1,5 @@
 import { AlertTriangle, Download, Info, LoaderCircle, Monitor, PanelLeft, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { ApprovalModal, respond } from './components/ApprovalModal'
 import { ChatView } from './components/ChatView'
@@ -12,7 +12,7 @@ import { PromptBar } from './components/PromptBar'
 import { SettingsModal } from './components/SettingsModal'
 import { SignIn } from './components/SignIn'
 import { Sidebar, WorkflowDialog } from './components/Sidebar'
-import { ClaudeMark, IconButton, cx } from './components/ui'
+import { IconButton, RobotMark, cx } from './components/ui'
 import { client } from './lib/backend'
 import { liveBus } from './lib/live'
 import { applyAppearance, chromeColors } from './lib/theme'
@@ -20,6 +20,7 @@ import { notifyFromEvent } from './lib/notify'
 import { CommandPalette } from './components/CommandPalette'
 import { ScheduleDialog } from './components/ScheduleDialog'
 import { LegalModal } from './components/LegalModal'
+import { agentName, useProvider } from './lib/providers'
 import { voice } from './lib/voice'
 import { useStore } from './store'
 import type { BackendInfo } from './types'
@@ -81,6 +82,7 @@ function useThemeAndHud(): void {
   const hudEnabled = useStore((s) => s.settings.hud_enabled)
   const agentState = useStore((s) => s.agentState)
   const hotkeys = useStore((s) => s.ready?.hotkeys)
+  const provider = useProvider()
   const { accent, surface, fontScale, chatFont, density } = useStore(useShallow((s) => ({ accent: s.settings.accent, surface: s.settings.surface, fontScale: s.settings.font_scale, chatFont: s.settings.chat_font, density: s.settings.density })))
 
   useEffect(() => {
@@ -88,7 +90,7 @@ function useThemeAndHud(): void {
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && mq.matches)
       document.documentElement.classList.toggle('dark', dark)
-      applyAppearance({ accent, surface, font_scale: fontScale, chat_font: chatFont, density }, dark, isMain())
+      applyAppearance({ accent, surface, font_scale: fontScale, chat_font: chatFont, density }, dark, isMain(), provider)
       // keep the native title-bar buttons in the same colour as the chosen surface (main window only)
       const c = isMain() && settingsLoaded ? chromeColors() : null
       if (c) void window.api?.setChrome?.(c.bg, c.fg)
@@ -97,7 +99,7 @@ function useThemeAndHud(): void {
     if (isMain() && settingsLoaded) void window.api?.setTheme(theme) // HUD/overlay start with defaults: never push them to the main process
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
-  }, [theme, settingsLoaded, accent, surface, fontScale, chatFont, density])
+  }, [theme, settingsLoaded, accent, surface, fontScale, chatFont, density, provider])
 
   useEffect(() => {
     if (isMain()) void voice.setHandsFree(handsFree) // HUD/overlay windows must NOT open their own microphones
@@ -158,7 +160,7 @@ function useThemeAndHud(): void {
 function Splash({ error, action }: { text?: string; error?: string; action?: () => void }) {
   return (
     <div className="drag flex h-full flex-col items-center justify-center gap-3 bg-bg p-8 text-center">
-      <ClaudeMark size={56} className={error ? '' : 'spin'} />
+      <RobotMark size={56} duo className={error ? '' : 'spin'} />
       {error ? (
         <>
           <div className="mt-2 font-serif text-2xl">Something went wrong</div>
@@ -217,7 +219,7 @@ function exportChat(title: string, items: import('./types').Item[]): void {
   const lines = [`# ${title}`, '']
   for (const it of items) {
     if (it.role === 'user') lines.push(`**You:** ${it.text ?? ''}`, '')
-    else if (it.role === 'assistant') lines.push(`**Claude:** ${it.text ?? ''}`, '')
+    else if (it.role === 'assistant') lines.push(`**${agentName(it.provider)}:** ${it.text ?? ''}`, '')
     else if (it.role === 'action') lines.push(`> ${it.summary ?? it.tool}${it.coord ? ` (${it.coord.join(', ')})` : ''}`, '')
     else if (it.role === 'system') lines.push(`_${it.text ?? ''}_`, '')
   }
@@ -240,6 +242,7 @@ function Shell() {
   const showPanel = liveMode !== 'off' && (livePanel || (liveMode === 'panel' && agentState !== 'idle'))
   const whatsNew = useStore((s) => s.ui.whatsNew)
   const items = useStore((s) => s.items)
+  const provider = useProvider()
   const palette = useStore((s) => s.ui.palette)
   const scheduleFor = useStore((s) => s.ui.scheduleFor)
 
@@ -308,10 +311,10 @@ function Shell() {
         <aside className="flex w-[430px] shrink-0 flex-col border-l border-line bg-soft">
           <div className="drag flex h-10 shrink-0 items-center gap-2 px-4 text-[12px] font-medium">
             <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-danger opacity-60" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-danger" /></span>
-            LIVE <span className="font-normal text-muted">Claude’s screen</span>
+            LIVE <span className="font-normal text-muted">{agentName(provider)}’s screen</span>
           </div>
           <div className="px-3"><LiveView /></div>
-          <p className="px-4 pt-3 text-[12px] leading-relaxed text-muted">Watch Claude’s cursor work on your primary monitor in real time. (Claude itself perceives the screen in snapshots; this view is live video for you.)</p>
+          <p className="px-4 pt-3 text-[12px] leading-relaxed text-muted">Watch {agentName(provider)}’s cursor work on your primary monitor in real time. ({agentName(provider)} itself perceives the screen in snapshots; this view is live video for you.)</p>
         </aside>
       )}
       {settingsOpen && <SettingsModal />}
@@ -329,17 +332,20 @@ function Shell() {
 export default function App() {
   useBootstrap()
   useThemeAndHud()
-  const { backend, auth } = useStore(useShallow((s) => ({ backend: s.backend, auth: s.auth })))
+  const { backend, auth, codex } = useStore(useShallow((s) => ({ backend: s.backend, auth: s.auth, codex: s.codex })))
+  const [stay, setStay] = useState(false) // keep the Connect screen up after the first sign-in so you can add the other AI too
+  const anyReady = !!(auth?.subscription_ok || codex?.subscription_ok)
+  useEffect(() => { if (auth && codex && !anyReady) setStay(true) }, [auth, codex, anyReady])
 
   const r = route()
   if (r === 'hud') return <Hud />
   if (r === 'overlay') return <Overlay />
   if (!backend || backend.status === 'starting' || backend.status === 'restarting') return <Splash />
   if (backend.status === 'failed') return <Splash error={backend.error} action={() => void window.api?.restartBackend()} />
-  if (!auth) return <Splash />
+  if (!auth || !codex) return <Splash />
   return (
     <>
-      {auth.subscription_ok ? <Shell /> : <SignIn />}
+      {anyReady && !stay ? <Shell /> : <SignIn canContinue={anyReady} onContinue={() => setStay(false)} />}
       <LegalModal />
     </>
   )
