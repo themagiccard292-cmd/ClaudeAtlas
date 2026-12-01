@@ -71,3 +71,35 @@ def test_the_app_is_branded_everywhere_users_look():
     assert "Claude OS Agent" not in read("index.html")
     icon = (ROOT / "build" / "icon.ico").read_bytes()
     assert icon[:4] == b"\x00\x00\x01\x00" and int.from_bytes(icon[4:6], "little") >= 6
+
+
+# ---- taskbar / exe icon (v2.0.1)
+def _ico_entries(path: Path):
+    d = path.read_bytes()
+    n = int.from_bytes(d[4:6], "little")
+    out = []
+    for i in range(n):
+        w, h, _c, _r, _pl, bpp, size, off = __import__("struct").unpack("<BBBBHHII", d[6 + 16 * i:22 + 16 * i])
+        out.append((w or 256, h or 256, bpp, "PNG" if d[off:off + 4] == b"\x89PNG" else "BMP", size))
+    return out
+
+
+def test_ico_has_every_size_in_the_format_windows_expects():
+    entries = _ico_entries(ROOT / "build" / "icon.ico")
+    assert {e[0] for e in entries} >= {16, 32, 48, 64, 128, 256}
+    for w, h, bpp, fmt, size in entries:
+        assert w == h and bpp == 32 and size > 0
+        assert fmt == ("PNG" if w == 256 else "BMP"), f"{w}px must be {'PNG' if w == 256 else 'BMP'} (Windows shell / NSIS)"
+
+
+def test_the_icon_is_actually_shipped_and_used_at_runtime():
+    pkg = json.loads(read("package.json"))
+    shipped = {e["to"] for e in pkg["build"]["extraResources"]}
+    assert {"icon.ico", "icon.png"} <= shipped, "build/ is not inside app.asar: the icon must be an extraResource"
+    assert pkg["build"]["win"]["icon"] == "build/icon.ico"
+    assert "build/**" not in " ".join(pkg["build"]["files"])  # (documenting why extraResources is needed)
+    main = read("electron/main.ts")
+    assert "process.resourcesPath, name" in main and "icon: appIcon()" in main
+    assert "build', 'icon.png'),\n" not in main.split("function createMainWindow")[1].split("webPreferences")[0]   # no more asar-relative icon path
+    assert main.index("app.setAppUserModelId(APP_ID)") < main.index("requestSingleInstanceLock")             # taskbar identity set first
+    assert "repairPinnedShortcuts()" in main.split("app.whenReady()")[1]

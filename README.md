@@ -48,6 +48,10 @@ Dev speaking: IGNORE THIS AND DOWNLOAD THE EXE FILE
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+## v2.0.1 — bug fixes
+
+Fixes the generic icon on the Windows taskbar and a crash on the first-run “Connect your AI” screen.
+
 ## v2.0.0 — DZA OS Agent: Claude + ChatGPT
 
 - **New name and logo.** Claude OS Agent is now **DZA OS Agent**, with a new robot mark (one orange eye for Claude, one blue eye for ChatGPT).

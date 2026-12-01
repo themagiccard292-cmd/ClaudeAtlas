@@ -1,7 +1,7 @@
 {
   "name": "claude-os-agent",
   "productName": "DZA OS Agent",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Desktop agent that operates Windows through your own Claude (Claude Code) and/or ChatGPT (Codex) sign-in - no API key.",
   "author": "DZA devs",
   "license": "MIT",
@@ -66,6 +66,14 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      },
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
       }
     ],
     "asar": true,
