@@ -156,3 +156,43 @@ def test_non_ascii_token_is_rejected_cleanly(live_backend):
     with pytest.raises(urllib.error.HTTPError) as e:
         urllib.request.urlopen(url, timeout=5)
     assert e.value.code == 401
+
+
+# ---- v2.1.1: "NoSuchProcess: process PID not found" after a run ended
+def test_kill_tree_survives_the_process_exiting_mid_cleanup(monkeypatch):
+    import psutil
+
+    from app.procutil import kill_tree
+
+    class Gone:  # the process existed when looked up, then exited before we could list its children
+        def children(self, recursive=False):
+            raise psutil.NoSuchProcess(57592)
+
+    monkeypatch.setattr(psutil, "Process", lambda pid: Gone())
+    kill_tree(57592)  # must not raise
+
+    class HalfGone:
+        def children(self, recursive=False):
+            return []
+
+        def kill(self):
+            raise psutil.NoSuchProcess(57592)
+
+    monkeypatch.setattr(psutil, "Process", lambda pid: HalfGone())
+    monkeypatch.setattr(psutil, "wait_procs", lambda procs, timeout=None: (_ for _ in ()).throw(psutil.NoSuchProcess(57592)))
+    kill_tree(57592)  # kill() and wait_procs() racing with the exit must not raise either
+
+
+def test_kill_tree_on_an_already_finished_process_and_on_a_real_child():
+    import subprocess
+    import sys
+
+    from app.procutil import kill_tree
+
+    done = subprocess.Popen([sys.executable, "-c", "pass"])
+    done.wait()
+    kill_tree(done.pid)                       # long gone
+    alive = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    kill_tree(alive.pid)
+    assert alive.wait(timeout=10) is not None  # really killed
+    kill_tree(alive.pid)                      # and killing it twice is fine
