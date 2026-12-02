@@ -115,15 +115,16 @@ export function PromptBar() {
             </button>
           )}
         </div>
-        <div className="mt-1.5 flex items-center gap-2 px-1.5 text-[12px] text-muted">
+        <div className="mt-1.5 flex items-center gap-1.5 whitespace-nowrap px-1.5 text-[12px] text-muted">
           <button onClick={() => setHandsFree(!settings.hands_free)} aria-pressed={settings.hands_free} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', settings.hands_free && 'bg-accent/15 text-accent')}>
             <AudioLines size={14} /> Hands-free {settings.hands_free ? 'on' : 'off'}
           </button>
           <button onClick={toggleApprovals} aria-pressed={approvalsOn} title={approvalsOn ? `${name} asks before risky actions (click to turn off). Sign-ins always ask.` : `${name} will NOT ask before risky actions (click to turn on). Sign-ins still always ask.`} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', approvalsOn ? '' : 'bg-warn/15 text-warn')}>
             {approvalsOn ? <ShieldCheck size={14} /> : <ShieldOff size={14} />} Approvals {approvalsOn ? 'on' : 'off'}
           </button>
-          <span className="hidden md:inline">Hold <kbd className="rounded border border-line px-1 font-mono text-[11px]">Alt</kbd>+<kbd className="rounded border border-line px-1 font-mono text-[11px]">Space</kbd> to talk</span>
+          <span className="hidden xl:inline">Hold <kbd className="rounded border border-line px-1 font-mono text-[11px]">Alt</kbd>+<kbd className="rounded border border-line px-1 font-mono text-[11px]">Space</kbd> to talk</span>
           <span className="ml-auto" />
+          <ContextMeter />
           <ProviderSwitch />
           <ModelMenu />
         </div>
@@ -156,6 +157,26 @@ function ProviderSwitch() {
           <span className={cx('h-2 w-2 rounded-full', p === 'chatgpt' ? 'bg-gpt' : 'bg-claude', p === provider && '!bg-white')} /> {PROVIDERS[p].name}
         </button>
       ))}
+    </div>
+  )
+}
+
+const fmtTokens = (n: number): string => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n))
+
+/** How full the open chat's context window is (the AI forgets / compacts older messages when it fills up). */
+function ContextMeter() {
+  const provider = useProvider()
+  const info = useStore((s) => s.context[provider])
+  const pct = info ? Math.min(100, Math.round((info.used * 100) / info.window)) : 0
+  const tone = pct >= 90 ? 'text-danger' : pct >= 70 ? 'text-warn' : 'text-muted'
+  const bar = pct >= 90 ? 'bg-danger' : pct >= 70 ? 'bg-warn' : 'bg-accent'
+  const detail = info
+    ? `${fmtTokens(info.used)} of ${fmtTokens(info.window)} tokens used${info.approx ? ' (an estimate — ChatGPT only reports totals per task)' : ''}.${pct >= 80 ? ' Start a new chat soon to keep answers sharp.' : ''}`
+    : 'Nothing used yet. This shows how full the AI’s memory for this chat is.'
+  return (
+    <div role="meter" aria-label="Context used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} title={`Context ${info?.approx ? '~' : ''}${pct}% full — ${detail}`} className={cx('no-drag mr-1 hidden items-center gap-1.5 rounded-full px-2 py-1 text-[12px] sm:flex', tone)}>
+      <span className="h-1.5 w-12 overflow-hidden rounded-full bg-hover"><span className={cx('block h-full rounded-full transition-all', bar)} style={{ width: `${pct}%` }} /></span>
+      <span className="tabular-nums">Context {info?.approx ? '~' : ''}{pct}%</span>
     </div>
   )
 }

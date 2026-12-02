@@ -418,6 +418,11 @@ def parse_stream_line(line: str) -> list[dict]:
             out.append({"kind": "text_delta", "text": delta["text"]})
     elif t == "assistant":
         msg = obj.get("message") or {}
+        u = msg.get("usage") if isinstance(msg.get("usage"), dict) else None
+        if u:  # what this request sent to the model = the conversation size right now
+            used = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
+            if used > 0:
+                out.append({"kind": "usage", "used": used, "model": msg.get("model") or ""})
         text = "".join(b.get("text", "") for b in _blocks(msg.get("content")) if b.get("type") == "text").strip()
         if text:
             out.append({"kind": "assistant_text", "text": text})
@@ -430,5 +435,9 @@ def parse_stream_line(line: str) -> list[dict]:
                 out.append({"kind": "tool_result", "tool_use_id": b.get("tool_use_id"), "is_error": bool(b.get("is_error")), "text": _tool_result_text(b.get("content"))[:1500]})
     elif t == "result":
         is_err = bool(obj.get("is_error")) or (obj.get("subtype") not in (None, "success"))
-        out.append({"kind": "result", "ok": not is_err, "text": str(obj.get("result") or ""), "session_id": obj.get("session_id"), "turns": obj.get("num_turns"), "duration_ms": obj.get("duration_ms"), "subtype": obj.get("subtype")})
+        window = 0
+        mu = obj.get("modelUsage")
+        if isinstance(mu, dict):  # {"<model>": {"contextWindow": 200000, ...}}
+            window = max((int(v.get("contextWindow") or 0) for v in mu.values() if isinstance(v, dict)), default=0)
+        out.append({"kind": "result", "ok": not is_err, "text": str(obj.get("result") or ""), "session_id": obj.get("session_id"), "turns": obj.get("num_turns"), "duration_ms": obj.get("duration_ms"), "subtype": obj.get("subtype"), "context_window": window})
     return out

@@ -7,6 +7,15 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '2.2.0',
+    title: 'Context percentage',
+    items: [
+      'New “Context %” meter in the prompt bar: how full the AI’s memory for the open chat is. It turns amber at 70% and red at 90%, with a heads-up to start a new chat.',
+      'Claude shows its real token usage; ChatGPT shows an estimate (marked with ~) because it only reports totals per task.',
+      'Each chat keeps a separate meter for Claude and ChatGPT, and reopening a chat brings it back.',
+    ],
+  },
+  {
     version: '2.1.1',
     title: 'Bug fixes',
     items: ['Fixed a false “Unexpected error: NoSuchProcess” message that could appear after a run finished.'],

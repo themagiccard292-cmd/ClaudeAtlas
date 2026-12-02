@@ -127,7 +127,7 @@ def main(argv):
             res = rpc(url, token, "tools/call", {"name": name, "arguments": step.get("args", {})}, id_=100 + n)["result"]
             emit({"type": "item.completed", "item": {"id": f"item_{n}", "type": "mcp_tool_call", "server": "osagent", "tool": name, "status": "failed" if res.get("isError") else "completed"}})
             (os.environ.get("FAKE_CODEX_TOOLLOG") and open(os.environ["FAKE_CODEX_TOOLLOG"], "a").write(json.dumps({"tool": name, "text": res["content"][0]["text"], "images": sum(1 for c in res["content"] if c["type"] == "image")}) + "\n"))
-    emit({"type": "turn.completed", "usage": {"input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 5, "reasoning_output_tokens": 0}})
+    emit({"type": "turn.completed", "usage": json.loads(os.environ.get("FAKE_CODEX_USAGE") or '{"input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 5, "reasoning_output_tokens": 0}')})
     return 0
 
 

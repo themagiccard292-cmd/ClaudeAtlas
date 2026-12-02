@@ -30,12 +30,19 @@ export interface ChatMeta {
   created: number
   provider?: Provider
 }
+export interface ContextInfo {
+  used: number
+  window: number
+  approx: boolean // ChatGPT: estimated from per-turn totals
+}
+
 export interface Chat {
   id: string
   title: string
   items: Item[]
   session_id?: string | null
   provider?: Provider
+  context?: Partial<Record<Provider, ContextInfo>>
 }
 export interface Workflow {
   id: string

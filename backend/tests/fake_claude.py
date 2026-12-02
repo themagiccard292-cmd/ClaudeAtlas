@@ -105,7 +105,7 @@ def main(argv):
         if "say" in step:
             last_text = step["say"]
             emit({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": step["say"]}}})
-            emit({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": step["say"]}]}, "session_id": session_id, "parent_tool_use_id": None})
+            emit({"type": "assistant", "message": {"role": "assistant", "model": "fake", "content": [{"type": "text", "text": step["say"]}], "usage": json.loads(os.environ.get("FAKE_CLAUDE_USAGE") or '{"input_tokens": 1000, "cache_read_input_tokens": 9000, "cache_creation_input_tokens": 0, "output_tokens": 0}')}, "session_id": session_id, "parent_tool_use_id": None})
         elif "sleep" in step:
             time.sleep(step["sleep"])
         elif "tool" in step:
@@ -118,7 +118,7 @@ def main(argv):
             r = res["result"]
             emit({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "is_error": r.get("isError", False), "content": r["content"]}]}, "session_id": session_id, "parent_tool_use_id": None})
             (os.environ.get("FAKE_CLAUDE_TOOLLOG") and open(os.environ["FAKE_CLAUDE_TOOLLOG"], "a").write(json.dumps({"tool": name, "text": r["content"][0]["text"], "is_error": r.get("isError", False), "images": sum(1 for c in r["content"] if c["type"] == "image")}) + "\n"))
-    emit({"type": "result", "subtype": "success", "is_error": False, "result": last_text, "session_id": session_id, "num_turns": n + 1, "duration_ms": 123})
+    emit({"type": "result", "subtype": "success", "is_error": False, "result": last_text, "session_id": session_id, "num_turns": n + 1, "duration_ms": 123, "modelUsage": {"fake": {"contextWindow": int(os.environ.get("FAKE_CLAUDE_WINDOW") or 200000)}}})
     return 0
 
 
