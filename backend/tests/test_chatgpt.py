@@ -95,8 +95,8 @@ def test_parse_documented_events():
     assert p({"type": "item.started", "item": {"id": "x", "type": "command_execution", "command": "bash -lc ls"}})[0]["kind"] == "forbidden"
     assert p({"type": "item.completed", "item": {"id": "x", "type": "file_change", "changes": []}})[0]["kind"] == "forbidden"
     assert p({"type": "item.started", "item": {"id": "w", "type": "web_search", "query": "cats"}})[0] == {"kind": "tool_use", "id": "w", "name": "WebSearch", "input": {"query": "cats"}}
-    assert p({"type": "item.completed", "item": {"id": "m", "type": "mcp_tool_call", "server": "osagent", "tool": "click", "status": "failed", "error": {"message": "x"}}})[0]["kind"] == "mcp_failed"
-    assert p({"type": "item.completed", "item": {"id": "m", "type": "mcp_tool_call", "status": "completed"}}) == []
+    assert "mcp_failed" in [e["kind"] for e in p({"type": "item.completed", "item": {"id": "m", "type": "mcp_tool_call", "server": "osagent", "tool": "click", "status": "failed", "error": {"message": "x"}}})]
+    assert p({"type": "item.completed", "item": {"id": "m", "type": "mcp_tool_call", "status": "completed"}}) == [{"kind": "step"}]   # counted for the context estimate
     assert p({"type": "turn.completed", "usage": {"input_tokens": 1}})[0]["ok"] is True
     f = p({"type": "turn.failed", "error": {"message": "You've hit your usage limit"}})[0]
     assert f["kind"] == "result" and f["ok"] is False and "usage limit" in f["text"]

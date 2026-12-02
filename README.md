@@ -48,6 +48,10 @@ Dev speaking: IGNORE THIS AND DOWNLOAD THE EXE FILE
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+## v2.2.0 — context percentage
+
+A **Context %** meter in the prompt bar shows how full the AI's context window is for the open chat (amber at 70%, red at 90%). Claude's numbers are real; ChatGPT's are an estimate (marked `~`) because Codex only reports per-task totals. Each chat keeps one meter per AI.
+
 ## v2.1.1 — bug fixes
 
 Fixes a false "Unexpected error: NoSuchProcess" message that could appear right after a run ended.

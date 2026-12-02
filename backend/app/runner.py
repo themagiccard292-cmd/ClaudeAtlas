@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .claude_cli import CliManager, build_run_argv, parse_stream_line, sanitized_env
-from .codex_cli import TOKEN_ENV, build_codex_argv, parse_codex_line, sanitized_env as codex_env
+from .codex_cli import TOKEN_ENV, build_codex_argv, codex_window, parse_codex_line, sanitized_env as codex_env
 from .config import Paths, SettingsStore
 from .events import Hub
 from .history import ChatStore
@@ -43,6 +43,8 @@ class Run:
     resume_failed: bool = False
     original_prompt: str = ""
     last_warning: str = ""
+    steps: int = 0  # finished tool calls in the current turn (ChatGPT context estimate)
+    ctx_window: int = 0
     started: float = field(default_factory=time.time)
 
 
@@ -460,6 +462,11 @@ class AgentRunner:
                 run.failed = f"OS bridge status: {status}"
                 self._note(f"Claude Code could not connect to this app's OS-control bridge (status: {status}). {json.dumps(ev.get('errors'))[:300]}", "error")
                 self._terminate("mcp not connected")
+        elif kind == "usage":  # Claude: size of the conversation as of this request
+            known = ((run.chat.get("context") or {}).get("claude") or {}).get("window")
+            self._emit_context(run, ev["used"], run.ctx_window or known or self.CLAUDE_DEFAULT_WINDOW, approx=False)
+        elif kind == "step":
+            run.steps += 1
         elif kind == "forbidden":
             # ChatGPT reached for Codex's own shell / file tools. They are switched off; if one still ran it would bypass approvals + Privacy Guard.
             run.failed = "ChatGPT tried to use a built-in command tool, which is not allowed."
@@ -494,6 +501,19 @@ class AgentRunner:
                 self._patch_item(item_id, status="error" if ev["is_error"] else "done", output=ev["text"][:800])
         elif kind == "result":
             run.session_id = ev.get("session_id") or run.session_id
+            if run.provider == "claude" and ev.get("context_window"):
+                run.ctx_window = int(ev["context_window"])  # the model's real window, as reported by Claude Code
+                info = (run.chat.get("context") or {}).get("claude")
+                if info:
+                    self._emit_context(run, info["used"], run.ctx_window, approx=False)
+            elif run.provider == "chatgpt" and isinstance(ev.get("usage"), dict):
+                u = ev["usage"]
+                # Codex reports TOTAL tokens for the turn, and every tool call re-sends the conversation, so the per-request
+                # size is roughly total / requests. It is an estimate (hence the "~" in the UI).
+                requests = 1 + run.steps
+                used = round(int(u.get("input_tokens") or 0) / requests) + int(u.get("output_tokens") or 0)
+                self._emit_context(run, used, codex_window(self.settings.value.chatgpt_model), approx=True)
+                run.steps = 0
             if not ev["ok"]:
                 self._on_result_error(run, ev["text"] or ev.get("subtype") or "error")
             elif ev["text"] and not run.final_text:
@@ -514,6 +534,16 @@ class AgentRunner:
         if "model" in low and re.search(r"not (available|supported|found|enabled)|does not exist|unknown model|no access|do not have access|don't have access|unsupported", low):
             return f" The model “{model}” may not be available on your ChatGPT plan (or needs a newer Codex). Pick another model from the model menu in the prompt bar, or choose Default."
         return ""
+
+    CLAUDE_DEFAULT_WINDOW = 200_000
+
+    def _emit_context(self, run: Run, used: int, window: int, approx: bool) -> None:
+        """Remember (per chat, per AI) and announce how full the model's context window is."""
+        window = max(1, int(window))
+        used = max(0, int(used))
+        info = {"used": used, "window": window, "approx": approx}
+        run.chat.setdefault("context", {})[run.provider] = info
+        self.hub.emit("context", chat_id=run.chat["id"], provider=run.provider, percent=min(100, round(used * 100 / window)), **info)
 
     def _on_result_error(self, run: Run, text: str) -> None:
         low = text.lower()

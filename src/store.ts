@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { BackendEvent, ConnState } from './lib/backend'
-import type { Provider, UpdateStatus, AgentState, Approval, AuthStatus, BackendInfo, Chat, ChatMeta, Item, ReadyInfo, Schedule, Settings, Toast, VoiceMode, Workflow } from './types'
+import type { ContextInfo, Provider, UpdateStatus, AgentState, Approval, AuthStatus, BackendInfo, Chat, ChatMeta, Item, ReadyInfo, Schedule, Settings, Toast, VoiceMode, Workflow } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
@@ -63,6 +63,7 @@ interface State {
   login: Record<Provider, LoginFlow>
   install: Record<Provider, { active: boolean; lines: string[]; error: string }>
   runProvider: Provider | null
+  context: Partial<Record<Provider, ContextInfo>>
   update: UpdateStatus
   chats: ChatMeta[]
   workflows: Workflow[]
@@ -100,6 +101,7 @@ export const useStore = create<State>((set, get) => ({
   login: { claude: { active: false, url: '', error: '' }, chatgpt: { active: false, url: '', error: '' } },
   install: { claude: { active: false, lines: [], error: '' }, chatgpt: { active: false, lines: [], error: '' } },
   runProvider: null,
+  context: {},
   update: { state: 'idle' },
   chats: [],
   workflows: [],
@@ -118,7 +120,7 @@ export const useStore = create<State>((set, get) => ({
   setConn: (conn) => set({ conn }),
   setBackend: (backend) => set({ backend }),
   setVoice: (p) => set((s) => ({ voice: { ...s.voice, ...p } })),
-  newChat: () => set((s) => ({ activeChatId: null, items: [], ui: { ...s.ui, composeProvider: null } })),
+  newChat: () => set((s) => ({ activeChatId: null, items: [], context: {}, ui: { ...s.ui, composeProvider: null } })),
   setUi: (p) => set((s) => ({ ui: { ...s.ui, ...p } })),
   toast: (text, kind = 'info') => {
     const id = toastSeq++
@@ -194,7 +196,16 @@ export const useStore = create<State>((set, get) => ({
         break
       case 'chat.opened': {
         const chat = e.chat as Chat
-        set({ activeChatId: chat.id, items: chat.items, ui: { ...s.ui, composeProvider: null } })
+        set({ activeChatId: chat.id, items: chat.items, context: chat.context ?? {}, ui: { ...s.ui, composeProvider: null } })
+        break
+      }
+      case 'context': {
+        if (e.chat_id !== s.activeChatId) break
+        const p = (e.provider === 'chatgpt' ? 'chatgpt' : 'claude') as Provider
+        const prev = s.context[p]
+        set({ context: { ...s.context, [p]: { used: e.used as number, window: e.window as number, approx: !!e.approx } } })
+        const pct = e.percent as number
+        if (pct >= 90 && !(prev && Math.round((prev.used * 100) / prev.window) >= 90)) s.toast(`This chat’s context is ${pct}% full — start a new chat soon so answers stay sharp.`, 'warn')
         break
       }
       case 'state':

@@ -36,6 +36,15 @@ STRIP_ENV = (
     "OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_BASE_URL", "OPENAI_API_BASE", "OPENAI_ORG_ID", "OPENAI_ORGANIZATION",
     "OPENAI_PROJECT", "OPENAI_PROJECT_ID", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_ENDPOINT",
 )
+# Default context windows in Codex (OpenAI "Models" page). Others fall back to the smallest documented default.
+CODEX_CONTEXT_WINDOWS = {"gpt-6.2-astra": 272_000, "gpt-6.2-sol": 500_000, "gpt-6.1-sol": 500_000}
+CODEX_DEFAULT_WINDOW = 272_000
+
+
+def codex_window(model: str) -> int:
+    return CODEX_CONTEXT_WINDOWS.get((model or "").strip().lower(), CODEX_DEFAULT_WINDOW)
+
+
 FEATURES_OFF = ("shell_tool", "view_image", "multi_agent", "memories", "hooks", "apps")  # built-in tools that would bypass the OS bridge
 
 
@@ -254,12 +263,16 @@ def parse_codex_line(line: str) -> list[dict]:
             # Must never happen (shell tool off, read-only sandbox). If it does, the run is stopped: it would bypass approvals/Privacy Guard.
             out.append({"kind": "forbidden", "what": it, "detail": str(item.get("command") or item.get("changes") or "")[:200]})
         elif it == "web_search":
+            if done:
+                out.append({"kind": "step"})
             if t == "item.started":
                 out.append({"kind": "tool_use", "id": item.get("id"), "name": "WebSearch", "input": {"query": item.get("query") or ""}})
             elif done:
                 out.append({"kind": "tool_result", "tool_use_id": item.get("id"), "is_error": False, "text": ""})
         elif it == "mcp_tool_call":
             status = str(item.get("status") or "")
+            if done:
+                out.append({"kind": "step"})  # every finished tool call means one more request to the model
             if done and status in ("failed", "error"):
                 out.append({"kind": "mcp_failed", "server": item.get("server"), "tool": item.get("tool"), "error": json.dumps(item.get("error"))[:300] if item.get("error") else status})
         elif it == "error" and done:
