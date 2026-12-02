@@ -20,15 +20,18 @@ def kill_tree(pid: int, timeout: float = 3.0) -> None:
     """Kill a process and every descendant (PowerShell spawns children; so does the claude CLI)."""
     import psutil
 
+    # Every step can race with the process exiting on its own (a normal, successful end of a run): a vanished process
+    # is exactly what we wanted, so none of these may raise.
     try:
         parent = psutil.Process(pid)
-    except psutil.NoSuchProcess:
+        procs = parent.children(recursive=True) + [parent]
+    except psutil.Error:  # NoSuchProcess / AccessDenied / ZombieProcess before we could even list it
         return
-    procs = parent.children(recursive=True) + [parent]
     for p in procs:
         with contextlib.suppress(psutil.Error):
             p.kill()
-    psutil.wait_procs(procs, timeout=timeout)
+    with contextlib.suppress(psutil.Error):
+        psutil.wait_procs(procs, timeout=timeout)
 
 
 def run_quiet(argv: list[str], timeout: float = 20.0, env: dict | None = None, cwd: str | None = None) -> subprocess.CompletedProcess:

@@ -7,6 +7,11 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '2.1.1',
+    title: 'Bug fixes',
+    items: ['Fixed a false “Unexpected error: NoSuchProcess” message that could appear after a run finished.'],
+  },
+  {
     version: '2.1.0',
     title: 'The full ChatGPT lineup',
     items: [
