@@ -93,6 +93,8 @@ class AgentRunner:
         self.on_finished: Callable[[str, str, str], None] | None = None  # (chat_id, status, final_text)
         self._task: asyncio.Task | None = None
         self._stream_item: dict | None = None
+        self._lines: asyncio.Queue | None = None  # the CLI's unread output lines of the run in progress
+        self._closed_stream: dict | None = None  # a streamed message a tool call interrupted before its final text arrived
         self._tool_items: dict[str, str] = {}
         self._last_save = 0.0
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -221,8 +223,23 @@ class AgentRunner:
                 return
             self._last_save = time.monotonic()
 
+    async def flush_stream(self, timeout: float = 0.25) -> None:
+        """Wait (briefly) until every output line the AI has already written has been processed, so that its
+        message lands in the transcript before the action it announces."""
+        q = self._lines
+        end = time.monotonic() + timeout
+        while q is not None and not q.empty() and time.monotonic() < end:
+            await asyncio.sleep(0.005)
+        await asyncio.sleep(0)
+
     # ------------------------------------------------------------------ ActionSink (called by OsTools)
     def begin(self, tool: str, args: dict, summary: str, kind: str) -> str:
+        # The AI's tool call can reach us BEFORE we have read the final "assistant" event of the message it just streamed
+        # (stdout and the MCP request race). Close that message here, and remember it so the late final text updates it
+        # instead of being added as a duplicate with the typing cursor stuck on the original.
+        if self._stream_item is not None:
+            self._patch_item(self._stream_item["id"], streaming=False)
+            self._closed_stream = self._stream_item
         self._stream_item = None
         item = self._add_item({"role": "action", "tool": tool, "summary": summary, "kind": kind, "status": "running", "input": _clip_args(args)})
         return item["id"]
@@ -393,6 +410,7 @@ class AgentRunner:
         run.proc = proc
         loop = asyncio.get_running_loop()
         q: asyncio.Queue[str | None] = asyncio.Queue()
+        self._lines = q
         stderr_lines: list[str] = []
 
         def put(v: str | None) -> None:
@@ -438,6 +456,8 @@ class AgentRunner:
                 await asyncio.to_thread(kill_tree, proc.pid)
             rc = await asyncio.to_thread(proc.wait)
             self._stream_item = None
+            self._closed_stream = None
+            self._lines = None
         if run.session_id and self._sid(chat, run.provider) != run.session_id:
             self._set_sid(chat, run.provider, run.session_id)
         interrupted = bool(run.pending_interrupt) or run.user_stopped
@@ -478,15 +498,17 @@ class AgentRunner:
             run.last_warning = ev.get("text", "")
         elif kind == "text_delta":
             if self._stream_item is None:
+                self._closed_stream = None  # a new message starts: the interrupted one is complete
                 self._stream_item = self._add_item({"role": "assistant", "text": "", "streaming": True})
             self._stream_item["text"] += ev["text"]
             self.hub.emit("item.update", chat_id=run.chat["id"], id=self._stream_item["id"], patch={"text": self._stream_item["text"]})
         elif kind == "assistant_text":
-            if self._stream_item is not None:
-                self._patch_item(self._stream_item["id"], text=ev["text"], streaming=False)
+            item = self._stream_item or self._closed_stream
+            if item is not None:
+                self._patch_item(item["id"], text=ev["text"], streaming=False)
             else:
                 self._add_item({"role": "assistant", "text": ev["text"]})
-            self._stream_item = None
+            self._stream_item = self._closed_stream = None
             run.final_text = ev["text"]
         elif kind == "tool_use":
             name = ev["name"]

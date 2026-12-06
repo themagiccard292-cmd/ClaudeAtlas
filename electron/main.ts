@@ -2,6 +2,7 @@ import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, nativeT
 import * as fs from 'fs'
 import * as path from 'path'
 import { autoUpdater } from 'electron-updater'
+import { AgentBrowsers } from './agentBrowser'
 import { BackendManager } from './backend'
 
 // The Windows taskbar groups and icons windows by this id; it must equal the installer's shortcut id (electron-builder uses appId).
@@ -50,6 +51,7 @@ let overlayWin: BrowserWindow | null = null
 let minimizedByUs = false
 let autoMinimizeArmed = false // 'auto' mode: armed for the current run, fires once if the window turns out to be in the way
 let backend: BackendManager | null = null
+const agentBrowsers = new AgentBrowsers()
 let quitting = false
 
 const palette = {
@@ -394,6 +396,7 @@ app.whenReady().then(async () => {
   backend = new BackendManager(app.getPath('userData'))
   backend.on('status', (info) => {
     for (const w of [mainWin, hudWin, overlayWin]) w?.webContents.send('backend:status', info)
+    agentBrowsers.connect(info) // the always-on agents' browsers live in this process
   })
   void backend.start() // renderer shows "starting engine…" until the sidecar reports ready
 
@@ -415,6 +418,7 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', () => {
   quitting = true
+  agentBrowsers.shutdown()
   globalShortcut.unregisterAll()
   backend?.stop() // kills backend.exe and its whole process tree (PowerShell, claude CLI)
 })
