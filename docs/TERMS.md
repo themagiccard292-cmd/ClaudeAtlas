@@ -1,6 +1,6 @@
 # Terms & Conditions
 
-**DZA OS Agent** — by DZA devs · Last updated: 1 December 2026
+**DZA OS Agent** — by DZA devs · Last updated: 6 December 2026
 
 Please read these terms before using the app. By installing or using DZA OS Agent ("the app") you agree to them. If you do not agree, do not use the app.
 
@@ -20,6 +20,10 @@ Claude and ChatGPT are AIs and **can make mistakes.** When they control your PC 
 - watch the AI while it works and use **STOP** or press **Esc twice** if anything looks wrong;
 - read approval prompts before you answer them, and think carefully before turning approvals off;
 - do not leave sensitive information on screen while the AI is working.
+
+### Agents
+
+Agents act without you watching, on the computers and in the browser you give them. You are responsible for what you let them do: only give an agent the computers and the instructions you are comfortable with, review its activity log, and keep backups. Commands that look risky always ask for your approval, but this detection is best-effort. Agents only run while the app is open. You must have the right to access every computer you add (including permission to connect over SSH) and to use the websites an agent visits; follow those sites' terms.
 
 ## 4. Safety features are aids, not guarantees
 

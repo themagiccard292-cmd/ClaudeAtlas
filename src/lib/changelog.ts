@@ -7,6 +7,17 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '3.0.0',
+    title: 'Agents — helpers that keep working for you',
+    items: [
+      'New Agents menu (switch at the top of the sidebar): create several always-on helpers, each with its own job, memory, activity log and private web browser window.',
+      'Each agent can use the computers you allow: This PC and any computer you save under Computers (reached over SSH with your key file — no passwords are stored).',
+      'Agents wake on a schedule, when you message them, or when you press Run. They only use your Claude or ChatGPT plan while they are actually working.',
+      'You stay in charge: risky commands always ask you first, agents can’t sign in or type passwords, Privacy Guard filters what they see, and Pause all / Stop works instantly.',
+      'Bug fixes and reliability improvements, including a rare out-of-order message in the transcript and a cleanup error after a run.',
+    ],
+  },
+  {
     version: '2.2.0',
     title: 'Context percentage',
     items: [

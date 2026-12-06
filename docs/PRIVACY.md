@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**DZA OS Agent** — by DZA devs · Last updated: 1 December 2026
+**DZA OS Agent** — by DZA devs · Last updated: 6 December 2026
 
 This policy explains what DZA OS Agent ("the app", "we") does with your information. The short version: **the app runs on your PC, has no accounts, no analytics and no servers of ours, and never sees your Claude or ChatGPT password or tokens.** Everything it does send out goes to the services listed below, and only to make a feature you use work.
 
@@ -14,6 +14,7 @@ The app stores the following in its data folder (`%APPDATA%\Claude OS Agent`):
 
 - your chats, including screenshots the AI took while working for you, and which AI (Claude or ChatGPT) each chat used;
 - your saved workflows and schedules;
+- your **agents** (their instructions, memory notes and activity logs), the list of **computers** you saved for them (name, address, user name, port and the path of your SSH key file — never a password or the key itself), and each agent's private browser data (cookies and logins for sites you signed in to in that agent's window);
 - your settings (including appearance, voice and Privacy Guard options, and any extra "words to hide" you type);
 - log files used to fix problems.
 
@@ -30,6 +31,8 @@ We do not receive any of this. You can delete a chat (and its screenshots) from 
 | **Speech-recognition model host** (Hugging Face) | A normal download request | A one-time download of the speech model the first time you use voice. |
 | **GitHub** | A normal web request (your IP address and the app version) | To check for and download app updates. |
 
+**Agents.** When an agent works, the same kinds of data go to the AI that runs it (Claude or ChatGPT): its instructions and memory, text read from its private browser pages, and output of commands it ran on This PC or on a saved computer. Commands for a saved computer are sent over SSH directly from your PC to that computer; we are not involved. Each agent's web browser contacts the websites it visits like any browser would.
+
 **Voice recording stays on your PC.** Speech recognition runs locally (faster-whisper); your microphone audio is not uploaded.
 
 We do not run any server that receives data from the app, and the app contains no advertising, tracking or analytics.
@@ -40,7 +43,7 @@ You sign in through Anthropic's or OpenAI's own sign-in flow in your browser. **
 
 ## 5. Privacy Guard (sensitive information)
 
-By default the app tries to keep sensitive material away from the AI (Claude or ChatGPT) before anything leaves your PC: it hides windows and pages that look like banking and payments, password managers, e-mail and graphic/adult content, blacks out password fields, and removes things like e-mail addresses, card numbers and secrets from text. Signing in to anything **always** asks for your approval first.
+By default the app tries to keep sensitive material away from the AI (Claude or ChatGPT) before anything leaves your PC: it hides windows and pages that look like banking and payments, password managers, e-mail and graphic/adult content, blacks out password fields, and removes things like e-mail addresses, card numbers and secrets from text. Signing in to anything **always** asks for your approval first. Agents are never allowed to sign in or type into password fields; you sign in yourself once in the agent's own browser window.
 
 **This is a best-effort safeguard, not a guarantee.** It works from window titles, web addresses, form fields and text patterns, and it cannot recognise sensitive content inside an image. Do not leave sensitive material on screen when Claude is working. You can add your own words to hide in Settings → Safety & control.
 

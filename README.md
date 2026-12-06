@@ -48,6 +48,15 @@ Dev speaking: IGNORE THIS AND DOWNLOAD THE EXE FILE
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+## v3.0.0 — Agents
+
+A new **Agents** menu (the switch at the top of the sidebar). Create several always-on helpers — a price watcher, a daily briefing, a server checker — each with its **own private browser window**, memory, schedule and activity log, running on Claude or ChatGPT (your own plan, no API key).
+
+- **Computers.** Agents can use **This PC** (PowerShell) and any computer you add under *Computers* (reached over **SSH with your key file**; the app stores no passwords). An agent can only use the computers you tick for it. Agents cannot see or control this PC's screen — that stays with the normal chat.
+- **When they work.** On a schedule, when you message them, or when you press **Run**. They use your AI plan only while working, and they run while DZA OS Agent is open (turn on *Start with Windows* to keep them going).
+- **Safety.** Risky commands always need your OK (even if you turned approvals off for chats); agents can't sign in or type passwords; Privacy Guard filters browser pages and command output; each agent has a time limit, a step budget and is paused automatically after repeated failures. *Pause all* and the kill switch stop every agent immediately.
+- **Local only.** There is no cloud account: your agents and saved computers live in this PC's data folder.
+
 ## v2.2.0 — context percentage
 
 A **Context %** meter in the prompt bar shows how full the AI's context window is for the open chat (amber at 70%, red at 90%). Claude's numbers are real; ChatGPT's are an estimate (marked `~`) because Codex only reports per-task totals. Each chat keeps one meter per AI.
