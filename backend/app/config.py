@@ -82,6 +82,10 @@ class Settings(BaseModel):
     glow_color: str = ""  # "" = orange, else "#RRGGBB"
     hud_position: Literal["bottom", "top"] = "bottom"
     notifications: bool = True
+    # --- always-on agents (v3.0)
+    agents_enabled: bool = True
+    agents_max_concurrent: int = Field(2, ge=1, le=6)
+    agent_run_minutes: int = Field(15, ge=2, le=60)
     # --- live view (v1.1)
     live_view: Literal["panel", "off"] = "off"
     live_fps: int = Field(10, ge=2, le=20)

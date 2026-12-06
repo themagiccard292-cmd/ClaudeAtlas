@@ -26,11 +26,13 @@ from .hudshield import HudShield
 from .input_control import InputController, InputDriver, ToolError
 from .live import LiveStreamer
 from .privacy import PrivacyGuard
+from .agents import AgentManager, AgentStore, BrowserBridge
+from .computers import ComputerStore
 from .diagnostics import build_report
 from .scheduler import ScheduleStore, Scheduler
 from .safety import parse_voice_decision
 from .winlist import list_windows
-from .mcp_server import McpHandler, mount_mcp
+from .mcp_server import McpHandler, mount_agent_mcp, mount_mcp
 from .osagent_tools import OsTools
 from .runner import AgentRunner
 from .safety import ApprovalManager, HotkeyLogic, HotkeyService, KillSwitch
@@ -98,6 +100,9 @@ class Services:
     os_errors: list[str] = field(default_factory=list)
     hotkeys_ok: bool = False
     codex: CliManager | None = None
+    agents: AgentManager | None = None
+    computers: ComputerStore | None = None
+    bridge: BrowserBridge | None = None
     tts_task: asyncio.Task | None = None
     voice_paused: bool = False
 
@@ -182,6 +187,9 @@ def create_services(data_dir: Path, *, ws_token: str, mcp_token: str, drivers: D
         def finish(self, *a):
             return self.runner.finish(*a)  # type: ignore[union-attr]
 
+        async def flush(self):
+            return await self.runner.flush_stream()  # type: ignore[union-attr]
+
     sink = _Sink()
     tools = OsTools(controller, screen, uia, kill, approvals, lambda: settings.value, sink, cwd=str(Path.home()), open_url_fn=drivers.open_url, privacy=guard)
     runner = AgentRunner(hub=hub, settings=settings, chats=chats, tools=tools, kill=kill, approvals=approvals, paths=paths, cli=cli, codex=codex, mcp_url=lambda: f"http://127.0.0.1:{svc_port()}/mcp", mcp_token=mcp_token)
@@ -197,7 +205,25 @@ def create_services(data_dir: Path, *, ws_token: str, mcp_token: str, drivers: D
     def svc_port() -> int:
         return holder["port"]
 
-    svc = Services(paths, settings, hub, kill, approvals, chats, workflows, controller, screen, uia, tools, runner, cli, stt, live, schedules, scheduler, McpHandler(tools), ws_token, mcp_token, port=port, os_errors=os_errors, codex=codex)
+    from .privacy import classify_window, is_login_window, redact_text, url_blocked
+
+    def privacy_reason(url: str, title: str) -> str | None:
+        """Why a web page must be hidden from an agent (None = fine)."""
+        if not guard.enabled:
+            return None
+        extra = guard.extra_keywords()
+        return url_blocked(url, extra) or (classify_window(title, "", extra) if title else None)
+
+    computers = ComputerStore(paths.root / "computers.json")
+    bridge = BrowserBridge(hub)
+    agents = AgentManager(
+        hub=hub, settings=settings, paths=paths, store=AgentStore(paths.root / "agents"), computers=computers, approvals=approvals, bridge=bridge, cli=cli, codex=codex,
+        mcp_url=lambda aid: f"http://127.0.0.1:{svc_port()}/mcp/agent/{aid}", privacy_reason=privacy_reason,
+        redact=lambda t: redact_text(t)[0] if guard.enabled else t, is_login=lambda t: bool(guard.enabled and t and is_login_window(t)),
+    )
+    kill.on_trigger(agents.stop_all_threadsafe)  # Esc-Esc / Ctrl+Shift+Esc also stops every agent
+
+    svc = Services(paths, settings, hub, kill, approvals, chats, workflows, controller, screen, uia, tools, runner, cli, stt, live, schedules, scheduler, McpHandler(tools), ws_token, mcp_token, port=port, os_errors=os_errors, codex=codex, agents=agents, computers=computers, bridge=bridge)
     svc._port_holder = holder  # type: ignore[attr-defined]
 
     if drivers.hotkeys:
@@ -229,6 +255,8 @@ def create_app(svc: Services) -> FastAPI:
         svc.runner._loop = asyncio.get_running_loop()
         svc.live.start()
         svc.scheduler.start()
+        if svc.agents:
+            svc.agents.start()
         if svc.hotkeys:
             svc.hotkeys_ok = await asyncio.to_thread(svc.hotkeys.start)
         svc.runner.on_finished = lambda chat_id, status, text: _maybe_speak(svc, chat_id, status, text)
@@ -236,6 +264,8 @@ def create_app(svc: Services) -> FastAPI:
         await svc.runner.stop("app closing")
         await svc.live.stop()
         await svc.scheduler.stop()
+        if svc.agents:
+            await svc.agents.stop()
         if svc.hotkeys:
             svc.hotkeys.stop()
         with contextlib.suppress(OSError):  # the per-launch MCP token must not outlive this process
@@ -243,6 +273,8 @@ def create_app(svc: Services) -> FastAPI:
 
     app = FastAPI(title="DZA OS Agent backend", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     mount_mcp(app, svc.mcp, svc.mcp_token)
+    if svc.agents:
+        mount_agent_mcp(app, svc.agents)
 
     @app.get("/health")
     async def health() -> dict:
@@ -280,6 +312,8 @@ def create_app(svc: Services) -> FastAPI:
         except WebSocketDisconnect:
             pass
         finally:
+            if svc.bridge:
+                svc.bridge.detach(client)
             await hub.remove(client)
 
     return app
@@ -322,6 +356,9 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
         hub.send_to(client, "chats", chats=svc.chats.list())
         hub.send_to(client, "workflows", workflows=svc.workflows.list())
         hub.send_to(client, "schedules", schedules=svc.schedules.view(svc.scheduler.now()))
+        if svc.agents and svc.computers:
+            hub.send_to(client, "computers", computers=svc.computers.view())
+            hub.send_to(client, "agents", agents=svc.agents.view(), paused=svc.agents.paused, browser_ready=bool(svc.bridge and svc.bridge.connected))
         hub.send_to(client, "state", state=runner.state, chat_id=runner.run.chat["id"] if runner.run else None)
         for p in svc.approvals.pending():
             hub.send_to(client, "approval.request", **p)
@@ -458,6 +495,83 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
             log_file=svc.paths.logs / "backend.log", extra_private=(auth.email.split("@")[0] if auth.email else "",), codex=codex_auth,
         )
         hub.send_to(client, "diagnostics", text=text)
+    elif t == "browser.host":  # the desktop app announces it can host the agents' browsers
+        if svc.bridge:
+            svc.bridge.attach(client)
+            svc.agents.publish(force=True)
+    elif t == "browser.response":
+        if svc.bridge:
+            svc.bridge.deliver(msg)
+    elif t == "computers.save":
+        try:
+            svc.computers.save({k: msg.get(k) for k in ("name", "host", "user", "port", "key_path", "os")}, msg.get("id"))
+        except ValueError as e:
+            hub.send_to(client, "error", message=f"Computer: {e}")
+            return
+        hub.emit("computers", computers=svc.computers.view())
+    elif t == "computers.delete":
+        cid = str(msg.get("id", ""))
+        svc.computers.delete(cid)
+        for a in svc.agents.store.list():  # an agent must not keep access to a removed machine
+            if cid in a.get("computers", []):
+                svc.agents.store.update(a["id"], computers=[c for c in a["computers"] if c != cid])
+        hub.emit("computers", computers=svc.computers.view())
+        svc.agents.publish(force=True)
+    elif t == "computers.test":
+        c = svc.computers.get(str(msg.get("id", "")))
+        if not c or c["kind"] == "local":
+            hub.send_to(client, "computers.test", id=msg.get("id"), ok=bool(c), detail="This PC is always available." if c else "Unknown computer.")
+        else:
+            from .computers import run_ssh
+
+            res = await asyncio.to_thread(run_ssh, c, "echo dza-ok", 20.0, __import__("threading").Event())
+            ok = res.exit_code == 0 and "dza-ok" in res.output
+            hub.send_to(client, "computers.test", id=msg.get("id"), ok=ok, detail="Connected." if ok else (res.output.strip()[-300:] or "Could not connect (is the SSH key set up for this computer?)."))
+    elif t == "agents.save":
+        known = {c["id"] for c in svc.computers.view()}
+        try:
+            svc.agents.store.save({k: msg.get(k) for k in ("name", "role", "provider", "mode", "interval_min", "enabled", "browser", "computers", "autonomy")}, known, msg.get("id"))
+        except ValueError as e:
+            hub.send_to(client, "error", message=f"Agent: {e}")
+            return
+        svc.agents.publish(force=True)
+    elif t == "agents.delete":
+        aid = str(msg.get("id", ""))
+        svc.agents.stop_agent(aid, "deleted")
+        svc.agents.store.delete(aid)
+        if svc.bridge and svc.bridge.connected:
+            try:
+                await svc.bridge.call(aid, "destroy", {}, timeout=10)
+            except Exception:  # noqa: BLE001
+                pass
+        svc.agents.publish(force=True)
+    elif t == "agents.run":
+        err = svc.agents.run_now(str(msg.get("id", "")))
+        if err:
+            hub.send_to(client, "error", message=err)
+    elif t == "agents.stop":
+        svc.agents.stop_agent(str(msg.get("id", "")))
+    elif t == "agents.stop_all":
+        svc.agents.stop_all()
+    elif t == "agents.pause":
+        svc.agents.set_paused(bool(msg.get("paused", True)))
+    elif t == "agents.message":
+        if not svc.agents.message(str(msg.get("id", "")), str(msg.get("text", ""))):
+            hub.send_to(client, "error", message="Could not send that message.")
+    elif t == "agents.log":
+        aid = str(msg.get("id", ""))
+        hub.send_to(client, "agents.log", agent_id=aid, entries=svc.agents.store.read_log(aid), memory=svc.agents.store.memory(aid))
+    elif t == "agents.memory":
+        svc.agents.store.set_memory(str(msg.get("id", "")), str(msg.get("text", "")))
+        svc.agents.publish(force=True)
+    elif t == "agents.browser":  # show the agent's own browser window (to sign in, or just to watch)
+        if svc.bridge and svc.bridge.connected:
+            try:
+                await svc.bridge.call(str(msg.get("id", "")), "show", {"name": (svc.agents.store.get(str(msg.get("id", ""))) or {}).get("name", "")}, timeout=15)
+            except Exception as e:  # noqa: BLE001
+                hub.send_to(client, "error", message=f"Browser: {e}")
+        else:
+            hub.send_to(client, "error", message="The agent browser is part of the desktop app.")
     elif t == "workflows.delete":
         svc.schedules.delete_for_workflow(str(msg.get("id", "")))
         svc.scheduler.publish(force=True)

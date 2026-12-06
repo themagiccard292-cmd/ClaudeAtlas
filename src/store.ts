@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { BackendEvent, ConnState } from './lib/backend'
-import type { ContextInfo, Provider, UpdateStatus, AgentState, Approval, AuthStatus, BackendInfo, Chat, ChatMeta, Item, ReadyInfo, Schedule, Settings, Toast, VoiceMode, Workflow } from './types'
+import type { AgentInfo, AgentLogEntry, Computer, ContextInfo, Provider, UpdateStatus, AgentState, Approval, AuthStatus, BackendInfo, Chat, ChatMeta, Item, ReadyInfo, Schedule, Settings, Toast, VoiceMode, Workflow } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
@@ -64,6 +64,13 @@ interface State {
   install: Record<Provider, { active: boolean; lines: string[]; error: string }>
   runProvider: Provider | null
   context: Partial<Record<Provider, ContextInfo>>
+  agents: AgentInfo[]
+  agentsPaused: boolean
+  browserReady: boolean
+  computers: Computer[]
+  agentLogs: Record<string, AgentLogEntry[]>
+  agentMemory: Record<string, string>
+  computerTests: Record<string, { ok: boolean; detail: string }>
   update: UpdateStatus
   chats: ChatMeta[]
   workflows: Workflow[]
@@ -76,7 +83,7 @@ interface State {
   voice: { mode: VoiceMode; level: number; micError: string; lastTranscript: string; modelState: 'idle' | 'loading' | 'ready' | 'error'; modelMessage: string }
   hud: { status: string; steps: number }
   toasts: Toast[]
-  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; palette: boolean; scheduleFor: string | null; legal: 'privacy' | 'terms' | null; composeProvider: Provider | null }
+  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; view: 'chats' | 'agents'; agentId: string | null; agentDraft: Partial<AgentInfo> | null; computersOpen: boolean; palette: boolean; scheduleFor: string | null; legal: 'privacy' | 'terms' | null; composeProvider: Provider | null }
 
   setUpdate(u: UpdateStatus): void
   setConn(c: ConnState): void
@@ -102,6 +109,13 @@ export const useStore = create<State>((set, get) => ({
   install: { claude: { active: false, lines: [], error: '' }, chatgpt: { active: false, lines: [], error: '' } },
   runProvider: null,
   context: {},
+  agents: [],
+  agentsPaused: false,
+  browserReady: false,
+  computers: [],
+  agentLogs: {},
+  agentMemory: {},
+  computerTests: {},
   update: { state: 'idle' },
   chats: [],
   workflows: [],
@@ -114,7 +128,7 @@ export const useStore = create<State>((set, get) => ({
   voice: { mode: 'idle', level: 0, micError: '', lastTranscript: '', modelState: 'idle', modelMessage: '' },
   hud: { status: '', steps: 0 },
   toasts: [],
-  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, palette: false, scheduleFor: null, legal: null, composeProvider: null },
+  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, view: 'chats', agentId: null, agentDraft: null, computersOpen: false, palette: false, scheduleFor: null, legal: null, composeProvider: null },
 
   setUpdate: (update) => set({ update }),
   setConn: (conn) => set({ conn }),
@@ -208,6 +222,29 @@ export const useStore = create<State>((set, get) => ({
         if (pct >= 90 && !(prev && Math.round((prev.used * 100) / prev.window) >= 90)) s.toast(`This chat’s context is ${pct}% full — start a new chat soon so answers stay sharp.`, 'warn')
         break
       }
+      case 'agents': {
+        const agents = e.agents as AgentInfo[]
+        set({ agents, agentsPaused: !!e.paused, browserReady: !!e.browser_ready, ui: s.ui.agentId && !agents.some((a) => a.id === s.ui.agentId) ? { ...s.ui, agentId: null } : s.ui })
+        break
+      }
+      case 'computers':
+        set({ computers: e.computers as Computer[] })
+        break
+      case 'computers.test':
+        set({ computerTests: { ...s.computerTests, [e.id as string]: { ok: !!e.ok, detail: (e.detail as string) || '' } } })
+        break
+      case 'agent.log': {
+        const id = e.agent_id as string
+        if (!(id in s.agentLogs)) break // not opened yet: loaded in full when it is
+        set({ agentLogs: { ...s.agentLogs, [id]: [...s.agentLogs[id].slice(-299), e.entry as AgentLogEntry] } })
+        break
+      }
+      case 'agents.log':
+        set({ agentLogs: { ...s.agentLogs, [e.agent_id as string]: e.entries as AgentLogEntry[] }, agentMemory: { ...s.agentMemory, [e.agent_id as string]: (e.memory as string) || '' } })
+        break
+      case 'agent.notify':
+        s.toast(`${e.agent as string}: ${e.title as string}`, 'info')
+        break
       case 'state':
         set({ agentState: e.state as AgentState, runningChatId: (e.chat_id as string | null) ?? null, runProvider: e.state === 'idle' ? null : (e.provider as Provider | null) ?? s.runProvider, ...(e.state === 'idle' ? { hud: { status: '', steps: 0 } } : {}) })
         break

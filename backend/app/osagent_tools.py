@@ -145,6 +145,12 @@ class OsTools:
             return ToolOutput(f"Action budget of {cfg.max_actions} reached. STOP now and tell the user what you accomplished and what remains.", is_error=True)
 
         summary, kind = self._describe(name, args)
+        flush = getattr(self.sink, "flush", None)
+        if flush:  # let the transcript catch up with what the AI said BEFORE this call, so its message precedes this action
+            try:
+                await flush()
+            except Exception:  # noqa: BLE001
+                log.exception("sink.flush failed")
         try:
             action_id = self.sink.begin(name, args, summary, kind)
         except Exception:  # noqa: BLE001 - transcript trouble (e.g. antivirus locking the chat file) must not fail the action

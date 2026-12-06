@@ -20,6 +20,9 @@ import { notifyFromEvent } from './lib/notify'
 import { CommandPalette } from './components/CommandPalette'
 import { ScheduleDialog } from './components/ScheduleDialog'
 import { LegalModal } from './components/LegalModal'
+import { AgentsView } from './components/AgentsView'
+import { AgentDialog } from './components/AgentDialog'
+import { ComputersDialog } from './components/ComputersDialog'
 import { agentName, useProvider } from './lib/providers'
 import { voice } from './lib/voice'
 import { useStore } from './store'
@@ -244,6 +247,9 @@ function Shell() {
   const items = useStore((s) => s.items)
   const provider = useProvider()
   const palette = useStore((s) => s.ui.palette)
+  const view = useStore((s) => s.ui.view)
+  const agentDraft = useStore((s) => s.ui.agentDraft)
+  const computersOpen = useStore((s) => s.ui.computersOpen)
   const scheduleFor = useStore((s) => s.ui.scheduleFor)
 
   // show "What's new" once per version (first launch after an update)
@@ -284,7 +290,7 @@ function Shell() {
           <IconButton label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'} onClick={() => setUi({ sidebarOpen: !sidebarOpen })}>
             <PanelLeft size={18} />
           </IconButton>
-          <span className="min-w-0 flex-1 truncate text-center text-[13px] text-muted">{title}</span>
+          <span className="min-w-0 flex-1 truncate text-center text-[13px] text-muted">{view === 'agents' ? 'Agents' : title}</span>
           {items.length > 0 && (
             <IconButton label="Export chat (Markdown)" onClick={() => exportChat(title || 'chat', items)}>
               <Download size={18} />
@@ -302,10 +308,16 @@ function Shell() {
           )}
         </header>
         {ready && ready.os_errors.length > 0 && <div className="mx-6 mb-2 rounded-xl bg-danger/10 px-3 py-2 text-[12.5px] text-danger">{ready.os_errors.join(' · ')}</div>}
-        <div className="min-h-0 flex-1">
-          <ChatView />
-        </div>
-        <PromptBar />
+        {view === 'agents' ? (
+          <div className="min-h-0 flex-1"><AgentsView /></div>
+        ) : (
+          <>
+            <div className="min-h-0 flex-1">
+              <ChatView />
+            </div>
+            <PromptBar />
+          </>
+        )}
       </main>
       {showPanel && (
         <aside className="flex w-[430px] shrink-0 flex-col border-l border-line bg-soft">
@@ -322,6 +334,8 @@ function Shell() {
       {workflowDraft && <WorkflowDialog />}
       {scheduleFor && <ScheduleDialog workflowId={scheduleFor} />}
       {palette && <CommandPalette />}
+      {agentDraft && <AgentDialog key={agentDraft.id ?? 'new'} />}
+      {computersOpen && <ComputersDialog />}
       <ApprovalModal />
       <UpdateBanner />
       <Toasts />

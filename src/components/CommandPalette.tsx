@@ -37,6 +37,11 @@ export function CommandPalette() {
     const out: Cmd[] = [
       { id: 'use-claude', group: 'AI', label: 'Use Claude for the next message', disabled: busyNow, run: () => { useStore.getState().setUi({ composeProvider: 'claude' }); set({ provider: 'claude' }) } },
       { id: 'use-chatgpt', group: 'AI', label: 'Use ChatGPT for the next message', disabled: busyNow, run: () => { useStore.getState().setUi({ composeProvider: 'chatgpt' }); set({ provider: 'chatgpt' }) } },
+      { id: 'go-agents', group: 'Go to', label: 'Agents', run: () => setUi({ view: 'agents' }) },
+      { id: 'go-chats', group: 'Go to', label: 'Chats', run: () => setUi({ view: 'chats' }) },
+      { id: 'new-agent', group: 'Agents', label: 'New agent', run: () => setUi({ view: 'agents', agentDraft: {} }) },
+      { id: 'computers', group: 'Agents', label: 'Computers', run: () => setUi({ view: 'agents', computersOpen: true }) },
+      { id: 'stop-agents', group: 'Agents', label: 'Stop all agents', run: () => client.send({ type: 'agents.stop_all' }) },
       { id: 'new', group: 'Chat', label: 'New chat', hint: 'Ctrl+N', run: () => useStore.getState().newChat() },
       { id: 'stop', group: 'AI', label: `Stop ${agentName(provider)}`, hint: 'Esc Esc', disabled: !busy, run: () => client.send({ type: 'agent.stop' }) },
       { id: 'sidebar', group: 'View', label: 'Toggle sidebar', hint: 'Ctrl+B', run: () => setUi({ sidebarOpen: !useStore.getState().ui.sidebarOpen }) },

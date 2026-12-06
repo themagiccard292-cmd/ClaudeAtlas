@@ -16,7 +16,7 @@ from typing import Any
 from fastapi import FastAPI, Request, Response
 
 from . import __version__
-from .osagent_tools import SERVER_NAME, TOOL_SPECS, OsTools
+from .osagent_tools import SERVER_NAME, TOOL_SPECS
 
 log = logging.getLogger("mcp")
 
@@ -32,8 +32,10 @@ def _rpc_error(id_: Any, code: int, message: str) -> dict:
 
 
 class McpHandler:
-    def __init__(self, tools: OsTools) -> None:
+    def __init__(self, tools: Any, specs: list[dict] | None = None, instructions: str | None = None) -> None:
         self.tools = tools
+        self.specs = specs if specs is not None else TOOL_SPECS
+        self.instructions = instructions or INSTRUCTIONS
 
     async def handle_message(self, msg: Any) -> dict | None:
         """Return a JSON-RPC response dict, or None for notifications."""
@@ -53,12 +55,12 @@ class McpHandler:
                     "protocolVersion": version,
                     "capabilities": {"tools": {"listChanged": False}},
                     "serverInfo": {"name": SERVER_NAME, "version": __version__},
-                    "instructions": INSTRUCTIONS,
+                    "instructions": self.instructions,
                 }
             elif method == "ping":
                 result = {}
             elif method == "tools/list":
-                result = {"tools": TOOL_SPECS}
+                result = {"tools": self.specs}
             elif method == "tools/call":
                 name = params.get("name")
                 if not isinstance(name, str):
@@ -115,3 +117,29 @@ def mount_mcp(app: FastAPI, handler: McpHandler, token: str, path: str = "/mcp")
     @app.delete(path)
     async def mcp_delete(request: Request) -> Response:
         return Response(status_code=405, headers={"Allow": "POST"})
+
+
+def mount_agent_mcp(app: FastAPI, manager: Any) -> None:
+    """One tool server per running agent: /mcp/agent/<id>, authorised by that run's private token only."""
+
+    @app.post("/mcp/agent/{agent_id}")
+    async def agent_mcp(agent_id: str, request: Request) -> Response:
+        if request.headers.get("origin") is not None:
+            return Response("Unauthorized", status_code=401)
+        token = request.headers.get("authorization", "")
+        session = manager.session_for(agent_id, token[7:] if token.startswith("Bearer ") else "")
+        if session is None:
+            return Response("Unauthorized", status_code=401)
+        try:
+            body = json.loads(await request.body())
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return Response(json.dumps(_rpc_error(None, -32700, "Parse error")), media_type="application/json", status_code=400)
+        msgs = body if isinstance(body, list) else [body]
+        replies = [r for r in [await session.handler.handle_message(m) for m in msgs] if r is not None]
+        if not replies:
+            return Response(status_code=202)
+        return Response(json.dumps(replies if isinstance(body, list) else replies[0]), media_type="application/json")
+
+    @app.get("/mcp/agent/{agent_id}")
+    async def agent_mcp_get(agent_id: str) -> Response:
+        return Response("SSE stream not offered", status_code=405, headers={"Allow": "POST"})

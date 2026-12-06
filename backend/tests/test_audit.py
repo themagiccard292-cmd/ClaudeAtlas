@@ -196,3 +196,58 @@ def test_kill_tree_on_an_already_finished_process_and_on_a_real_child():
     kill_tree(alive.pid)
     assert alive.wait(timeout=10) is not None  # really killed
     kill_tree(alive.pid)                      # and killing it twice is fine
+
+
+# ---- v3.0 bug hunt: a tool call arriving between a streamed message and its final text
+async def test_tool_call_between_stream_and_final_text_does_not_duplicate_the_message(live_backend):
+    from app.runner import Run
+
+    lb = live_backend
+    runner = lb.svc.runner
+    chat = lb.svc.chats.create(provider="claude")
+    run = Run(chat=chat, provider="claude")
+    runner.run = run
+    try:
+        runner._handle(run, {"kind": "text_delta", "text": "I'll take "})
+        runner._handle(run, {"kind": "text_delta", "text": "a look."})
+        runner.begin("screenshot", {}, "Take screenshot", "screen")                 # the tool call overtakes the final "assistant" event
+        runner._handle(run, {"kind": "assistant_text", "text": "I'll take a look."})  # ... which only now gets processed
+        msgs = [i for i in chat["items"] if i["role"] == "assistant"]
+        assert len(msgs) == 1 and msgs[0]["text"] == "I'll take a look." and msgs[0]["streaming"] is False   # one message, no stuck caret
+        assert [i["role"] for i in chat["items"]] == ["assistant", "action"]
+        runner._handle(run, {"kind": "text_delta", "text": "Next"})                  # the following message starts cleanly
+        runner._handle(run, {"kind": "assistant_text", "text": "Next"})
+        assert [i["text"] for i in chat["items"] if i["role"] == "assistant"] == ["I'll take a look.", "Next"]
+        runner._handle(run, {"kind": "assistant_text", "text": "Codex style: no deltas at all"})   # ChatGPT sends only the final text
+        assert chat["items"][-1]["text"] == "Codex style: no deltas at all" and len([i for i in chat["items"] if i["role"] == "assistant"]) == 3
+    finally:
+        runner.run = None
+
+
+async def test_flush_waits_for_unread_cli_output_but_never_hangs(live_backend):
+    import asyncio
+    import time
+
+    runner = live_backend.svc.runner
+    runner._lines = None
+    t = time.monotonic()
+    await runner.flush_stream()                                   # nothing running: returns at once
+    assert time.monotonic() - t < 0.05
+    q: asyncio.Queue = asyncio.Queue()
+    runner._lines = q
+    q.put_nowait("a line the runner has not processed yet")
+
+    async def consumer():
+        await asyncio.sleep(0.06)
+        await q.get()
+
+    task = asyncio.create_task(consumer())
+    t = time.monotonic()
+    await runner.flush_stream()
+    assert q.empty() and time.monotonic() - t >= 0.05             # it really waited for the line to be consumed
+    await task
+    q.put_nowait("a line nobody will ever read")
+    t = time.monotonic()
+    await runner.flush_stream(timeout=0.1)                        # a stuck reader cannot hang a tool call
+    assert 0.09 <= time.monotonic() - t < 0.5
+    runner._lines = None
