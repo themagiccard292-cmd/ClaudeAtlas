@@ -1,4 +1,4 @@
-import { AudioLines, Clock, Download, MessageSquarePlus, Play, Plus, Search, Settings as Cog, Trash2, Volume2, Zap } from 'lucide-react'
+import { AudioLines, Bot, Clock, Download, MessageSquarePlus, Play, Plus, Search, Settings as Cog, Trash2, Volume2, Zap } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { client } from '../lib/backend'
@@ -7,6 +7,7 @@ import { useStore } from '../store'
 import type { ChatMeta } from '../types'
 import { describeSchedule, missedLabel } from './ScheduleDialog'
 import { PROVIDERS, useProvider } from '../lib/providers'
+import { agentStatus } from './AgentsView'
 import { Badge, Button, IconButton, Modal, Toggle, cx } from './ui'
 
 function group(chats: ChatMeta[]): Array<[string, ChatMeta[]]> {
@@ -66,6 +67,7 @@ export function Sidebar() {
   const filtered = useMemo(() => chats.filter((c) => c.title.toLowerCase().includes(query.trim().toLowerCase())), [chats, query])
   const grouped = useMemo(() => group(filtered), [filtered])
   const busy = agentState !== 'idle'
+  const view = useStore((s) => s.ui.view)
   const provider = useProvider()
   const codex = useStore((s) => s.codex)
   const acct = provider === 'chatgpt' ? codex : auth
@@ -75,15 +77,22 @@ export function Sidebar() {
   return (
     <aside className="flex h-full w-[284px] shrink-0 flex-col border-r border-line bg-soft">
       <div className="drag h-10 shrink-0" />
+      <ModeSwitch />
       <div className="px-3 pb-2">
-        <button
-          onClick={() => {
-            useStore.getState().newChat()
-          }}
-          className="no-drag flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[14px] font-medium text-accent transition-colors hover:bg-hover"
-        >
-          <MessageSquarePlus size={18} /> New chat
-        </button>
+        {view === 'agents' ? (
+          <button onClick={() => setUi({ agentDraft: {}, agentId: null })} className="no-drag flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[14px] font-medium text-accent transition-colors hover:bg-hover">
+            <Plus size={18} /> New agent
+          </button>
+        ) : (
+          <button
+            onClick={() => {
+              useStore.getState().newChat()
+            }}
+            className="no-drag flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[14px] font-medium text-accent transition-colors hover:bg-hover"
+          >
+            <MessageSquarePlus size={18} /> New chat
+          </button>
+        )}
       </div>
 
       {(update.state === 'ready' || update.state === 'downloading') && (
@@ -97,6 +106,7 @@ export function Sidebar() {
           )}
         </div>
       )}
+      {view === 'agents' ? <AgentSideList /> : (
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         <div className="mb-1 mt-2 flex items-center justify-between px-3">
           <span className="text-[11.5px] font-semibold uppercase tracking-wide text-muted">Workflows</span>
@@ -168,6 +178,7 @@ export function Sidebar() {
           </div>
         ))}
       </div>
+      )}
 
       <div className="space-y-1 border-t border-line px-3 py-2.5">
         <div className="px-2 pb-0.5 text-[11.5px] font-semibold uppercase tracking-wide text-muted">Voice</div>
@@ -199,5 +210,45 @@ export function Sidebar() {
         </IconButton>
       </div>
     </aside>
+  )
+}
+
+/** Chats | Agents */
+function ModeSwitch() {
+  const view = useStore((s) => s.ui.view)
+  const working = useStore((s) => s.agents.filter((a) => a.running).length)
+  const setUi = useStore((s) => s.setUi)
+  return (
+    <div role="tablist" aria-label="Section" className="no-drag mx-3 mb-2 flex rounded-xl bg-hover p-0.5">
+      <button role="tab" aria-selected={view === 'chats'} onClick={() => setUi({ view: 'chats' })} className={cx('flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] text-[13px] font-medium transition-colors', view === 'chats' ? 'bg-card shadow-sm' : 'text-muted hover:text-ink')}>
+        <MessageSquarePlus size={14} /> Chats
+      </button>
+      <button role="tab" aria-selected={view === 'agents'} onClick={() => setUi({ view: 'agents' })} className={cx('flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] text-[13px] font-medium transition-colors', view === 'agents' ? 'bg-card shadow-sm' : 'text-muted hover:text-ink')}>
+        <Bot size={14} /> Agents{working > 0 && <span className="rounded-full bg-accent px-1.5 text-[10.5px] leading-4 text-accent-fg">{working}</span>}
+      </button>
+    </div>
+  )
+}
+
+function AgentSideList() {
+  const agents = useStore((s) => s.agents)
+  const id = useStore((s) => s.ui.agentId)
+  const setUi = useStore((s) => s.setUi)
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <div className="mb-1 mt-2 px-3 text-[11.5px] font-semibold uppercase tracking-wide text-muted">Your agents</div>
+      {agents.length === 0 && <p className="px-3 py-1 text-[12.5px] text-muted">No agents yet. Create one to get started.</p>}
+      {agents.map((a) => {
+        const st = agentStatus(a)
+        return (
+          <button key={a.id} onClick={() => setUi({ agentId: a.id })} className={cx('no-drag flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-hover', a.id === id && 'bg-hover')} title={`${a.name} — ${st.label}`}>
+            <span className={cx('h-2 w-2 shrink-0 rounded-full', { accent: 'bg-accent pulse-ring', warn: 'bg-warn', danger: 'bg-danger', muted: 'bg-line', ok: 'bg-ok' }[st.tone])} />
+            <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px]">{a.name}</span><span className="block truncate text-[11.5px] text-muted">{st.label}</span></span>
+            <span className={cx('h-2 w-2 shrink-0 rounded-full', a.provider === 'chatgpt' ? 'bg-gpt' : 'bg-claude')} aria-label={PROVIDERS[a.provider].name} />
+          </button>
+        )
+      })}
+      <div className="mt-3 px-1"><button onClick={() => setUi({ computersOpen: true })} className="no-drag w-full rounded-xl px-3 py-2 text-left text-[13px] text-muted hover:bg-hover hover:text-ink">Manage computers…</button></div>
+    </div>
   )
 }

@@ -165,3 +165,44 @@ export interface UpdateStatus {
   percent?: number
   message?: string
 }
+
+export interface AgentInfo {
+  id: string
+  name: string
+  role: string
+  provider: Provider
+  mode: 'schedule' | 'standby' | 'once'
+  interval_min: number
+  enabled: boolean
+  browser: boolean
+  computers: string[]
+  autonomy: 'ask_risky' | 'ask_all'
+  next_run: number | null
+  last_run: number | null
+  last_status: string
+  fails: number
+  runs: number
+  pending: number
+  running: boolean
+  phase: string
+  since: number | null
+  has_memory: boolean
+}
+
+export interface Computer {
+  id: string
+  name: string
+  kind: 'local' | 'ssh'
+  host: string
+  user: string
+  port: number
+  key_path: string
+  os: 'windows' | 'linux' | 'mac'
+}
+
+export interface AgentLogEntry {
+  ts: number
+  kind: 'start' | 'say' | 'tool' | 'notify' | 'user' | 'end' | 'error'
+  text: string
+  detail?: string
+}
