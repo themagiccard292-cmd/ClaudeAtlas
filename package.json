@@ -1,8 +1,8 @@
 {
   "name": "claude-os-agent",
   "productName": "DZA OS Agent",
-  "version": "3.0.0",
-  "description": "Desktop agent that operates Windows through your own Claude (Claude Code) and/or ChatGPT (Codex) sign-in - no API key.",
+  "version": "3.1.0",
+  "description": "Desktop agent that operates your Windows or Linux PC through your own Claude (Claude Code) and/or ChatGPT (Codex) sign-in - no API key.",
   "author": "DZA devs",
   "license": "MIT",
   "private": true,
@@ -18,7 +18,9 @@
     "test:backend": "cd backend && python -m pytest",
     "pack": "npm run build:renderer && npm run build:electron && electron-builder --win --dir --publish never",
     "dist": "npm run build:renderer && npm run build:electron && electron-builder --win nsis portable --x64 --publish never",
-    "verify": "npm run typecheck && npm run build:renderer && npm run build:electron && npm run test:backend"
+    "verify": "npm run typecheck && npm run build:renderer && npm run build:electron && npm run test:backend",
+    "pack:linux": "npm run build:renderer && npm run build:electron && electron-builder --linux --dir --publish never",
+    "dist:linux": "npm run build:renderer && npm run build:electron && electron-builder --linux AppImage deb --x64 --publish never"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
@@ -115,6 +117,44 @@
         "owner": "themagiccard292-cmd",
         "repo": "ClaudeAtlas"
       }
-    ]
-  }
+    ],
+    "linux": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Utility",
+      "executableName": "dza-os-agent",
+      "maintainer": "DZA devs <noreply@github.com>",
+      "synopsis": "Let Claude or ChatGPT use your computer",
+      "description": "DZA OS Agent lets Claude or ChatGPT (your own subscription, no API key) control your desktop and run always-on agents.",
+      "desktop": {
+        "entry": {
+          "Name": "DZA OS Agent",
+          "Comment": "Let Claude or ChatGPT use your computer",
+          "StartupWMClass": "DZA OS Agent",
+          "Categories": "Utility;"
+        }
+      },
+      "syncDesktopName": true
+    },
+    "appImage": {
+      "artifactName": "DZA-OS-Agent-Linux.${ext}"
+    },
+    "deb": {
+      "artifactName": "DZA-OS-Agent-Linux.${ext}"
+    }
+  },
+  "desktopName": "dza-os-agent.desktop"
 }

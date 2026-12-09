@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -382,7 +383,7 @@ class AgentRunner:
         rt = self.paths.runtime
         if gpt:
             # The MCP URL carries no secret; the bearer token travels in a child-only environment variable (never on the command line).
-            argv = build_codex_argv(info, server_name=SERVER_NAME, mcp_url=self.mcp_url(), workspace=self.paths.workspace, instructions=system_prompt("chatgpt"), model=cfg.chatgpt_model, effort=cfg.chatgpt_effort, resume_id=resume)
+            argv = build_codex_argv(info, server_name=SERVER_NAME, mcp_url=self.mcp_url(), workspace=self.paths.workspace, instructions=system_prompt("chatgpt", sys.platform), model=cfg.chatgpt_model, effort=cfg.chatgpt_effort, resume_id=resume)
             env = codex_env({TOKEN_ENV: self.mcp_token})
             parse = parse_codex_line
         else:
@@ -391,7 +392,7 @@ class AgentRunner:
             # app launch, only valid for this backend process, and the file lives in the user's private AppData.
             write_private(mcp_cfg, json.dumps({"mcpServers": {SERVER_NAME: {"type": "http", "url": self.mcp_url(), "headers": {"Authorization": f"Bearer {self.mcp_token}"}}}}))
             sp_file = rt / "system-prompt.txt"
-            sp_text = system_prompt("claude")
+            sp_text = system_prompt("claude", sys.platform)
             sp_file.write_text(sp_text, encoding="utf-8")
             allowed = allowed_tool_names() + ["WebSearch", "WebFetch"]
             argv = build_run_argv(info, mcp_config=mcp_cfg, allowed_tools=allowed, system_prompt=sp_text, prompt_file=sp_file, model=cfg.model, effort=cfg.effort, resume_id=resume)

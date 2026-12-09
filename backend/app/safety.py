@@ -195,7 +195,23 @@ class HotkeyService:
             return False  # we handle everything here; no pynput callbacks needed
 
         try:
-            self._listener = keyboard.Listener(win32_event_filter=win32_filter, on_press=lambda k: None, on_release=lambda k: None)
+            if sys.platform.startswith("linux"):
+                # X11: pynput cannot tell real key presses from our own synthesised ones (the agent pressing Esc twice
+                # would stop itself - that fails safe) and cannot swallow events.
+                K = keyboard.Key
+                vk_of = {K.esc: VK_ESCAPE, K.space: VK_SPACE, K.ctrl: 0x11, K.ctrl_l: 0xA2, K.ctrl_r: 0xA3, K.shift: 0x10, K.shift_l: 0xA0, K.shift_r: 0xA1, K.alt: 0x12, K.alt_l: 0xA4, K.alt_r: 0xA5, K.alt_gr: 0xA5}
+
+                def feed(key, down: bool) -> None:
+                    vk = vk_of.get(key)
+                    if vk is not None:
+                        try:
+                            self.logic.feed(vk, down, False)
+                        except Exception:  # pragma: no cover
+                            log.exception("hotkey logic failed")
+
+                self._listener = keyboard.Listener(on_press=lambda k: feed(k, True), on_release=lambda k: feed(k, False))
+            else:
+                self._listener = keyboard.Listener(win32_event_filter=win32_filter, on_press=lambda k: None, on_release=lambda k: None)
             self._listener.daemon = True
             self._listener.start()
             return True

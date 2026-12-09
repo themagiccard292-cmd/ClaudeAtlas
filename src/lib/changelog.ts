@@ -7,6 +7,15 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '3.1.0',
+    title: 'Now on Linux',
+    items: [
+      'DZA OS Agent now runs on Linux (64-bit) as an AppImage that updates itself, or a .deb for Debian / Ubuntu — the same app as on Windows.',
+      'Chats with Claude or ChatGPT, Agents with their own browsers, saved computers, schedules, voice, Privacy Guard and the kill switch all work on Linux. Screen and mouse control needs an X11 session.',
+      'Windows is unchanged, plus small fixes and polish.',
+    ],
+  },
+  {
     version: '3.0.0',
     title: 'Agents — helpers that keep working for you',
     items: [

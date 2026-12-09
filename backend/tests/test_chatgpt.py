@@ -1,6 +1,7 @@
 """ChatGPT provider (OpenAI Codex CLI, ChatGPT sign-in): argv, parsing, auth gating, safety parity, sessions."""
 from __future__ import annotations
 
+import sys
 import json
 from pathlib import Path
 
@@ -113,7 +114,7 @@ async def test_codex_status_event_and_fail_closed(client, monkeypatch):  # noqa:
     await ws.send(type="auth.status", which="chatgpt", force=True)
     st = await ws.wait(lambda e: e["type"] == "codex.status", start=n)
     assert st["subscription_ok"] is True and st["method"] == "chatgpt" and st["cli_found"] is True and "version" in st
-    assert "chatgpt.com/codex/install.ps1" in st["install_command"] and "email" in st
+    assert ("chatgpt.com/codex/install.ps1" if sys.platform == "win32" else "@openai/codex") in st["install_command"] and "email" in st
 
     gscript(monkeypatch, [], auth_text="Logged in using an API key")
     lb.svc.codex.invalidate()

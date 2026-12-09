@@ -1,12 +1,12 @@
 # Terms & Conditions
 
-**DZA OS Agent** — by DZA devs · Last updated: 6 December 2026
+**DZA OS Agent** — by DZA devs · Last updated: 9 December 2026
 
 Please read these terms before using the app. By installing or using DZA OS Agent ("the app") you agree to them. If you do not agree, do not use the app.
 
 ## 1. What the app is
 
-DZA OS Agent lets an AI of your choice — Claude (Anthropic) or ChatGPT (OpenAI) — operate your Windows PC (mouse, keyboard, screen, Windows UI Automation and PowerShell) while you watch. It is an **independent project by DZA devs and is not made, endorsed or supported by Anthropic or OpenAI.** "Claude" is a trademark of Anthropic; "ChatGPT" and "Codex" are trademarks of OpenAI. The robot logo is our own.
+DZA OS Agent lets an AI of your choice — Claude (Anthropic) or ChatGPT (OpenAI) — operate your Windows or Linux PC (mouse, keyboard, screen, Windows UI Automation and PowerShell) while you watch. It is an **independent project by DZA devs and is not made, endorsed or supported by Anthropic or OpenAI.** "Claude" is a trademark of Anthropic; "ChatGPT" and "Codex" are trademarks of OpenAI. The robot logo is our own.
 
 ## 2. Your Claude and ChatGPT accounts, and their terms
 
@@ -44,7 +44,7 @@ The app relies on services we do not control, including Claude / Anthropic, Chat
 
 ## 7. Updates
 
-Installed copies check for updates and may install them automatically. You may turn "Start with Windows" off and close the app at any time. The portable version does not update itself.
+Installed copies check for updates and may install them automatically. You may turn "Start with Windows" (Linux: "Start at login") off and close the app at any time. The portable version does not update itself.
 
 ## 8. Ownership and open source
 

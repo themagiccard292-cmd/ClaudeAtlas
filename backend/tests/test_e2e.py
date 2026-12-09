@@ -1,6 +1,7 @@
 """End-to-end: real HTTP/WebSocket server + fake `claude` CLI that calls the real MCP endpoint."""
 from __future__ import annotations
 
+import sys
 import asyncio
 import json
 import time
@@ -260,7 +261,7 @@ async def test_missing_cli_explains_how_to_install(live_backend):
     ws = Ws(await connect(lb.url, origin=None))
     await ws.send(type="hello")
     st = await ws.wait(lambda e: e["type"] == "auth.status")
-    assert st["cli_found"] is False and "claude.ai/install.ps1" in st["install_command"]
+    assert st["cli_found"] is False and ("claude.ai/install.ps1" if sys.platform == "win32" else "claude.ai/install.sh") in st["install_command"]
     await ws.close()
 
 

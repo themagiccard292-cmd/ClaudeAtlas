@@ -17,6 +17,10 @@ class WinInfo:
 def list_windows() -> list[WinInfo]:
     """Front-most first. Skips invisible, minimised, cloaked (hidden UWP) and empty windows."""
     if sys.platform != "win32":
+        if sys.platform.startswith("linux"):
+            from . import xwin
+
+            return xwin.list_windows()
         return []
     import ctypes
     from ctypes import wintypes

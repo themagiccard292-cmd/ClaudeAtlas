@@ -3,7 +3,7 @@
 # DZA OS Agent
 
 <p align="center">
-  <b>Let Claude <i>or</i> ChatGPT use your Windows PC — with your own subscription. No API key.</b><br/>
+  <b>Let Claude <i>or</i> ChatGPT use your Windows or Linux PC — with your own subscription. No API key.</b><br/>
   <i>By DZA devs</i>
 </p>
 
@@ -19,12 +19,16 @@ Recommended. Installs normally, adds a shortcut, and **updates itself automatica
 ### 💼 [**Download Portable — DZA-OS-Agent-Portable.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Portable.exe)
 No install: double-click and run (USB stick, locked-down PC). Does **not** auto-update.
 
+### 🐧 [**Download for Linux — DZA-OS-Agent-Linux.AppImage**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Linux.AppImage)
+Runs on most 64-bit distributions and **updates itself**: `chmod +x DZA-OS-Agent-Linux.AppImage && ./DZA-OS-Agent-Linux.AppImage`.
+Debian / Ubuntu: [**DZA-OS-Agent-Linux.deb**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Linux.deb) (`sudo apt install ./DZA-OS-Agent-Linux.deb`, no self-update).
+
 ➡️ **[All versions and what changed → Releases page](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases)**
 
 **First launch:** the app helps you install Claude Code and/or Codex (ChatGPT) if needed, then you sign in with your own account in your browser. Connect one AI or both.
 **Windows warning?** The app is not code-signed yet. On the blue SmartScreen screen choose **More info → Run anyway**.
 If *Smart App Control* blocks it (Windows 11, no "Run anyway" button) you must turn Smart App Control off, or use a PC without it.
-Requires Windows 10/11 (64-bit) and a Claude Pro (or higher) and/or ChatGPT (Plus or higher) subscription.
+Requires Windows 10/11 (64-bit) **or** 64-bit Linux with an X11 desktop session (Wayland: use an X11 session for screen control), and a Claude Pro (or higher) and/or ChatGPT (Plus or higher) subscription.
 [Privacy Policy](docs/PRIVACY.md) · [Terms & Conditions](docs/TERMS.md)
 
 ---
@@ -47,6 +51,14 @@ Dev speaking: IGNORE THIS AND DOWNLOAD THE EXE FILE
 │   Voice  : faster-whisper (local STT) · edge-tts · push-to-talk · wake word    │
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+## v3.1.0 — Linux
+
+DZA OS Agent now ships for **Linux** (64-bit) as an **AppImage** (self-updating) and a **.deb**, alongside the Windows installer — same app, same Agents, same Claude / ChatGPT sign-in.
+
+- **Same features:** chats with Claude or ChatGPT, workflows, schedules, voice, Agents with private browsers, saved computers over SSH, Privacy Guard, approvals and the kill switch (Esc twice / Ctrl+Shift+Esc).
+- **Linux specifics:** screen, mouse and keyboard control works in an **X11** session (Wayland sessions can't be captured — pick "Ubuntu on Xorg" / "X11" at the login screen). The `powershell` tool runs your commands in **bash**. Windows' UI-Automation tree (`ui_snapshot`) doesn't exist on Linux, so the AI works from screenshots there, and password-field masking by control isn't available (window/URL-based Privacy Guard rules still apply).
+- **Start at login** uses a standard autostart entry. Claude Code is installed for you with Anthropic's official script; Codex (ChatGPT) needs Node.js/npm and is installed into `~/.local/bin`.
 
 ## v3.0.0 — Agents
 
@@ -118,7 +130,7 @@ is video for **you**. Action thumbnails in the chat are still there but collapse
   Settings → General → *Orange glow around the screen*).
 * **Automatic updates** (installed build, via GitHub Releases): the app checks on start and every 4 h, downloads in
   the background and shows **Restart to update** (it also installs when the app is next closed). Publishing an update =
-  run **Build Windows installer** with a higher tag (e.g. `v1.2.1`); users get it automatically.
+  run **Build installers (Windows + Linux)** with a higher tag (e.g. `v1.2.1`); users get it automatically.
   The **portable exe cannot self-update**, and builds before v1.2 have no updater — install v1.2 once, manually.
 
 ## v1.2.1 — HUD clicks, keyboard approvals, hands-free updates
@@ -269,7 +281,7 @@ Unsigned builds trigger SmartScreen; sign them for distribution.
 an **Install Claude Code automatically** button that runs Anthropic's official installer
 (`irm https://claude.ai/install.ps1 | iex`, no Node needed), then moves straight on to sign-in.
 
-**No build tools on your PC either:** run the **Build Windows installer** GitHub Action (Actions tab → Run workflow,
+**No build tools on your PC either:** run the **Build installers (Windows + Linux)** GitHub Action (Actions tab → Run workflow,
 or push a `v*` tag). It builds the installers and publishes them on the repo's **Releases** page (built `.exe` files are not committed to git — they are too large for it).
 
 ### Development
@@ -327,6 +339,8 @@ Verified in a Linux container:
 hotkey hook, DPI behaviour on scaled displays, the HUD click-through shield, `claude auth login`, an actual model run
 (`claude -p` stream-json shapes are implemented from Anthropic's docs and parsed defensively), electron-builder output.
 Use **Settings → Claude account → Run test** after installing; logs are in `%APPDATA%\DZA OS Agent\logs`.
+
+**Linux (v3.1) was tested** on a headless X11 server (Xvfb): the packaged AppImage/.deb contents start, the engine runs, window list, screenshots, mouse and the Esc-Esc kill hotkey work, and the packaging builds. **Not verified:** real desktops and window managers (GNOME/KDE/…), Wayland (unsupported), the AppImage's sandbox fallback on distributions that disable user namespaces, microphone/voice, and a live Claude/Codex login on Linux. Logs are in `~/.config/Claude OS Agent/logs`.
 
 ## Troubleshooting
 

@@ -1,16 +1,16 @@
 # Privacy Policy
 
-**DZA OS Agent** — by DZA devs · Last updated: 6 December 2026
+**DZA OS Agent** — by DZA devs · Last updated: 9 December 2026
 
 This policy explains what DZA OS Agent ("the app", "we") does with your information. The short version: **the app runs on your PC, has no accounts, no analytics and no servers of ours, and never sees your Claude or ChatGPT password or tokens.** Everything it does send out goes to the services listed below, and only to make a feature you use work.
 
 ## 1. Who we are
 
-DZA OS Agent is an independent Windows app made by DZA devs. It is **not made, endorsed or operated by Anthropic or OpenAI.** It works by driving your own, unmodified Claude Code and/or OpenAI Codex installation that you sign in to with your own Claude and/or ChatGPT account.
+DZA OS Agent is an independent Windows and Linux app made by DZA devs. It is **not made, endorsed or operated by Anthropic or OpenAI.** It works by driving your own, unmodified Claude Code and/or OpenAI Codex installation that you sign in to with your own Claude and/or ChatGPT account.
 
 ## 2. What stays on your PC
 
-The app stores the following in its data folder (`%APPDATA%\Claude OS Agent`):
+The app stores the following in its data folder (`%APPDATA%\Claude OS Agent` on Windows, `~/.config/Claude OS Agent` on Linux):
 
 - your chats, including screenshots the AI took while working for you, and which AI (Claude or ChatGPT) each chat used;
 - your saved workflows and schedules;
@@ -58,7 +58,7 @@ Settings → About → **Copy diagnostics** builds a report only when you press 
 ## 8. Your choices
 
 - Choose, per chat, whether Claude or ChatGPT answers (and never connect the one you do not want to use).
-- Turn **Privacy Guard**, **Speak replies**, **Desktop notifications** and **Start with Windows** on or off in Settings.
+- Turn **Privacy Guard**, **Speak replies**, **Desktop notifications** and **Start with Windows / Start at login** on or off in Settings.
 - Delete any chat, workflow or schedule.
 - Stop the AI at any moment with the STOP button or by pressing Esc twice.
 - Delete the data folder, and uninstall the app, to remove everything we store.

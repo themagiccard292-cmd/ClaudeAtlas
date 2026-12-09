@@ -1,4 +1,5 @@
 import { useStore } from '../store'
+import { IS_LINUX } from './platform'
 import type { BackendClient, BackendEvent } from './backend'
 
 const TARGET_RATE = 16000 // what Whisper wants; we record at the device's native rate and resample ourselves
@@ -62,8 +63,8 @@ type Kind = 'hold' | 'tap' | 'vad'
 
 function micHelp(err: unknown): string {
   const name = err instanceof DOMException ? err.name : ''
-  if (name === 'NotAllowedError' || name === 'SecurityError') return 'Windows is blocking the microphone. Open Settings → Privacy & security → Microphone and turn on “Let desktop apps access your microphone”.'
-  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No microphone was found. Plug one in or pick a default input device in Windows Sound settings.'
+  if (name === 'NotAllowedError' || name === 'SecurityError') return IS_LINUX ? 'The microphone is blocked. Allow microphone access for DZA OS Agent in your system or sandbox settings.' : 'Windows is blocking the microphone. Open Settings → Privacy & security → Microphone and turn on “Let desktop apps access your microphone”.'
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No microphone was found. Plug one in or pick a default input device in your system sound settings.'
   if (name === 'NotReadableError') return 'The microphone is in use by another app. Close it and try again.'
   return `Microphone unavailable: ${err instanceof Error ? err.message : String(err)}`
 }
@@ -236,7 +237,7 @@ class VoiceEngine {
     window.setTimeout(() => {
       // a context that produces no audio frames at all would otherwise fail silently
       if (this.recording === kind && this.frames.length === 0) {
-        this.store().toast('The microphone is not delivering audio. Check your input device in Windows Sound settings.', 'error')
+        this.store().toast('The microphone is not delivering audio. Check your input device in your system sound settings.', 'error')
         this.cancelUtterance(true)
       }
     }, 2500)

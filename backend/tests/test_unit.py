@@ -571,6 +571,8 @@ def test_hotkey_service_calls_suppress_outside_exception_handler(monkeypatch):
     import sys, types
     from app.safety import HotkeyService
 
+    monkeypatch.setattr(sys, "platform", "win32")  # this is the Windows low-level-hook path
+
     class Suppress(Exception):
         pass
 

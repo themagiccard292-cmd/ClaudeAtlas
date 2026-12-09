@@ -33,7 +33,7 @@ STRIP_ENV = (
     "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "AWS_BEARER_TOKEN_BEDROCK",
 )
 SUBSCRIPTION_METHODS = {"claude.ai", "oauth_token"}
-INSTALL_COMMAND = "irm https://claude.ai/install.ps1 | iex"
+INSTALL_COMMAND = "irm https://claude.ai/install.ps1 | iex" if sys.platform == "win32" else "curl -fsSL https://claude.ai/install.sh | bash"
 INSTALL_GUIDE_URL = "https://code.claude.com/docs/en/setup"
 
 
@@ -173,6 +173,8 @@ class CliManager:
         return [info.path, "auth", "logout"]
 
     def _install_default(self) -> list[str]:
+        if sys.platform != "win32":
+            return ["bash", "-lc", INSTALL_COMMAND]
         return ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", INSTALL_COMMAND]
 
     def auth_event(self, a: AuthInfo) -> dict:
@@ -228,8 +230,8 @@ class CliManager:
     install_argv: list[str] | None = None  # tests override; default = official PowerShell installer
 
     def start_install(self, on_line: Callable[[str], None], on_done: Callable[[bool, str], None]) -> bool:
-        if sys.platform != "win32" and not self.install_argv:
-            on_done(False, "Automatic install is only available on Windows.")
+        if sys.platform not in ("win32", "linux") and not self.install_argv:
+            on_done(False, "Automatic install is only available on Windows and Linux.")
             return False
         if getattr(self, "_installing", False):
             return False

@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { client } from '../lib/backend'
 import { chromeColors } from '../lib/theme'
 import { useStore } from '../store'
+import { OS_NAME } from '../lib/platform'
 import { Button, cx } from './ui'
 
 interface Step {
@@ -48,7 +49,7 @@ export function DiagnosticsPanel() {
 
       const before = await api.windowState()
       await api.notify?.('DZA OS Agent test', 'If you can read this, desktop notifications work.', true)
-      push({ name: 'Desktop notification', state: before.notifications === false ? 'fail' : 'check', detail: before.notifications === false ? 'Windows reports notifications as unsupported for this app.' : 'A test notification was sent — look at the bottom-right corner (or the notification centre).' })
+      push({ name: 'Desktop notification', state: before.notifications === false ? 'fail' : 'check', detail: before.notifications === false ? 'The system reports notifications as unsupported for this app.' : 'A test notification was sent — look at the bottom-right corner (or the notification area).' })
 
       const position = useStore.getState().settings.hud_position
       await api.setRunUi({ active: true, hud: true, overlay: true, minimize: 'never', hudPosition: position })
@@ -113,13 +114,13 @@ export function DiagnosticsPanel() {
     <div className="rounded-xl border border-line bg-card p-3 text-[12.5px]">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <Button size="sm" onClick={() => void selfTest()} disabled={running || busy} title={busy ? 'Wait until the AI has finished its task' : undefined}>
-          {running ? <LoaderCircle size={14} className="spin" /> : <FlaskConical size={14} />} Run Windows self-test
+          {running ? <LoaderCircle size={14} className="spin" /> : <FlaskConical size={14} />} Run {OS_NAME} self-test
         </Button>
         <Button size="sm" onClick={() => void copy()} disabled={copying}>
           {copying ? <LoaderCircle size={14} className="spin" /> : <ClipboardCopy size={14} />} Copy diagnostics
         </Button>
       </div>
-      <p className="text-muted">The self-test briefly opens the HUD and glow overlay and sends a test notification. Diagnostics never include your e-mail, tokens, chat text or Windows user name.</p>
+      <p className="text-muted">The self-test briefly opens the HUD and glow overlay and sends a test notification. Diagnostics never include your e-mail, tokens, chat text or user name.</p>
       {steps.length > 0 && (
         <ul className="mt-2 space-y-1.5" aria-label="Self-test results">
           {steps.map((s) => (

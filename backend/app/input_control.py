@@ -94,6 +94,11 @@ class PyAutoGuiDriver:
     """pyautogui for the mouse and key chords, pynput for (unicode-safe) text entry."""
 
     def __init__(self) -> None:
+        import sys
+
+        # pyautogui imports `mouseinfo`, which calls sys.exit() on Linux when tkinter is missing - that would kill the whole
+        # backend. We never use MouseInfo, so make that import fail the harmless way (pyautogui catches ImportError).
+        sys.modules.setdefault("mouseinfo", None)  # type: ignore[arg-type]
         import pyautogui
         from pynput.keyboard import Controller
 

@@ -46,7 +46,13 @@ def primary_screen_size() -> tuple[int, int]:
 
         user32 = ctypes.windll.user32
         return int(user32.GetSystemMetrics(0)), int(user32.GetSystemMetrics(1))
-    raise RuntimeError("primary_screen_size() is Windows-only; inject a screen driver")
+    if sys.platform.startswith("linux"):
+        from . import xwin
+
+        size = xwin.screen_size()
+        if size:
+            return size
+    raise RuntimeError("primary_screen_size() is only available on Windows and X11; inject a screen driver")
 
 
 def pick_primary_monitor(monitors: list[dict], primary_size: tuple[int, int] | None = None) -> dict:
