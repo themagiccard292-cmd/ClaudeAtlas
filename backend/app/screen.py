@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import math
+import sys
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
@@ -60,6 +61,10 @@ class MssScreenDriver:
 
     def cursor(self) -> tuple[int, int] | None:
         try:
+            if sys.platform.startswith("linux"):
+                from . import xwin
+
+                return xwin.pointer()
             import ctypes
             from ctypes import wintypes
 

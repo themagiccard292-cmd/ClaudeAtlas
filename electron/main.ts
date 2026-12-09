@@ -10,6 +10,16 @@ import { BackendManager } from './backend'
 const APP_ID = 'com.claudeosagent.app'
 app.setAppUserModelId(APP_ID)
 
+/** Linux AppImage: Chromium's sandbox needs either the setuid helper (only the .deb installs it) or unprivileged user namespaces.
+ *  Some distributions (e.g. Ubuntu 24.04+) switch the latter off, and Electron then refuses to start at all. Only in that case
+ *  (never otherwise) fall back to running without the OS-level sandbox rather than not starting. */
+function linuxNeedsNoSandbox(): boolean {
+  if (process.platform !== 'linux' || !process.env.APPIMAGE) return false
+  const read = (f: string) => { try { return fs.readFileSync(f, 'utf8').trim() } catch { return '' } }
+  return read('/proc/sys/kernel/apparmor_restrict_unprivileged_userns') === '1' || read('/proc/sys/kernel/unprivileged_userns_clone') === '0' || read('/proc/sys/user/max_user_namespaces') === '0'
+}
+if (linuxNeedsNoSandbox()) app.commandLine.appendSwitch('no-sandbox')
+
 // Keep the data folder of the pre-2.0 versions ("Claude OS Agent"): chats, settings and sign-in state stay exactly where they were.
 // Must run before anything reads app.getPath('userData').
 app.setPath('userData', path.join(app.getPath('appData'), 'Claude OS Agent'))
@@ -22,6 +32,21 @@ function appIcon(): Electron.NativeImage | undefined {
   const file = app.isPackaged ? path.join(process.resourcesPath, name) : path.join(__dirname, '..', 'build', name)
   const img = nativeImage.createFromPath(file)
   return img.isEmpty() ? undefined : img
+}
+
+/** Linux "start at login": an XDG autostart entry (Electron's setLoginItemSettings does nothing on Linux). */
+function autostartFile(): string {
+  return path.join(process.env.XDG_CONFIG_HOME || path.join(app.getPath('home'), '.config'), 'autostart', 'dza-os-agent.desktop')
+}
+function setLinuxAutostart(on: boolean): void {
+  const file = autostartFile()
+  try {
+    if (!on) { fs.rmSync(file, { force: true }); return }
+    if (!app.isPackaged) return
+    const exec = (process.env.APPIMAGE || process.execPath).replace(/(["\\`$])/g, '\\$1')
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=DZA OS Agent\nExec="${exec}"\nX-GNOME-Autostart-enabled=true\nTerminal=false\n`)
+  } catch { /* read-only home etc.: the toggle simply stays off */ }
 }
 
 /** Taskbar pins made by an older version point at an exe that no longer exists (the app was renamed), which Windows shows as a
@@ -102,8 +127,8 @@ function createMainWindow(): void {
     backgroundColor: c.bg,
     title: 'DZA OS Agent',
     icon: appIcon(),
-    titleBarStyle: 'hidden', // Claude-style: content runs to the top, native caption buttons stay
-    titleBarOverlay: { color: c.bg, symbolColor: c.fg, height: 40 },
+    // Claude-style on Windows: content runs to the top, native caption buttons stay. Linux window managers differ too much: native frame.
+    ...(process.platform === 'win32' ? { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: c.bg, symbolColor: c.fg, height: 40 } } : { autoHideMenuBar: true }),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -275,8 +300,13 @@ function applyTitleBarTheme(): void {
 /** Auto-update from GitHub Releases (installed build only; the portable exe cannot self-update). */
 function setupUpdater(): void {
   const send = (st: Record<string, unknown>) => mainWin?.webContents.send('update:status', st)
-  const supported = app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR
-  const reason = !app.isPackaged ? 'Updates only work in the installed app, not in development.' : 'The portable version cannot update itself. Install the Setup version to get automatic updates.'
+  // Windows: the installed (NSIS) build. Linux: only the AppImage can replace itself; a .deb is updated by installing the new .deb.
+  const supported = app.isPackaged && (process.platform === 'linux' ? !!process.env.APPIMAGE : !process.env.PORTABLE_EXECUTABLE_DIR)
+  const reason = !app.isPackaged
+    ? 'Updates only work in the installed app, not in development.'
+    : process.platform === 'linux'
+      ? 'This Linux install cannot update itself. Use the AppImage for automatic updates, or download the newest .deb from the Releases page.'
+      : 'The portable version cannot update itself. Install the Setup version to get automatic updates.'
 
   // Handlers are ALWAYS registered so the button never throws; unsupported builds say why.
   ipcMain.handle('update:check', async () => {
@@ -372,8 +402,12 @@ function registerIpc(): void {
     workArea: screen.getPrimaryDisplay().workArea, display: screen.getPrimaryDisplay().bounds, scale: screen.getPrimaryDisplay().scaleFactor,
     notifications: Notification.isSupported(),
   })) // diagnostics + the in-app self-test
-  ipcMain.handle('login:get', () => app.getLoginItemSettings().openAtLogin)
-  ipcMain.handle('login:set', (_e, on: boolean) => { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!on }); return app.getLoginItemSettings().openAtLogin })
+  ipcMain.handle('login:get', () => (process.platform === 'linux' ? fs.existsSync(autostartFile()) : app.getLoginItemSettings().openAtLogin))
+  ipcMain.handle('login:set', (_e, on: boolean) => {
+    if (process.platform === 'linux') { setLinuxAutostart(!!on); return fs.existsSync(autostartFile()) }
+    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!on })
+    return app.getLoginItemSettings().openAtLogin
+  })
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataDir: app.getPath('userData'), packaged: app.isPackaged }))
   ipcMain.on('voice:level', (_e, payload) => hudWin?.webContents.send('voice:level', payload))
 }

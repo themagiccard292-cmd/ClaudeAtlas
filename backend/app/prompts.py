@@ -51,6 +51,16 @@ WebSearch/WebFetch, use the matching `osagent` tools instead (`open_url` + the b
 """
 
 
-def system_prompt(provider: str) -> str:
+LINUX_NOTE = """\
+
+Host note: this computer runs Linux (an X11 desktop), not Windows. Ignore the Windows-specific wording above: the `powershell` \
+tool runs your command in bash, so use Linux commands (ls, cat, xdg-open, gio open, ...); paths use forward slashes and ~ / $HOME is \
+the home folder; the Super key replaces the Windows key. `ui_snapshot` / `ui_click` / `ui_set_text` are not available - \
+rely on screenshots and coordinates. If a screenshot comes back black, the session is probably Wayland: tell the user to log in \
+with an X11 session.
+"""
+
+
+def system_prompt(provider: str, platform: str = "win32") -> str:
     """The OS-agent instructions for a provider (Claude keeps the original text byte for byte, apart from the product name)."""
-    return SYSTEM_PROMPT + (CHATGPT_NOTE if provider == "chatgpt" else "")
+    return SYSTEM_PROMPT + (LINUX_NOTE if platform.startswith("linux") else "") + (CHATGPT_NOTE if provider == "chatgpt" else "")

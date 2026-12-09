@@ -1,8 +1,9 @@
-name: Build Windows installer
+name: Build installers (Windows + Linux)
 
-# Builds in the cloud so nobody needs Node.js or Python installed.
+# Builds the Windows installers AND the Linux packages in the cloud (nobody needs Node.js or Python installed).
 # Run it from the Actions tab ("Run workflow") or push a tag like v1.4.1.
-# By default it also publishes a GitHub Release with the .exe files attached (Releases page = download button).
+# By default it also publishes ONE GitHub Release with all files attached (Releases page = download button).
+# (File name kept as build-windows.yml so existing "run this workflow" links and automation keep working.)
 on:
   workflow_dispatch:
     inputs:
@@ -13,7 +14,7 @@ on:
       tag:
         description: 'Release tag (e.g. v1.4.1) - becomes the app version, so it must be higher than the last release'
         type: string
-        default: 'v3.0.0'
+        default: 'v3.1.0'
   push:
     tags: ['v*']
 
@@ -21,7 +22,7 @@ permissions:
   contents: write   # needed to create the release
 
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,9 +45,48 @@ jobs:
           name: DZA-OS-Agent-Windows
           path: |
             release/DZA-OS-Agent-Setup.exe
+            release/DZA-OS-Agent-Setup.exe.blockmap
             release/DZA-OS-Agent-Portable.exe
+            release/latest.yml
+
+  linux:
+    runs-on: ubuntu-22.04   # oldest supported runner: the AppImage / engine then run on every newer distribution too
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Set app version from the release tag (the updater compares versions)
+        shell: bash
+        run: |
+          if [ '${{ github.event_name }}' = 'workflow_dispatch' ]; then tag='${{ inputs.tag }}'; else tag='${{ github.ref_name }}'; fi
+          npm pkg set version="${tag#v}"
+      - name: Build (backend + UI + AppImage + .deb)
+        shell: bash
+        env:
+          PY_CMD: python
+        run: ./build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DZA-OS-Agent-Linux
+          path: |
+            release/DZA-OS-Agent-Linux.AppImage
+            release/DZA-OS-Agent-Linux.deb
+            release/latest-linux.yml
+
+  release:
+    needs: [windows, linux]   # one release with both platforms, published only when BOTH builds succeeded
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: List files
+        run: ls -la release
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
@@ -56,13 +96,23 @@ jobs:
           generate_release_notes: true
           body: |
             ## Download
+            ### Windows
             - **DZA-OS-Agent-Setup.exe** — recommended installer. Installs normally and **updates itself automatically**.
             - **DZA-OS-Agent-Portable.exe** — no install needed; does not auto-update.
 
             Windows may show a SmartScreen warning (the app is not code-signed yet): choose **More info → Run anyway**.
-            You need Windows 10/11 (64-bit) and a Claude and/or ChatGPT subscription; the app helps you install Claude Code or Codex and sign in.
+            You need Windows 10/11 (64-bit).
+
+            ### Linux (64-bit, X11 desktop)
+            - **DZA-OS-Agent-Linux.AppImage** — runs on most distributions and **updates itself automatically**: `chmod +x DZA-OS-Agent-Linux.AppImage && ./DZA-OS-Agent-Linux.AppImage`
+            - **DZA-OS-Agent-Linux.deb** — for Debian / Ubuntu: `sudo apt install ./DZA-OS-Agent-Linux.deb` (does not self-update).
+
+            You also need a Claude and/or ChatGPT subscription; the app helps you install Claude Code or Codex and sign in.
           files: |
             release/DZA-OS-Agent-Setup.exe
             release/DZA-OS-Agent-Setup.exe.blockmap
             release/DZA-OS-Agent-Portable.exe
             release/latest.yml
+            release/DZA-OS-Agent-Linux.AppImage
+            release/DZA-OS-Agent-Linux.deb
+            release/latest-linux.yml

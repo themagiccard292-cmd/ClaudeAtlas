@@ -4,6 +4,7 @@ import { client } from '../lib/backend'
 import { useStore } from '../store'
 import type { AgentInfo, Provider } from '../types'
 import { Button, Modal, Toggle, cx } from './ui'
+import { LOGIN_LABEL } from '../lib/platform'
 
 function Seg<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: Array<[T, string]>; label: string }) {
   return (
@@ -57,7 +58,7 @@ export function AgentDialog() {
               <input type="number" min={1} max={1440} aria-label="Minutes between runs" value={f.interval_min ?? 30} onChange={(e) => set({ interval_min: Number(e.target.value) })} className="selectable h-9 w-24 rounded-xl border border-line bg-card px-3 outline-none focus:border-accent" /> minutes
             </label>
           )}
-          <p className="mt-1.5 text-[12px] text-muted">“Always on” means it wakes by itself while DZA OS Agent is running (turn on “Start with Windows” in Settings to keep it going). It only uses your AI plan while it is actually working.</p>
+          <p className="mt-1.5 text-[12px] text-muted">“Always on” means it wakes by itself while DZA OS Agent is running (turn on “{LOGIN_LABEL}” in Settings to keep it going). It only uses your AI plan while it is actually working.</p>
         </div>
         <div className="rounded-xl border border-line p-3">
           <div className="flex items-center justify-between text-[13px] font-medium">Its own web browser <Toggle label="Own browser" checked={!!f.browser} onChange={(v) => set({ browser: v })} /></div>

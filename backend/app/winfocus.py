@@ -9,6 +9,10 @@ import sys
 
 
 def foreground() -> int | None:
+    if sys.platform.startswith("linux"):
+        from . import xwin
+
+        return xwin.active_window()
     if sys.platform != "win32":
         return None
     import ctypes
@@ -17,6 +21,11 @@ def foreground() -> int | None:
 
 
 def restore(hwnd: int | None) -> None:
+    if sys.platform.startswith("linux") and hwnd:
+        from . import xwin
+
+        xwin.activate(hwnd)
+        return
     if sys.platform != "win32" or not hwnd:
         return
     import ctypes

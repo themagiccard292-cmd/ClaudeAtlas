@@ -27,7 +27,7 @@ from .procutil import run_quiet
 log = logging.getLogger("codex_cli")
 
 TOKEN_ENV = "DZA_OSAGENT_MCP_TOKEN"  # the child-only variable that carries the MCP bearer token (never on the command line)
-INSTALL_COMMAND = "irm https://chatgpt.com/codex/install.ps1 | iex"
+INSTALL_COMMAND = "irm https://chatgpt.com/codex/install.ps1 | iex" if sys.platform == "win32" else 'npm install -g --prefix "$HOME/.local" @openai/codex'
 INSTALL_GUIDE_URL = "https://developers.openai.com/codex/cli"
 
 # Variables that would make Codex bill an API account / another provider instead of the ChatGPT plan.
@@ -179,6 +179,8 @@ class CodexManager(CliManager):
         return [info.path, "logout"]
 
     def _install_default(self) -> list[str]:
+        if sys.platform != "win32":  # needs Node.js/npm; installs into ~/.local/bin (no root needed), which find_codex searches
+            return ["bash", "-lc", INSTALL_COMMAND]
         return ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", INSTALL_COMMAND]
 
     def auth_event(self, a: AuthInfo) -> dict:

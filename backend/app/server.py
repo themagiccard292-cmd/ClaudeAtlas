@@ -7,6 +7,7 @@ import contextlib
 import hmac
 import json
 import logging
+import os
 import sys
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -134,9 +135,13 @@ def create_services(data_dir: Path, *, ws_token: str, mcp_token: str, drivers: D
         try:
             from .screen import MssScreenDriver
 
+            if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
+                raise RuntimeError("no X11 display found - screen control needs a desktop session (log in with an X11 session; Wayland is not supported)")
+            if sys.platform not in ("win32", "linux"):
+                raise RuntimeError("screen capture is only supported on Windows and Linux (X11)")
             screen_driver = MssScreenDriver()
-            if sys.platform != "win32":
-                raise RuntimeError("screen capture is only supported on Windows")
+            if os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland":
+                os_errors.append("Wayland session detected: screenshots and mouse/keyboard control may not work. Log out and choose an X11 session for full control.")
         except Exception as e:  # noqa: BLE001
             log.error("screen capture unavailable: %s", e)
             os_errors.append(f"Screen capture unavailable: {e}")

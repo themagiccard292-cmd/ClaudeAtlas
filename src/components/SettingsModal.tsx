@@ -10,6 +10,7 @@ import type { Settings } from '../types'
 import { DiagnosticsPanel } from './Diagnostics'
 import { ProviderCard } from './ProviderCard'
 import { Badge, Button, Modal, Toggle, cx } from './ui'
+import { LOGIN_LABEL, OS_NAME } from '../lib/platform'
 
 const TABS = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
@@ -85,7 +86,7 @@ function ColorChoice({ value, onChange, presets, label }: { value: string; onCha
 function AutoLaunch() {
   const [on, setOn] = useState(false)
   useEffect(() => { void window.api?.getAutoLaunch().then(setOn) }, [])
-  return <Toggle label="Start with Windows" checked={on} onChange={(v) => void window.api?.setAutoLaunch(v).then(setOn)} />
+  return <Toggle label={LOGIN_LABEL} checked={on} onChange={(v) => void window.api?.setAutoLaunch(v).then(setOn)} />
 }
 
 function UpdateControl() {
@@ -160,10 +161,10 @@ export function SettingsModal() {
               <Row title="Live view quality">
                 <Select label="Live width" value={settings.live_width} onChange={(v) => set({ live_width: v })} options={[[640, 'Low (640 px)'], [960, 'Medium (960 px)'], [1280, 'High (1280 px)'], [1920, 'Full (1920 px)']]} />
               </Row>
-              <Row title="Desktop notifications" hint="A Windows notification when the AI finishes, needs your approval or a scheduled task starts — shown only while this window is in the background.">
+              <Row title="Desktop notifications" hint={`A ${OS_NAME} notification when the AI finishes, needs your approval or a scheduled task starts — shown only while this window is in the background.`}>
                 <Toggle label="Desktop notifications" checked={settings.notifications} onChange={(v) => set({ notifications: v })} />
               </Row>
-              <Row title="Start with Windows" hint="Open DZA OS Agent automatically when you sign in to Windows (installed version).">
+              <Row title={LOGIN_LABEL} hint={`Open DZA OS Agent automatically when you sign in to ${OS_NAME} (installed version).`}>
                 <AutoLaunch />
               </Row>
               <Row title="Minimize this window while the AI works" hint="Smart: it only steps aside when it is covering most of your screen. The Mini-HUD stays available either way.">
@@ -177,7 +178,7 @@ export function SettingsModal() {
 
           {tab === 'appearance' && (
             <>
-              <Row title="Theme" hint="Light, dark, or follow Windows.">
+              <Row title="Theme" hint={`Light, dark, or follow ${OS_NAME}.`}>
                 <Segmented label="Theme" value={settings.theme} onChange={(v) => set({ theme: v })} options={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]} />
               </Row>
               <Row title="Accent colour" hint="Buttons, highlights and the mini-HUD.">
@@ -338,7 +339,7 @@ export function SettingsModal() {
                 <UpdateControl />
               </div>
               <DiagnosticsPanel />
-              <p className="text-muted">Operates Windows through the official Claude Code and OpenAI Codex apps, signed in with your own Claude and/or ChatGPT subscription. OS control (mouse, keyboard, screen, UI Automation, PowerShell) runs locally in a sidecar process and is exposed to Claude Code over a private, token-protected local MCP bridge.</p>
+              <p className="text-muted">Operates {OS_NAME === 'Linux' ? 'your Linux desktop (X11)' : 'Windows'} through the official Claude Code and OpenAI Codex apps, signed in with your own Claude and/or ChatGPT subscription. OS control (mouse, keyboard, screen, UI Automation on Windows, PowerShell on Windows / bash on Linux) runs locally in a sidecar process and is exposed to Claude Code over a private, token-protected local MCP bridge.</p>
               <div className="rounded-xl border border-line bg-card p-3 font-mono text-[12px] text-muted">
                 screen: {ready?.screen.width}×{ready?.screen.height} → screenshots {ready?.screen.shot_width}×{ready?.screen.shot_height}
                 <br />UI Automation: {ready?.uia ? 'available' : 'unavailable'} · speech recognition: {ready?.stt ? 'available' : 'unavailable'}
