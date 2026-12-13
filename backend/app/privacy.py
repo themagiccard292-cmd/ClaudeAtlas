@@ -141,7 +141,7 @@ _PS_BLOCK = [
     (r"(?i)\bOutlook\.Application\b|\bGet-MailMessage\b|\.pst\b|\.ost\b", "reads e-mail"),
 ]
 _PS_BLOCK += [
-    (r"(?:DZA|Claude) ?OS ?Agent|ClaudeOSAgent|DZAOSAgent", "touches this app's own data folder (settings, chats, tokens)"),
+    (r"(?:DZA|Claude) ?OS ?Agent|ClaudeOSAgent|DZAOSAgent|\bcloud\.json\b", "touches this app's own data folder (settings, chats, tokens)"),
     (r"\.codex\b|\bauth\.json\b", "touches the ChatGPT/Codex sign-in folder (it holds access tokens)"),
     (r"\$env:\s*(?:CLAUDE|ANTHROPIC|OPENAI|CODEX|DZA)|\[Environment\]::GetEnvironmentVariable|\[Environment\]::GetEnvironmentVariables", "reads environment secrets"),
     (r"(?:Set-Content|Add-Content|Out-File|WriteAllText|WriteAllBytes|Clear-Content|\bsc\b|>>?)[^\n]*(?:AppData|\$env:APPDATA|%APPDATA%)", "writes into AppData (where app settings live)"),

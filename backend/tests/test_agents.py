@@ -5,7 +5,6 @@ import asyncio
 import json
 import os
 import stat
-import sys
 import time
 
 import pytest

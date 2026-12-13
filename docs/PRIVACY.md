@@ -1,8 +1,8 @@
 # Privacy Policy
 
-**DZA OS Agent** — by DZA devs · Last updated: 9 December 2026
+**DZA OS Agent** — by DZA devs · Last updated: 13 December 2026
 
-This policy explains what DZA OS Agent ("the app", "we") does with your information. The short version: **the app runs on your PC, has no accounts, no analytics and no servers of ours, and never sees your Claude or ChatGPT password or tokens.** Everything it does send out goes to the services listed below, and only to make a feature you use work.
+This policy explains what DZA OS Agent ("the app", "we") does with your information. The short version: **the app runs on your PC, needs no account, has no analytics, and never sees your Claude or ChatGPT password or tokens.** An optional DZA account (section 4a) exists only if you choose to sign in with Google. Everything the app sends out goes to the services listed below, and only to make a feature you use work.
 
 ## 1. Who we are
 
@@ -35,11 +35,30 @@ We do not receive any of this. You can delete a chat (and its screenshots) from 
 
 **Voice recording stays on your PC.** Speech recognition runs locally (faster-whisper); your microphone audio is not uploaded.
 
-We do not run any server that receives data from the app, and the app contains no advertising, tracking or analytics.
+We do not run any server of our own that receives data from the app, and the app contains no advertising, tracking or analytics. The only exception is the optional account described in section 4a, which uses a hosted database service (Supabase) and only if you sign in.
 
 ## 4. Your Claude and ChatGPT accounts
 
 You sign in through Anthropic's or OpenAI's own sign-in flow in your browser. **The app never sees or stores your passwords, cookies or access tokens**, and it does not use an API key. Whether your accounts can be used this way is governed by Anthropic's and OpenAI's terms (see our Terms & Conditions). When you switch a chat from one AI to the other, the earlier messages of that chat are sent to the AI you switched to, so it can continue the conversation.
+
+## 4a. The optional DZA account (only if you sign in)
+
+You never have to sign in. If you do (**Sign in with Google** in the cloud-icon account menu), the app uses **Supabase** (a hosted database and sign-in service, acting on our behalf) and **Google** (for the sign-in itself). Google sees that you signed in to "DZA OS Agent via Supabase"; the app never receives your Google password.
+
+**What is stored on the account server**
+
+- your Google account's **e-mail address and display name**, and the sign-in session that keeps you signed in;
+- for each computer you link: its **name**, operating system, a **public encryption key**, whether it is set to run your agents, and the **time it last checked in**;
+- each **account agent's definition in plain text**: its name, its job description (the instructions you wrote), schedule, mode, which of your computers it may use, and a short status (last run time, run count). Do not put secrets in an agent's instructions;
+- **encrypted messages** between your computers. These are stored only until the receiving computer picks them up (and deleted by a clean-up job after 15 minutes at the latest). The server can see **that** a message was sent, between which two of your computers and when, and its size, but **not its content**.
+
+**What is NOT readable by the server or by us.** Commands and their output, screenshots, mouse and keyboard actions, agent logs and memory, and notifications travel only inside messages that are encrypted on one of your computers and decrypted on another (X25519 key agreement and AES-256-GCM). Private keys never leave the computer that made them. A computer only accepts messages from computers you approved on that computer by comparing a short security code.
+
+**Control of your computers by your agents.** Letting your other computers run commands, or see and control the screen, mouse and keyboard, is **off by default on every computer** and is switched on separately, on the computer to be controlled, by its owner. A visible banner shows when another computer is using this one, and Esc twice, Ctrl+Shift+Esc or the banner's Stop button cut it off and switch it back off. Everything such an action does is subject to the same Privacy Guard and approval rules as the rest of the app, and risky actions ask the person at the controlled computer.
+
+**Who can see your account data.** Row-level security means one signed-in user can only read or change their own rows. Supabase, as our hosting provider, and the people who administer our Supabase project technically have access to the stored data described above (not to message contents or private keys, which are not stored there). Anyone who can sign in to your Google account can see your account's rows, but cannot make one of your computers do something unless it was approved on that computer.
+
+**Your choices.** Sign out in the account menu (this removes the account's permissions and agents from that computer); remove a computer from the device list; delete an account agent. To have your account's data deleted completely, remove your computers and agents in the app and open an issue (see Contact) asking for deletion. The free hosting plan may pause the account service after a period of inactivity; the rest of the app is unaffected.
 
 ## 5. Privacy Guard (sensitive information)
 
@@ -49,7 +68,7 @@ By default the app tries to keep sensitive material away from the AI (Claude or 
 
 ## 6. Local network use
 
-The app's engine listens only on your own computer (127.0.0.1) and requires a secret token that is generated each time the app starts, so other programs and websites cannot control it.
+The app's engine listens only on your own computer (127.0.0.1) and requires a secret token that is generated each time the app starts, so other programs and websites cannot control it. While you sign in with Google, the engine briefly accepts the sign-in answer on a loopback address; it can only complete a sign-in that the app itself started.
 
 ## 7. Diagnostics you choose to share
 
@@ -61,7 +80,7 @@ Settings → About → **Copy diagnostics** builds a report only when you press 
 - Turn **Privacy Guard**, **Speak replies**, **Desktop notifications** and **Start with Windows / Start at login** on or off in Settings.
 - Delete any chat, workflow or schedule.
 - Stop the AI at any moment with the STOP button or by pressing Esc twice.
-- Delete the data folder, and uninstall the app, to remove everything we store.
+- Delete the data folder, and uninstall the app, to remove everything stored on your PC (account data on the account server is removed as described in section 4a).
 
 ## 9. Children
 

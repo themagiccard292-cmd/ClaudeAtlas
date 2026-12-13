@@ -1,6 +1,7 @@
-import { Bell, Bot, Bug, Clock, Globe, Laptop, MessageSquare, OctagonX, Pause, Play, Plus, Server, Square, Trash2, Wrench } from 'lucide-react'
+import { Bell, Bot, Bug, Clock, Cloud, Globe, Laptop, MessageSquare, OctagonX, Pause, Play, Plus, Server, Square, Trash2, Wrench } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { client } from '../lib/backend'
+import { agentApi, localCopyId, useAllAgents } from '../lib/agentApi'
 import { PROVIDERS } from '../lib/providers'
 import { useStore } from '../store'
 import type { AgentInfo, AgentLogEntry } from '../types'
@@ -64,18 +65,19 @@ function AgentCard({ a }: { a: AgentInfo }) {
       <div className="mt-3 flex items-center gap-2 text-[12px] text-muted">
         {a.browser && <span title="Has its own web browser" className="flex items-center gap-1"><Globe size={13} /> Browser</span>}
         {a.computers.length > 0 && <span title="Can use computers" className="flex items-center gap-1"><Laptop size={13} /> {a.computers.length}</span>}
+        {a.account && <span title={`Account agent — runs on ${a.account.host_name}`} className="flex items-center gap-1"><Cloud size={13} /> {a.account.mine ? 'This computer' : a.account.host_name}{!a.account.mine && !a.account.host_online && <span className="text-warn"> (offline)</span>}</span>}
         <span className="ml-auto truncate">{nextText(a)}</span>
       </div>
       <div className="mt-3 flex items-center gap-2">
-        {a.running ? <Button size="sm" variant="danger" onClick={() => client.send({ type: 'agents.stop', id: a.id })}><Square size={13} fill="currentColor" /> Stop</Button> : <Button size="sm" onClick={() => client.send({ type: 'agents.run', id: a.id })}><Play size={13} /> Run now</Button>}
-        <span className="ml-auto flex items-center gap-2 text-[12px] text-muted">{a.enabled ? 'On' : 'Off'}<Toggle label={`${a.name} enabled`} checked={a.enabled} onChange={(v) => client.send({ type: 'agents.save', ...a, enabled: v })} /></span>
+        {a.running ? <Button size="sm" variant="danger" onClick={() => agentApi.stop(a)}><Square size={13} fill="currentColor" /> Stop</Button> : <Button size="sm" onClick={() => agentApi.run(a)}><Play size={13} /> Run now</Button>}
+        <span className="ml-auto flex items-center gap-2 text-[12px] text-muted">{a.enabled ? 'On' : 'Off'}<Toggle label={`${a.name} enabled`} checked={a.enabled} onChange={(v) => agentApi.setEnabled(a, v)} /></span>
       </div>
     </div>
   )
 }
 
 function Overview() {
-  const agents = useStore((s) => s.agents)
+  const agents = useAllAgents()
   const paused = useStore((s) => s.agentsPaused)
   const setUi = useStore((s) => s.setUi)
   const running = agents.filter((a) => a.running).length
@@ -138,20 +140,27 @@ function LogRow({ e }: { e: AgentLogEntry }) {
 function Detail({ a }: { a: AgentInfo }) {
   const setUi = useStore((s) => s.setUi)
   const log = useStore((s) => s.agentLogs[a.id]) ?? []
+  const acct = a.account
   const memory = useStore((s) => s.agentMemory[a.id]) ?? ''
   const browserReady = useStore((s) => s.browserReady)
   const computers = useStore((s) => s.computers)
+  const account = useStore((s) => s.account)
   const [tab, setTab] = useState<'activity' | 'memory' | 'about'>('activity')
   const [msg, setMsg] = useState('')
   const [mem, setMem] = useState(memory)
   const end = useRef<HTMLDivElement>(null)
   const st = agentStatus(a)
-  useEffect(() => { client.send({ type: 'agents.log', id: a.id }) }, [a.id])
+  useEffect(() => { agentApi.loadLog(a) }, [a.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!acct || acct.mine) return // this computer's own agents stream their log live; another computer's is fetched through the account
+    const t = setInterval(() => agentApi.loadLog(a), 8000)
+    return () => clearInterval(t)
+  }, [a.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setMem(memory), [memory])
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [log.length, tab])
   const send = () => {
     if (!msg.trim()) return
-    client.send({ type: 'agents.message', id: a.id, text: msg.trim() })
+    agentApi.message(a, msg.trim())
     setMsg('')
   }
   return (
@@ -164,11 +173,13 @@ function Detail({ a }: { a: AgentInfo }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2"><h1 className="truncate font-serif text-[24px] font-medium leading-tight">{a.name}</h1><AiBadge provider={a.provider} /></div>
           <div className={cx('flex items-center gap-1.5 text-[13px]', toneText(st.tone))}><span className={cx('h-2 w-2 rounded-full', dot(st.tone))} />{st.label}<span className="text-muted">· {nextText(a) || 'off'} · last run {ago(a.last_run)}</span></div>
+          {acct && <div className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-muted"><Cloud size={13} /> Account agent — runs on <b className="text-ink">{acct.mine ? 'this computer' : acct.host_name}</b>{!acct.mine && !acct.host_online && <span className="text-warn">· that computer is offline, so it can’t work or answer right now</span>}</div>}
+          {acct?.warning && <div className="mt-1 rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12.5px] text-warn" data-testid="agent-warning">The last change was <b>not applied</b> on {acct.mine ? 'this computer' : acct.host_name}: {acct.warning}. It keeps working as you last approved it. Open the account menu to approve that computer, or edit the agent again from a computer you approved.</div>}
         </div>
-        {a.running ? <Button variant="danger" onClick={() => client.send({ type: 'agents.stop', id: a.id })}><Square size={14} fill="currentColor" /> Stop</Button> : <Button variant="primary" onClick={() => client.send({ type: 'agents.run', id: a.id })}><Play size={14} /> Run now</Button>}
-        <Button disabled={!a.browser || !browserReady} title={!a.browser ? 'This agent has no browser' : 'Show this agent’s own browser window (to watch it, or to sign in to a site yourself)'} onClick={() => client.send({ type: 'agents.browser', id: a.id })}><Globe size={14} /> Open browser</Button>
+        {a.running ? <Button variant="danger" onClick={() => agentApi.stop(a)}><Square size={14} fill="currentColor" /> Stop</Button> : <Button variant="primary" onClick={() => agentApi.run(a)}><Play size={14} /> Run now</Button>}
+        <Button disabled={!a.browser || !browserReady || (!!acct && !acct.mine)} title={!a.browser ? 'This agent has no browser' : acct && !acct.mine ? `Its browser lives on ${acct.host_name} — open it there` : 'Show this agent’s own browser window (to watch it, or to sign in to a site yourself)'} onClick={() => client.send({ type: 'agents.browser', id: localCopyId(a) })}><Globe size={14} /> Open browser</Button>
         <Button onClick={() => setUi({ agentDraft: a })}>Edit</Button>
-        <IconButton label="Delete agent" onClick={() => { if (window.confirm(`Delete “${a.name}”? Its memory, history and browser (cookies, sign-ins) are erased.`)) { client.send({ type: 'agents.delete', id: a.id }); setUi({ agentId: null }) } }}><Trash2 size={16} /></IconButton>
+        <IconButton label="Delete agent" onClick={() => { if (window.confirm(`Delete “${a.name}”? Its memory, history and browser (cookies, sign-ins) are erased.`)) { agentApi.remove(a); setUi({ agentId: null }) } }}><Trash2 size={16} /></IconButton>
       </div>
       <div role="tablist" className="mt-4 flex gap-1 border-b border-line">
         {(['activity', 'memory', 'about'] as const).map((t) => (
@@ -185,9 +196,9 @@ function Detail({ a }: { a: AgentInfo }) {
         )}
         {tab === 'memory' && (
           <div className="py-3">
-            <p className="mb-2 text-[12.5px] text-muted">What this agent remembers between runs. You can edit it.</p>
-            <textarea aria-label="Memory" value={mem} onChange={(e) => setMem(e.target.value)} rows={12} className="selectable w-full resize-y rounded-xl border border-line bg-card p-3 font-mono text-[12.5px] outline-none focus:border-accent" />
-            <div className="mt-2 flex gap-2"><Button size="sm" variant="primary" disabled={mem === memory} onClick={() => client.send({ type: 'agents.memory', id: a.id, text: mem })}>Save memory</Button><Button size="sm" onClick={() => { setMem(''); client.send({ type: 'agents.memory', id: a.id, text: '' }) }}>Clear</Button></div>
+            <p className="mb-2 text-[12.5px] text-muted">{acct && !acct.mine ? `What this agent remembers between runs (it lives on ${acct.host_name}, so it can only be read here).` : 'What this agent remembers between runs. You can edit it.'}</p>
+            <textarea aria-label="Memory" value={mem} readOnly={!!acct && !acct.mine} onChange={(e) => setMem(e.target.value)} rows={12} className="selectable w-full resize-y rounded-xl border border-line bg-card p-3 font-mono text-[12.5px] outline-none focus:border-accent" />
+            <div className="mt-2 flex gap-2">{(!acct || acct.mine) && <><Button size="sm" variant="primary" disabled={mem === memory} onClick={() => client.send({ type: 'agents.memory', id: localCopyId(a), text: mem })}>Save memory</Button><Button size="sm" onClick={() => { setMem(''); client.send({ type: 'agents.memory', id: localCopyId(a), text: '' }) }}>Clear</Button></>}</div>
           </div>
         )}
         {tab === 'about' && (
@@ -197,7 +208,7 @@ function Detail({ a }: { a: AgentInfo }) {
               <div className="rounded-xl bg-card p-3"><div className="text-[12px] text-muted">When it runs</div>{a.mode === 'schedule' ? `Every ${a.interval_min} minutes` : a.mode === 'standby' ? 'Only when you message it' : 'Once'}</div>
               <div className="rounded-xl bg-card p-3"><div className="text-[12px] text-muted">Approvals</div>{a.autonomy === 'ask_all' ? 'Asks before every command' : 'Asks before risky actions'} <span className="text-muted">(always for risky ones)</span></div>
               <div className="rounded-xl bg-card p-3"><div className="text-[12px] text-muted">Browser</div>{a.browser ? 'Own private browser' : 'None'}</div>
-              <div className="rounded-xl bg-card p-3"><div className="text-[12px] text-muted">Computers</div>{a.computers.length ? a.computers.map((id) => computers.find((c) => c.id === id)?.name ?? id).join(', ') : 'None'}</div>
+              <div className="rounded-xl bg-card p-3"><div className="text-[12px] text-muted">Computers</div>{a.computers.length ? a.computers.map((id) => (id.startsWith('dev:') ? account?.devices.find((d) => d.id === id.slice(4))?.name ?? 'a linked computer' : computers.find((c) => c.id === id)?.name ?? id)).join(', ') : 'None'}</div>
             </div>
           </div>
         )}
@@ -211,7 +222,7 @@ function Detail({ a }: { a: AgentInfo }) {
 }
 
 export function AgentsView() {
-  const agents = useStore((s) => s.agents)
+  const agents = useAllAgents()
   const id = useStore((s) => s.ui.agentId)
   const a = agents.find((x) => x.id === id)
   return a ? <Detail key={a.id} a={a} /> : <Overview />

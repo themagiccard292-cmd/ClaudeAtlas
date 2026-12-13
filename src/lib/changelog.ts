@@ -7,6 +7,17 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '4.0.0',
+    title: 'Accounts — your computers, working together',
+    items: [
+      'New optional DZA account (cloud icon in the sidebar): sign in with Google to link your computers. You never have to — everything still works without an account.',
+      'Create an agent on any linked computer and let ONE computer run it. Every computer of your account can see it, message it, change it and read its activity.',
+      'Agents can now use your other computers: run commands there and — if you switch it on on that computer — see the screen and use its mouse and keyboard. Each computer decides for itself; both are OFF until you turn them on, and Esc twice cuts it off.',
+      'Messages between your computers are end-to-end encrypted, and a new computer must be approved (by matching codes) before it can talk to yours.',
+      'Bug fixes and reliability improvements.',
+    ],
+  },
+  {
     version: '3.1.0',
     title: 'Now on Linux',
     items: [

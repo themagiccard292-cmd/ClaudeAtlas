@@ -21,18 +21,27 @@ export function AgentDialog() {
   const draft = useStore((s) => s.ui.agentDraft)
   const setUi = useStore((s) => s.setUi)
   const computers = useStore((s) => s.computers)
+  const account = useStore((s) => s.account)
   const ready = useStore(useShallow((s) => ({ claude: !!s.auth?.subscription_ok, chatgpt: !!s.codex?.subscription_ok })))
   const defaultProvider = useStore((s) => s.settings.provider)
+  const [where, setWhere] = useState<'local' | 'account'>(() => (draft?.account ? 'account' : 'local'))
+  const [host, setHost] = useState<string>(() => draft?.account?.host ?? account?.device_id ?? '')
   const [f, setF] = useState<Partial<AgentInfo>>(() => ({ name: '', role: '', provider: defaultProvider, mode: 'standby', interval_min: 30, enabled: true, browser: true, computers: [], autonomy: 'ask_risky', ...draft }))
   if (!draft) return null
   const editing = !!draft.id
+  const signedIn = !!account?.signed_in
+  const isAccount = signedIn && where === 'account'
+  const devices = account?.devices ?? []
+  const linked = devices.filter((d) => !d.is_self)
   const close = () => setUi({ agentDraft: null })
   const set = (p: Partial<AgentInfo>) => setF((cur) => ({ ...cur, ...p }))
   const toggleComputer = (id: string) => set({ computers: (f.computers ?? []).includes(id) ? (f.computers ?? []).filter((c) => c !== id) : [...(f.computers ?? []), id] })
   const valid = !!f.name?.trim() && !!f.role?.trim()
   const save = () => {
     if (!valid) return
-    client.send({ type: 'agents.save', id: draft.id, name: f.name?.trim(), role: f.role?.trim(), provider: f.provider, mode: f.mode, interval_min: Number(f.interval_min) || 30, enabled: f.enabled, browser: f.browser, computers: f.computers, autonomy: f.autonomy })
+    const body = { name: f.name?.trim(), role: f.role?.trim(), provider: f.provider, mode: f.mode, interval_min: Number(f.interval_min) || 30, enabled: f.enabled, browser: f.browser, computers: f.computers, autonomy: f.autonomy }
+    if (isAccount) client.send({ type: 'cloud.agents.save', id: draft.account?.row, host, ...body, computers: (f.computers ?? []).filter((c) => c.startsWith('dev:')) })
+    else client.send({ type: 'agents.save', id: draft.id, ...body })
     close()
   }
   const hasLocal = (f.computers ?? []).includes('local')
@@ -64,14 +73,34 @@ export function AgentDialog() {
           <div className="flex items-center justify-between text-[13px] font-medium">Its own web browser <Toggle label="Own browser" checked={!!f.browser} onChange={(v) => set({ browser: v })} /></div>
           <p className="mt-1 text-[12px] text-muted">A private browser window with its own cookies — nothing shared with your browser or other agents. It can’t sign in or type passwords: you sign in yourself once (Open browser), and the agent reuses the session.</p>
         </div>
+        {signedIn && (
+          <div className="rounded-xl border border-line p-3">
+            <div className="mb-1 text-[13px] font-medium">Where does it live?</div>
+            <Seg<'local' | 'account'> label="Where" value={where} onChange={(v) => { if (!editing) setWhere(v) }} options={[['local', 'Only on this computer'], ['account', 'My account (any computer)']]} />
+            {editing && <p className="mt-1 text-[12px] text-muted">An agent can’t be moved between “only this computer” and “my account” — create a new one instead.</p>}
+            {isAccount && (
+              <label className="mt-2 block text-[13px] font-medium">Which computer runs it
+                <select aria-label="Computer that runs this agent" value={host} onChange={(e) => setHost(e.target.value)} className="no-drag mt-1 h-9 w-full rounded-xl border border-line bg-card px-3 text-[13.5px] outline-none focus:border-accent">
+                  {devices.map((d) => <option key={d.id} value={d.id}>{d.name}{d.is_self ? ' (this computer)' : ''}{d.online ? '' : ' — offline'}{d.runs_agents ? '' : ' — hosting is off'}</option>)}
+                </select>
+                {devices.find((d) => d.id === host && !d.runs_agents) && <span className="mt-1 block text-[12px] font-normal text-warn">That computer isn’t set to run account agents yet — open DZA account on it and switch on “Run my account’s agents here”.</span>}
+                <span className="mt-1 block text-[12px] font-normal text-muted">Only that computer runs the agent (and uses your AI plan there). Every computer of your account can see it, message it and change it.</span>
+              </label>
+            )}
+          </div>
+        )}
         <div className="rounded-xl border border-line p-3">
           <div className="text-[13px] font-medium">Computers it may use</div>
           <div className="mt-2 space-y-1.5">
-            {computers.map((c) => (
+            {!isAccount && computers.map((c) => (
               <label key={c.id} className="flex items-center gap-2.5 text-[13px]"><input type="checkbox" checked={(f.computers ?? []).includes(c.id)} onChange={() => toggleComputer(c.id)} className="h-4 w-4 accent-[var(--c-accent)]" /> {c.name} <span className="text-muted">{c.kind === 'local' ? '(runs PowerShell here)' : `(${c.user ? c.user + '@' : ''}${c.host})`}</span></label>
             ))}
+            {signedIn && (isAccount ? devices.filter((d) => d.id !== host) : linked).map((d) => (
+              <label key={d.id} className="flex items-center gap-2.5 text-[13px]"><input type="checkbox" checked={(f.computers ?? []).includes('dev:' + d.id)} onChange={() => toggleComputer('dev:' + d.id)} className="h-4 w-4 accent-[var(--c-accent)]" /> {d.name} <span className="text-muted">(linked computer · {d.os}{d.online ? '' : ', offline'}{!isAccount && d.trust !== 'trusted' ? ', not approved here yet' : ''})</span></label>
+            ))}
           </div>
-          <button type="button" className="no-drag mt-2 text-[12.5px] text-accent underline underline-offset-2" onClick={() => setUi({ computersOpen: true })}>Add or manage computers</button>
+          {!isAccount && <button type="button" className="no-drag mt-2 text-[12.5px] text-accent underline underline-offset-2" onClick={() => setUi({ computersOpen: true })}>Add or manage computers</button>}
+          {(f.computers ?? []).some((c) => c.startsWith('dev:')) && <p className="mt-2 rounded-lg bg-soft p-2 text-[12px] leading-relaxed text-muted">Linked computers: the agent can run commands there and — if that computer’s owner switched it on — see its screen and use its mouse and keyboard. Each computer decides this for itself, and its owner can stop it any time.</p>}
           {(f.computers ?? []).length > 0 && (
             <div className="mt-3">
               <div className="mb-1 text-[12.5px] font-medium">Approvals for commands</div>

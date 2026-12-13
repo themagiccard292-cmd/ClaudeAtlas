@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { BackendEvent, ConnState } from './lib/backend'
-import type { AgentInfo, AgentLogEntry, Computer, ContextInfo, Provider, UpdateStatus, AgentState, Approval, AuthStatus, BackendInfo, Chat, ChatMeta, Item, ReadyInfo, Schedule, Settings, Toast, VoiceMode, Workflow } from './types'
+import type { AccountState, AgentInfo, AgentLogEntry, Computer, ContextInfo, Provider, UpdateStatus, AgentState, Approval, AuthStatus, BackendInfo, Chat, ChatMeta, Item, ReadyInfo, Schedule, Settings, Toast, VoiceMode, Workflow } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
@@ -65,6 +65,9 @@ interface State {
   runProvider: Provider | null
   context: Partial<Record<Provider, ContextInfo>>
   agents: AgentInfo[]
+  account: AccountState | null
+  accountAgents: AgentInfo[]
+  remoteActive: { device: string; what: string; ts: number } | null
   agentsPaused: boolean
   browserReady: boolean
   computers: Computer[]
@@ -83,7 +86,7 @@ interface State {
   voice: { mode: VoiceMode; level: number; micError: string; lastTranscript: string; modelState: 'idle' | 'loading' | 'ready' | 'error'; modelMessage: string }
   hud: { status: string; steps: number }
   toasts: Toast[]
-  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; view: 'chats' | 'agents'; agentId: string | null; agentDraft: Partial<AgentInfo> | null; computersOpen: boolean; palette: boolean; scheduleFor: string | null; legal: 'privacy' | 'terms' | null; composeProvider: Provider | null }
+  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; view: 'chats' | 'agents'; agentId: string | null; agentDraft: Partial<AgentInfo> | null; computersOpen: boolean; accountOpen: boolean; palette: boolean; scheduleFor: string | null; legal: 'privacy' | 'terms' | null; composeProvider: Provider | null }
 
   setUpdate(u: UpdateStatus): void
   setConn(c: ConnState): void
@@ -98,6 +101,53 @@ interface State {
 
 let toastSeq = 1
 
+/** What the backend sends for one account agent (definition + last status pushed by the computer that runs it). */
+interface AccountAgentRow {
+  id: string
+  host_device: string | null
+  host_name: string
+  host_online: boolean
+  mine: boolean
+  warning?: string
+  name: string
+  role: string
+  provider: Provider
+  mode: AgentInfo['mode']
+  interval_min: number
+  enabled: boolean
+  browser: boolean
+  computers: string[]
+  autonomy: AgentInfo['autonomy']
+  status: Partial<AgentInfo> & { running?: boolean; phase?: string }
+}
+
+export const toAccountAgent = (r: AccountAgentRow): AgentInfo => ({
+  id: `cloud:${r.id}`,
+  name: r.name,
+  role: r.role,
+  provider: r.provider,
+  mode: r.mode,
+  interval_min: r.interval_min,
+  enabled: r.enabled && (r.status.fails ?? 0) < 3, // the definition decides; the host only overrides it after repeated failures
+  browser: r.browser,
+  computers: r.computers ?? [],
+  autonomy: r.autonomy,
+  next_run: r.status.next_run ?? null,
+  last_run: r.status.last_run ?? null,
+  last_status: r.status.last_status ?? '',
+  fails: r.status.fails ?? 0,
+  runs: r.status.runs ?? 0,
+  pending: r.status.pending ?? 0,
+  running: !!r.status.running,
+  phase: r.status.phase ?? '',
+  since: null,
+  has_memory: false,
+  account: { row: r.id, host: r.host_device, host_name: r.host_name, host_online: r.host_online, mine: r.mine, warning: r.warning || '' },
+})
+
+/** This computer's own agents plus the account's agents (the local copies of account agents are hidden: the account entry shows them). */
+export const mergeAgents = (local: AgentInfo[], account: AgentInfo[]): AgentInfo[] => [...local.filter((a) => !a.cloud_id), ...account]
+
 export const useStore = create<State>((set, get) => ({
   conn: 'connecting',
   backend: null,
@@ -110,6 +160,9 @@ export const useStore = create<State>((set, get) => ({
   runProvider: null,
   context: {},
   agents: [],
+  account: null,
+  accountAgents: [],
+  remoteActive: null,
   agentsPaused: false,
   browserReady: false,
   computers: [],
@@ -128,7 +181,7 @@ export const useStore = create<State>((set, get) => ({
   voice: { mode: 'idle', level: 0, micError: '', lastTranscript: '', modelState: 'idle', modelMessage: '' },
   hud: { status: '', steps: 0 },
   toasts: [],
-  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, view: 'chats', agentId: null, agentDraft: null, computersOpen: false, palette: false, scheduleFor: null, legal: null, composeProvider: null },
+  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, view: 'chats', agentId: null, agentDraft: null, computersOpen: false, accountOpen: false, palette: false, scheduleFor: null, legal: null, composeProvider: null },
 
   setUpdate: (update) => set({ update }),
   setConn: (conn) => set({ conn }),
@@ -229,6 +282,28 @@ export const useStore = create<State>((set, get) => ({
       }
       case 'computers':
         set({ computers: e.computers as Computer[] })
+        break
+      case 'account': {
+        const { type: _t, ...acct } = e
+        const a = acct as unknown as AccountState
+        if (!a.signed_in && s.accountAgents.length) set({ account: a, accountAgents: [] })
+        else set({ account: a })
+        if (s.account?.signed_in && !a.signed_in && a.notice) s.toast(a.notice, 'warn')
+        break
+      }
+      case 'account.agents': {
+        const accountAgents = (e.agents as AccountAgentRow[]).map(toAccountAgent)
+        set({ accountAgents, ui: s.ui.agentId?.startsWith('cloud:') && !accountAgents.some((a) => a.id === s.ui.agentId) ? { ...s.ui, agentId: null } : s.ui })
+        break
+      }
+      case 'account.login.url':
+        void window.api?.openExternal(e.url as string)
+        break
+      case 'cloud.agents.log':
+        set({ agentLogs: { ...s.agentLogs, [`cloud:${e.agent_id as string}`]: e.entries as AgentLogEntry[] }, agentMemory: { ...s.agentMemory, [`cloud:${e.agent_id as string}`]: (e.memory as string) || '' } })
+        break
+      case 'remote.activity':
+        set({ remoteActive: e.ts ? { device: e.device as string, what: e.what as string, ts: Date.now() } : null })
         break
       case 'computers.test':
         set({ computerTests: { ...s.computerTests, [e.id as string]: { ok: !!e.ok, detail: (e.detail as string) || '' } } })
