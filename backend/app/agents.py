@@ -95,7 +95,7 @@ class AgentStore:
         tmp.write_text(json.dumps(items, indent=2), encoding="utf-8")
         os.replace(tmp, self.path)
 
-    def save(self, item: dict, known_computers: set[str], aid: str | None = None) -> dict:
+    def save(self, item: dict, known_computers: set[str], aid: str | None = None, new_id: str | None = None, extra: dict | None = None) -> dict:
         data = _valid(item, known_computers)
         with self._lock:
             items = self.list()
@@ -109,7 +109,7 @@ class AgentStore:
                 if not data["enabled"] or data["mode"] == "standby":
                     cur["next_run"] = None if not data["enabled"] else cur.get("next_run")
             else:
-                cur = {"id": uuid.uuid4().hex[:8], **data, "created": now, "next_run": now if data["enabled"] and data["mode"] != "standby" else None, "last_run": None, "last_status": "", "fails": 0, "runs": 0, "inbox": []}
+                cur = {"id": new_id or uuid.uuid4().hex[:8], **data, **(extra or {}), "created": now, "next_run": now if data["enabled"] and data["mode"] != "standby" else None, "last_run": None, "last_status": "", "fails": 0, "runs": 0, "inbox": []}
                 items.append(cur)
             self._write(items)
             return cur
@@ -242,6 +242,12 @@ TOOLS: dict[str, dict] = {
     "browser_screenshot": {"description": "A screenshot of the current page (use it when the text is not enough, e.g. charts, images, layout).", "inputSchema": _schema({})},
     "run_on_computer": {"description": "Run a shell command on one of YOUR computers (see list_computers). Risky commands wait for the user's approval. Output is returned (truncated).", "inputSchema": _schema({"computer": {"type": "string", "description": "computer id from list_computers"}, "command": {"type": "string"}, "timeout_s": {"type": "number"}}, ["computer", "command"])},
     "list_computers": {"description": "The computers you may use, with their ids.", "inputSchema": _schema({})},
+    "remote_screenshot": {"description": "See the screen of one of YOUR linked computers (id like dev:abc from list_computers). All x,y coordinates for the other remote_* tools are pixel positions in the image this returns.", "inputSchema": _schema({"computer": {"type": "string"}}, ["computer"])},
+    "remote_click": {"description": "Click on a linked computer's screen at (x, y) from its last remote_screenshot. clicks=2 double-click; button=right for a context menu. Returns a new screenshot.", "inputSchema": _schema({"computer": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"}, "button": {"type": "string", "enum": ["left", "right", "middle"]}, "clicks": {"type": "integer", "enum": [1, 2, 3]}}, ["computer", "x", "y"])},
+    "remote_drag": {"description": "Drag with the left button on a linked computer from (from_x, from_y) to (to_x, to_y). Returns a new screenshot.", "inputSchema": _schema({"computer": {"type": "string"}, "from_x": {"type": "number"}, "from_y": {"type": "number"}, "to_x": {"type": "number"}, "to_y": {"type": "number"}}, ["computer", "from_x", "from_y", "to_x", "to_y"])},
+    "remote_type": {"description": "Type text on a linked computer into the focused control (click the field first). Never passwords. Returns a new screenshot.", "inputSchema": _schema({"computer": {"type": "string"}, "text": {"type": "string"}}, ["computer", "text"])},
+    "remote_keys": {"description": "Press a key or chord on a linked computer, e.g. 'enter', 'ctrl+c', 'alt+tab'. Returns a new screenshot.", "inputSchema": _schema({"computer": {"type": "string"}, "keys": {"type": "string"}}, ["computer", "keys"])},
+    "remote_scroll": {"description": "Scroll the mouse wheel on a linked computer. Returns a new screenshot.", "inputSchema": _schema({"computer": {"type": "string"}, "direction": {"type": "string", "enum": ["up", "down", "left", "right"]}, "amount": {"type": "integer"}, "x": {"type": "number"}, "y": {"type": "number"}}, ["computer", "direction"])},
     "remember": {"description": "Save a short note to your memory. It is shown to you at the start of your next run - use it for facts, progress, what to check next time.", "inputSchema": _schema({"note": {"type": "string"}}, ["note"])},
     "recall": {"description": "Read your memory notes.", "inputSchema": _schema({})},
     "notify_user": {"description": "Send the user a message that appears in their Agents inbox (and a desktop notification). Use it for results, questions, and anything they should see.", "inputSchema": _schema({"title": {"type": "string"}, "message": {"type": "string"}}, ["title", "message"])},
@@ -249,15 +255,19 @@ TOOLS: dict[str, dict] = {
     "set_next_run": {"description": "Choose when to wake up next (minutes from now, 1-1440). Use it to check back on something later. Without it you wake on your normal schedule.", "inputSchema": _schema({"minutes": {"type": "number"}}, ["minutes"])},
 }
 _BROWSER_TOOLS = [k for k in TOOLS if k.startswith(B)]
+_REMOTE_TOOLS = [k for k in TOOLS if k.startswith("remote_")]
 _COMPUTER_TOOLS = ["run_on_computer", "list_computers"]
+DEV = "dev:"  # id prefix of a computer linked through the user's account
 
 
 def tool_names_for(agent: dict) -> list[str]:
-    names = [k for k in TOOLS if k not in _BROWSER_TOOLS and k not in _COMPUTER_TOOLS]
+    names = [k for k in TOOLS if k not in _BROWSER_TOOLS and k not in _COMPUTER_TOOLS and k not in _REMOTE_TOOLS]
     if agent.get("browser"):
         names += _BROWSER_TOOLS
     if agent.get("computers"):
         names += _COMPUTER_TOOLS
+    if any(str(c).startswith(DEV) for c in agent.get("computers") or []):
+        names += _REMOTE_TOOLS
     return names
 
 
@@ -336,7 +346,7 @@ class AgentTools:
 
     @staticmethod
     def _brief(name: str, a: dict) -> str:
-        for k in ("url", "command", "text", "key", "title", "summary", "note", "index", "minutes"):
+        for k in ("url", "command", "text", "keys", "key", "title", "summary", "note", "index", "minutes", "direction"):
             if k in a:
                 v = " ".join(str(a[k]).split())
                 return v if len(v) <= 90 else v[:89] + "…"
@@ -408,9 +418,28 @@ class AgentTools:
         return await self._page("screenshot", shot=True)
 
     # ---------------------------------------------------------------- computers
+    def _remote(self):
+        r = getattr(self.mgr, "remote", None)
+        if r is None:
+            raise RuntimeError("Linked computers need a DZA account (Account menu) - sign in first.")
+        return r
+
+    def _dev_target(self, cid: str) -> str | None:
+        """'dev:<id>' of ANOTHER computer on the account -> its device id. Anything else (or this computer) -> None."""
+        if not cid.startswith(DEV):
+            return None
+        did = cid[len(DEV):]
+        r = getattr(self.mgr, "remote", None)
+        return None if (r is not None and did == r.self_id) else did
+
     async def t_list_computers(self, a: dict) -> ToolOutput:
         rows = []
         for cid in self.agent.get("computers", []):
+            if cid.startswith(DEV):
+                r = getattr(self.mgr, "remote", None)
+                if r is not None:
+                    rows.append(r.describe(cid))
+                continue
             c = self.mgr.computers.get(cid)
             if c:
                 rows.append(f"- id={c['id']}  name={c['name']}  ({'this PC, PowerShell' if c['kind'] == 'local' else 'SSH ' + c.get('user', '') + '@' + c.get('host', '')})")
@@ -420,8 +449,11 @@ class AgentTools:
         cid, command = str(a.get("computer", "")), str(a.get("command", "")).strip()
         if cid not in self.agent.get("computers", []):
             return ToolOutput(f"You were not given computer '{cid}'. Use list_computers.", is_error=True)
-        c = self.mgr.computers.get(cid)
-        if not c:
+        remote_id = self._dev_target(cid)
+        if cid.startswith(DEV) and remote_id is None:
+            cid = "local"  # the account's entry for the computer this agent runs on
+        c = None if remote_id else self.mgr.computers.get(cid)
+        if not c and not remote_id:
             return ToolOutput("That computer was removed.", is_error=True)
         if not command or len(command) > 4000:
             return ToolOutput("Give one command (up to 4000 characters).", is_error=True)
@@ -429,15 +461,56 @@ class AgentTools:
         if why:
             return ToolOutput(f"Refused: this command {why}. It is not allowed, approved or not.", is_error=True)
         risk = classify_command(command)
+        timeout = min(300.0, max(1.0, float(a.get("timeout_s") or 60)))
+        if remote_id:
+            r = self._remote()
+            # Risky commands are approved by the person at the computer that will RUN them (it asks them itself); "ask for everything" asks here too.
+            if self.agent.get("autonomy") == "ask_all":
+                d = await self._ask("shell", f"[Agent “{self.agent['name']}”] run a command on {r.name_of(remote_id)}", command, risk.level if risk.level != "none" else "medium")
+                if not d.approved:
+                    return ToolOutput(f"DENIED by the user ({d.reason}). Do not try another way to do the same thing; report it with notify_user if it matters.", is_error=True)
+            out = await r.run_command(remote_id, command, timeout, self.s.stopped, agent=self.agent["name"])
+            return ToolOutput(self.mgr.redact(out["text"]), is_error=not out["ok"])
         if self.agent.get("autonomy") == "ask_all" or risk.needs_approval:
             level = risk.level if risk.level != "none" else "medium"
             d = await self._ask(risk.category if risk.level != "none" else "shell", f"[Agent “{self.agent['name']}”] run a command on {c['name']}" + (f" — {'; '.join(risk.reasons)}" if risk.reasons else ""), command, level)
             if not d.approved:
                 return ToolOutput(f"DENIED by the user ({d.reason}). Do not try another way to do the same thing; report it with notify_user if it matters.", is_error=True)
-        timeout = min(300.0, max(1.0, float(a.get("timeout_s") or 60)))
         runner = (lambda: run_local(command, timeout, self.s.stopped)) if c["kind"] == "local" else (lambda: run_ssh(c, command, timeout, self.s.stopped))
         res = await asyncio.to_thread(runner)
         return ToolOutput(self.mgr.redact(res.render()), is_error=bool(res.timed_out or (res.exit_code not in (0, None))))
+
+    # ---------------------------------------------------------------- linked computers: screen, mouse, keyboard
+    async def _remote_screen(self, a: dict, op: str, args: dict) -> ToolOutput:
+        cid = str(a.get("computer", ""))
+        if cid not in self.agent.get("computers", []) or not cid.startswith(DEV):
+            return ToolOutput(f"You were not given computer '{cid}'. Use list_computers.", is_error=True)
+        did = self._dev_target(cid)
+        if did is None:
+            return ToolOutput("That is the computer you run on; remote control is for your OTHER linked computers.", is_error=True)
+        out = await self._remote().screen(did, op, args, agent=self.agent["name"])
+        o = ToolOutput(self.mgr.redact(out["text"]), is_error=out["is_error"])
+        if out.get("jpeg"):
+            o.shot = _Img(base64.b64decode(out["jpeg"]))  # type: ignore[assignment]
+        return o
+
+    async def t_remote_screenshot(self, a: dict) -> ToolOutput:
+        return await self._remote_screen(a, "screenshot", {})
+
+    async def t_remote_click(self, a: dict) -> ToolOutput:
+        return await self._remote_screen(a, "click", {k: a[k] for k in ("x", "y", "button", "clicks") if k in a})
+
+    async def t_remote_drag(self, a: dict) -> ToolOutput:
+        return await self._remote_screen(a, "drag", {k: a[k] for k in ("from_x", "from_y", "to_x", "to_y") if k in a})
+
+    async def t_remote_type(self, a: dict) -> ToolOutput:
+        return await self._remote_screen(a, "type_text", {"text": str(a.get("text", ""))[:2000]})
+
+    async def t_remote_keys(self, a: dict) -> ToolOutput:
+        return await self._remote_screen(a, "press_keys", {"keys": str(a.get("keys", ""))[:60]})
+
+    async def t_remote_scroll(self, a: dict) -> ToolOutput:
+        return await self._remote_screen(a, "scroll", {k: a[k] for k in ("direction", "amount", "x", "y") if k in a})
 
     # ---------------------------------------------------------------- memory / messaging
     async def t_remember(self, a: dict) -> ToolOutput:
@@ -487,6 +560,8 @@ def agent_system_prompt(agent: dict) -> str:
     ]
     if agent.get("computers"):
         parts.append("- Commands on computers: prefer read-only commands; risky ones are sent to the user for approval automatically.")
+    if any(str(c).startswith(DEV) for c in agent.get("computers") or []):
+        parts.append("- Linked computers (ids starting with dev:) can be seen and controlled with remote_screenshot / remote_click / remote_type / remote_keys / remote_scroll / remote_drag. Take a screenshot first; every x,y you send is a pixel position in the latest screenshot of THAT computer. Be gentle: one small action at a time, verify on the returned screenshot, and never type passwords. The person at that computer can stop you at any time (then you get an error: stop).")
     return "\n".join(parts)
 
 
@@ -536,6 +611,9 @@ class AgentManager:
         self._sig: str = ""
         self._sem: asyncio.Semaphore | None = None
         self._sem_n = 0
+        self.remote: Any = None  # RemoteService (optional account); set by the server
+        self.on_publish: list[Callable[[], None]] = []
+        self.on_notify: list[Callable[[dict, str, str], None]] = []
 
     # ------------------------------------------------------------------ lifecycle
     def start(self) -> None:
@@ -579,6 +657,11 @@ class AgentManager:
         if force or sig != self._sig:
             self._sig = sig
             self.hub.emit("agents", agents=v, paused=self.paused, browser_ready=self.bridge.connected)
+            for cb in list(self.on_publish):
+                try:
+                    cb()
+                except Exception:  # noqa: BLE001
+                    log.exception("publish hook failed")
 
     def log(self, aid: str, kind: str, text: str, detail: str = "") -> None:
         entry = {"ts": self.now(), "kind": kind, "text": text[:1500]}
@@ -591,6 +674,11 @@ class AgentManager:
         self.log(agent["id"], "notify", f"{title}: {message}")
         self.hub.emit("agent.notify", agent_id=agent["id"], agent=agent["name"], title=title, message=message)
         self.hub.emit("notify", title=f"{agent['name']}: {title}"[:80], body=message[:200], kind="agent")
+        for cb in list(self.on_notify):
+            try:
+                cb(agent, title, message)
+            except Exception:  # noqa: BLE001
+                log.exception("notify hook failed")
 
     # ------------------------------------------------------------------ public actions
     def message(self, aid: str, text: str) -> bool:

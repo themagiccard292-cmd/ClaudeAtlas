@@ -29,6 +29,8 @@ from .live import LiveStreamer
 from .privacy import PrivacyGuard
 from .agents import AgentManager, AgentStore, BrowserBridge
 from .computers import ComputerStore
+from .cloud import CloudError, CloudService
+from .remote import NullSink, RemoteService
 from .diagnostics import build_report
 from .scheduler import ScheduleStore, Scheduler
 from .safety import parse_voice_decision
@@ -104,6 +106,8 @@ class Services:
     agents: AgentManager | None = None
     computers: ComputerStore | None = None
     bridge: BrowserBridge | None = None
+    cloud: CloudService | None = None
+    remote: RemoteService | None = None
     tts_task: asyncio.Task | None = None
     voice_paused: bool = False
 
@@ -228,7 +232,15 @@ def create_services(data_dir: Path, *, ws_token: str, mcp_token: str, drivers: D
     )
     kill.on_trigger(agents.stop_all_threadsafe)  # Esc-Esc / Ctrl+Shift+Esc also stops every agent
 
-    svc = Services(paths, settings, hub, kill, approvals, chats, workflows, controller, screen, uia, tools, runner, cli, stt, live, schedules, scheduler, McpHandler(tools), ws_token, mcp_token, port=port, os_errors=os_errors, codex=codex, agents=agents, computers=computers, bridge=bridge)
+    # Optional DZA account (v4.0): idle unless the user signs in. Remote actions use their own OsTools (same drivers, Privacy Guard
+    # and approvals) with no chat transcript, and share the main tools' lock so two controllers never move the mouse at once.
+    cloud = CloudService(paths.root / "cloud.json", emit=hub.emit)
+    remote_tools = OsTools(controller, screen, uia, kill, approvals, lambda: settings.value, NullSink(), cwd=str(Path.home()), open_url_fn=drivers.open_url, privacy=guard)
+    remote_tools._lock = tools._lock
+    remote_tools.begin_run()
+    remote = RemoteService(cloud, hub=hub, tools=remote_tools, approvals=approvals, kill=kill, agents=agents, redact=lambda t: redact_text(t)[0] if guard.enabled else t, runner_active=lambda: runner.active)
+
+    svc = Services(paths, settings, hub, kill, approvals, chats, workflows, controller, screen, uia, tools, runner, cli, stt, live, schedules, scheduler, McpHandler(tools), ws_token, mcp_token, port=port, os_errors=os_errors, codex=codex, agents=agents, computers=computers, bridge=bridge, cloud=cloud, remote=remote)
     svc._port_holder = holder  # type: ignore[attr-defined]
 
     if drivers.hotkeys:
@@ -262,6 +274,8 @@ def create_app(svc: Services) -> FastAPI:
         svc.scheduler.start()
         if svc.agents:
             svc.agents.start()
+        if svc.cloud:
+            svc.cloud.start()
         if svc.hotkeys:
             svc.hotkeys_ok = await asyncio.to_thread(svc.hotkeys.start)
         svc.runner.on_finished = lambda chat_id, status, text: _maybe_speak(svc, chat_id, status, text)
@@ -271,6 +285,8 @@ def create_app(svc: Services) -> FastAPI:
         await svc.scheduler.stop()
         if svc.agents:
             await svc.agents.stop()
+        if svc.cloud:
+            await svc.cloud.stop()
         if svc.hotkeys:
             svc.hotkeys.stop()
         with contextlib.suppress(OSError):  # the per-launch MCP token must not outlive this process
@@ -284,6 +300,25 @@ def create_app(svc: Services) -> FastAPI:
     @app.get("/health")
     async def health() -> dict:
         return {"ok": True, "version": __version__, "platform": sys.platform}
+
+    @app.get("/auth/callback")
+    async def auth_callback(code: str = "", error_description: str = "", error: str = "") -> Response:
+        """Where the browser lands after Google sign-in (loopback only). It can only finish a sign-in this app started (PKCE)."""
+        page = "<!doctype html><meta charset=utf-8><title>DZA OS Agent</title><body style='font-family:system-ui;background:#1f1d1a;color:#eee;display:grid;place-items:center;height:100vh;margin:0'><div style='text-align:center'><h2>{h}</h2><p>{p}</p></div>"
+        if not svc.cloud:
+            return Response(page.format(h="Not available", p="This build has no account support."), media_type="text/html", status_code=404)
+        try:
+            if error or error_description:
+                raise CloudError(error_description or error)
+            await svc.cloud.finish_login(code)
+        except CloudError as e:
+            svc.cloud.cancel_login()
+            svc.cloud.error = str(e)
+            svc.cloud.publish()
+            from html import escape
+
+            return Response(page.format(h="Sign-in did not finish", p=escape(str(e))[:300] + "<br>Close this tab and try again in the app."), media_type="text/html", status_code=400)
+        return Response(page.format(h="You are signed in ✓", p="You can close this tab and go back to DZA OS Agent."), media_type="text/html")
 
     @app.get("/shots/{chat_id}/{name}")
     async def shots(chat_id: str, name: str, token: str = "") -> Response:
@@ -364,6 +399,10 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
         if svc.agents and svc.computers:
             hub.send_to(client, "computers", computers=svc.computers.view())
             hub.send_to(client, "agents", agents=svc.agents.view(), paused=svc.agents.paused, browser_ready=bool(svc.bridge and svc.bridge.connected))
+        if svc.cloud:
+            hub.send_to(client, "account", **svc.cloud.status())
+            if svc.remote and svc.cloud.signed_in:
+                hub.send_to(client, "account.agents", agents=svc.remote.agent_view())
         hub.send_to(client, "state", state=runner.state, chat_id=runner.run.chat["id"] if runner.run else None)
         for p in svc.approvals.pending():
             hub.send_to(client, "approval.request", **p)
@@ -533,7 +572,7 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
             ok = res.exit_code == 0 and "dza-ok" in res.output
             hub.send_to(client, "computers.test", id=msg.get("id"), ok=ok, detail="Connected." if ok else (res.output.strip()[-300:] or "Could not connect (is the SSH key set up for this computer?)."))
     elif t == "agents.save":
-        known = {c["id"] for c in svc.computers.view()}
+        known = {c["id"] for c in svc.computers.view()} | svc.remote._known()
         try:
             svc.agents.store.save({k: msg.get(k) for k in ("name", "role", "provider", "mode", "interval_min", "enabled", "browser", "computers", "autonomy")}, known, msg.get("id"))
         except ValueError as e:
@@ -577,6 +616,8 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
                 hub.send_to(client, "error", message=f"Browser: {e}")
         else:
             hub.send_to(client, "error", message="The agent browser is part of the desktop app.")
+    elif t.startswith("account.") or t.startswith("cloud."):
+        await account_dispatch(svc, client, t, msg)
     elif t == "workflows.delete":
         svc.schedules.delete_for_workflow(str(msg.get("id", "")))
         svc.scheduler.publish(force=True)
@@ -616,6 +657,56 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
 
     elif t == "screen.info":
         hub.send_to(client, "screen.info", **screen_info(svc))
+
+
+async def account_dispatch(svc: Services, client: Client, t: str, msg: dict) -> None:
+    """Optional DZA account: sign-in, linked computers, account agents. Everything here is a no-op until the user signs in."""
+    hub, cloud, remote = svc.hub, svc.cloud, svc.remote
+    if cloud is None or remote is None:
+        return
+    try:
+        if t == "account.status":
+            hub.send_to(client, "account", **cloud.status())
+            if cloud.signed_in:
+                hub.send_to(client, "account.agents", agents=remote.agent_view())
+        elif t == "account.login":
+            hub.emit("account.login.url", url=cloud.begin_login(f"http://127.0.0.1:{svc.port}"))
+        elif t == "account.cancel_login":
+            cloud.cancel_login()
+        elif t == "account.logout":
+            await cloud.logout()
+            await remote.sync_local()  # account agents leave this computer with the account
+            remote.rows = []
+            hub.emit("account.agents", agents=[])
+        elif t == "account.refresh":
+            await cloud.heartbeat()
+            await remote.on_beat()
+        elif t == "account.set":
+            patch = {k: msg[k] for k in ("allow_commands", "allow_screen", "runs_agents", "device_name") if k in msg}
+            await cloud.set_perms(**patch)
+            if "runs_agents" in patch:
+                await remote.sync_local()
+                remote.publish_agents()
+        elif t == "account.trust":
+            cloud.trust(str(msg.get("id", "")))
+        elif t == "account.untrust":
+            cloud.untrust(str(msg.get("id", "")))
+        elif t == "account.remove_device":
+            await cloud.remove_device(str(msg.get("id", "")))
+        elif t == "cloud.agents.save":
+            await remote.save_agent({k: msg.get(k) for k in ("name", "role", "provider", "mode", "interval_min", "enabled", "browser", "computers", "autonomy")}, msg.get("id") or None, msg.get("host") or None)
+        elif t == "cloud.agents.delete":
+            await remote.delete_agent(str(msg.get("id", "")))
+        elif t in ("cloud.agents.run", "cloud.agents.stop", "cloud.agents.message", "cloud.agents.pause"):
+            kw = {"text": str(msg.get("text", ""))} if t.endswith("message") else {"paused": bool(msg.get("paused", True))} if t.endswith("pause") else {}
+            await remote.control(t.rsplit(".", 1)[1], str(msg.get("id", "")), **kw)
+        elif t == "cloud.agents.log":
+            rid = str(msg.get("id", ""))
+            out = await remote.control("log", rid)
+            hub.send_to(client, "cloud.agents.log", agent_id=rid, entries=out.get("entries", []), memory=out.get("memory", ""))
+    except (CloudError, ValueError) as e:
+        hub.send_to(client, "error", message=f"Account: {e}")
+        cloud.publish()
 
 
 # ----------------------------------------------------------------------------------------
