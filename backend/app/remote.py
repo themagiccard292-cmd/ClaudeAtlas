@@ -27,7 +27,7 @@ log = logging.getLogger("remote")
 
 SCREEN_OPS = {"screenshot", "zoom", "click", "drag", "move_mouse", "scroll", "type_text", "press_keys", "wait", "cursor_position", "batch", "ui_snapshot", "ui_click", "ui_set_text", "ui_read", "focus_window"}
 IDLE_RESET_S = 600
-STATUS_KEYS = ("enabled", "mode", "last_status", "last_run", "next_run", "runs", "pending", "running", "phase", "interval_min")
+STATUS_KEYS = ("enabled", "mode", "last_status", "last_run", "next_run", "runs", "fails", "pending", "running", "phase", "interval_min")
 
 
 class NullSink:
@@ -192,7 +192,7 @@ class RemoteService:
                 live = self.agents.store.get(local_agent_id(r["id"]))
                 sess = self.agents.sessions.get(local_agent_id(r["id"]))
                 if live:
-                    status = {**status, **{k: live.get(k) for k in ("enabled", "mode", "last_status", "last_run", "next_run", "runs")}, "running": sess is not None, "phase": sess.phase if sess else "", "pending": len([m for m in live.get("inbox", []) if not m.get("handled")])}
+                    status = {**status, **{k: live.get(k) for k in ("enabled", "mode", "last_status", "last_run", "next_run", "runs", "fails")}, "running": sess is not None, "phase": sess.phase if sess else "", "pending": len([m for m in live.get("inbox", []) if not m.get("handled")])}
             out.append({**d, "id": r["id"], "host_device": host, "host_name": (row or {}).get("name") or ("(no computer)" if not host else "(removed computer)"), "host_online": bool(row and self.cloud.is_online(row)), "mine": host == self.self_id, "status": status})
         return out
 

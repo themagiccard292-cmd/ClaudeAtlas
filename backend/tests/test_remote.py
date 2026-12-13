@@ -5,7 +5,6 @@ Computer B is the TARGET (real services with fake drivers); computer A hosts an 
 from __future__ import annotations
 
 import asyncio
-import base64
 
 import pytest
 
@@ -271,3 +270,72 @@ async def test_agent_without_a_computer_is_explained(pair):
     await b.remote.save_agent({**AGENT}, None, None)
     with pytest.raises(CloudError, match="no computer to run on"):
         await b.remote.control("run", b.remote.rows[0]["id"])
+
+
+# --------------------------------------------------------------------------- the whole chain: fake Claude -> agent tools -> relay -> other computer
+async def test_a_real_agent_run_controls_the_other_computer(tmp_path, fake, fake_uia, fake_claude_path, monkeypatch):
+    import json
+    import socket
+
+    import uvicorn
+
+    from app.server import create_app, set_port
+
+    monkeypatch.setenv("FAKE_CLAUDE_TOOLLOG", str(tmp_path / "tools.jsonl"))
+    a = computer(tmp_path, "desktop", fake, fake_uia, monkeypatch)  # runs the agent (real HTTP /mcp so the fake CLI can call its tools)
+    b = computer(tmp_path, "laptop", fake, fake_uia, monkeypatch)  # is controlled
+    loop = asyncio.get_running_loop()
+    for s in (a, b):
+        s.hub.bind_loop(loop)
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    sock.listen(16)
+    port = sock.getsockname()[1]
+    a.settings.update({"claude_path": fake_claude_path, "settle_ms": 0, "human_mouse": False})
+    set_port(a, port)
+    server = uvicorn.Server(uvicorn.Config(create_app(a), log_level="error"))  # its lifespan starts a's account loops
+    task = asyncio.create_task(server.serve(sockets=[sock]))
+    b.cloud.start()
+    try:
+        for _ in range(100):
+            if server.started:
+                break
+            await asyncio.sleep(0.05)
+        assert server.started
+        await sign_in(a, fake)
+        await sign_in(b, fake)
+        for s in (a, b):
+            await s.cloud.refresh_devices()
+        a.cloud.trust(b.cloud.device_id)
+        b.cloud.trust(a.cloud.device_id)
+        await a.cloud.set_perms(runs_agents=True)
+        await b.cloud.set_perms(allow_screen=True)
+        await a.remote.save_agent({**AGENT, "mode": "standby", "computers": [dev(b)]}, None, a.cloud.device_id)
+        lid = local_agent_id(a.remote.rows[0]["id"])
+        assert a.agents.store.get(lid)
+        target = dev(b)
+        monkeypatch.setenv("FAKE_CLAUDE_SCRIPT", json.dumps([
+            {"tool": "remote_screenshot", "args": {"computer": target}},
+            {"tool": "remote_click", "args": {"computer": target, "x": 300, "y": 200}},
+            {"tool": "remote_type", "args": {"computer": target, "text": "hi from the desktop"}},
+            {"say": "done"},
+        ]))
+        assert a.agents.run_now(lid) is None
+        for _ in range(300):
+            await asyncio.sleep(0.1)
+            if lid not in a.agents.sessions:
+                break
+        assert lid not in a.agents.sessions, "the agent run did not finish"
+        assert a.agents.store.get(lid)["last_status"] == "done", a.agents.store.get(lid)
+        assert b.inp.of("click"), "the agent's click must arrive on the OTHER computer"
+        assert "".join(c[1] for c in b.inp.of("type")) == "hi from the desktop"
+        assert not a.inp.calls
+        tools = [json.loads(x) for x in (tmp_path / "tools.jsonl").read_text().splitlines()]
+        assert [t["tool"] for t in tools][:3] == ["remote_screenshot", "remote_click", "remote_type"]
+        assert not any(t.get("is_error") for t in tools), tools
+        assert tools[0]["images"] == 1, "the other computer's screenshot must come back to the agent as an image"
+    finally:
+        server.should_exit = True
+        await asyncio.wait_for(task, 15)
+        await b.cloud.stop()
+        sock.close()

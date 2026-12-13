@@ -601,7 +601,6 @@ async def test_tts_chunks_arrive_over_websocket(client, monkeypatch):
 
 async def test_one_click_install_streams_progress_then_detects_cli(live_backend, tmp_path, fake_claude_path):
     lb = live_backend
-    lb.svc.settings.update({"claude_path": ""})
     import shutil, sys
     real = shutil.which
     # not installed at first...

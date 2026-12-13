@@ -187,6 +187,38 @@ export interface AgentInfo {
   phase: string
   since: number | null
   has_memory: boolean
+  cloud_id?: string // a local copy of an account agent that this computer hosts
+  /** set for agents that belong to the DZA account (they may run on another computer) */
+  account?: { row: string; host: string | null; host_name: string; host_online: boolean; mine: boolean }
+}
+
+export interface AccountDevice {
+  id: string
+  name: string
+  os: string
+  runs_agents: boolean
+  online: boolean
+  last_seen: string | null
+  trust: 'self' | 'trusted' | 'pending' | 'changed'
+  fingerprint: string
+  is_self: boolean
+}
+
+export interface AccountState {
+  configured: boolean
+  signed_in: boolean
+  user: { email: string; name: string; avatar: string } | null
+  device_id: string
+  device_name: string
+  fingerprint: string
+  devices: AccountDevice[]
+  allow_commands: boolean
+  allow_screen: boolean
+  runs_agents: boolean
+  error: string
+  notice: string
+  busy: boolean
+  login_pending: boolean
 }
 
 export interface Computer {

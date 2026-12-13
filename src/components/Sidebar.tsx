@@ -1,4 +1,4 @@
-import { AudioLines, Bot, Clock, Download, MessageSquarePlus, Play, Plus, Search, Settings as Cog, Trash2, Volume2, Zap } from 'lucide-react'
+import { AudioLines, Bot, Cloud, Clock, Download, MessageSquarePlus, Play, Plus, Search, Settings as Cog, Trash2, Volume2, Zap } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { client } from '../lib/backend'
@@ -8,6 +8,7 @@ import type { ChatMeta } from '../types'
 import { describeSchedule, missedLabel } from './ScheduleDialog'
 import { PROVIDERS, useProvider } from '../lib/providers'
 import { agentStatus } from './AgentsView'
+import { useAllAgents } from '../lib/agentApi'
 import { Badge, Button, IconButton, Modal, Toggle, cx } from './ui'
 
 function group(chats: ChatMeta[]): Array<[string, ChatMeta[]]> {
@@ -72,6 +73,7 @@ export function Sidebar() {
   const codex = useStore((s) => s.codex)
   const acct = provider === 'chatgpt' ? codex : auth
   const initial = (acct?.email || PROVIDERS[provider].name)[0].toUpperCase()
+  const signedIn = useStore((s) => !!s.account?.signed_in)
   const patch = (p: Record<string, unknown>) => client.send({ type: 'settings.set', patch: p })
 
   return (
@@ -194,7 +196,7 @@ export function Sidebar() {
         </label>
       </div>
 
-      <div className="flex items-center gap-2.5 border-t border-line p-3">
+      <div className="flex items-center gap-1.5 border-t border-line p-3">
         <button onClick={() => setUi({ settingsOpen: true, settingsTab: 'account' })} className="no-drag flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 text-left transition-colors hover:bg-hover" title="Account & usage">
           <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent font-semibold text-accent-fg">
             {initial}
@@ -205,6 +207,9 @@ export function Sidebar() {
             <Badge tone="accent" className="mt-0.5">{PROVIDERS[provider].name} {acct?.plan || 'subscription'}</Badge>
           </span>
         </button>
+        <IconButton label="DZA account & linked computers" onClick={() => setUi({ accountOpen: true })}>
+          <Cloud size={18} className={signedIn ? 'text-accent' : undefined} />
+        </IconButton>
         <IconButton label="Settings" onClick={() => setUi({ settingsOpen: true, settingsTab: 'general' })}>
           <Cog size={18} />
         </IconButton>
@@ -216,7 +221,7 @@ export function Sidebar() {
 /** Chats | Agents */
 function ModeSwitch() {
   const view = useStore((s) => s.ui.view)
-  const working = useStore((s) => s.agents.filter((a) => a.running).length)
+  const working = useStore((s) => s.agents.filter((a) => a.running && !a.cloud_id).length + s.accountAgents.filter((a) => a.running).length)
   const setUi = useStore((s) => s.setUi)
   return (
     <div role="tablist" aria-label="Section" className="no-drag mx-3 mb-2 flex rounded-xl bg-hover p-0.5">
@@ -231,7 +236,7 @@ function ModeSwitch() {
 }
 
 function AgentSideList() {
-  const agents = useStore((s) => s.agents)
+  const agents = useAllAgents()
   const id = useStore((s) => s.ui.agentId)
   const setUi = useStore((s) => s.setUi)
   return (
@@ -243,7 +248,8 @@ function AgentSideList() {
         return (
           <button key={a.id} onClick={() => setUi({ agentId: a.id })} className={cx('no-drag flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-hover', a.id === id && 'bg-hover')} title={`${a.name} — ${st.label}`}>
             <span className={cx('h-2 w-2 shrink-0 rounded-full', { accent: 'bg-accent pulse-ring', warn: 'bg-warn', danger: 'bg-danger', muted: 'bg-line', ok: 'bg-ok' }[st.tone])} />
-            <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px]">{a.name}</span><span className="block truncate text-[11.5px] text-muted">{st.label}</span></span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px]">{a.name}</span><span className="block truncate text-[11.5px] text-muted">{st.label}{a.account && !a.account.mine ? ` · ${a.account.host_name}` : ''}</span></span>
+            {a.account && <Cloud size={12} className="shrink-0 text-muted" aria-label="Account agent" />}
             <span className={cx('h-2 w-2 shrink-0 rounded-full', a.provider === 'chatgpt' ? 'bg-gpt' : 'bg-claude')} aria-label={PROVIDERS[a.provider].name} />
           </button>
         )

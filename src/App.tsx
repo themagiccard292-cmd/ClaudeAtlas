@@ -23,6 +23,8 @@ import { LegalModal } from './components/LegalModal'
 import { AgentsView } from './components/AgentsView'
 import { AgentDialog } from './components/AgentDialog'
 import { ComputersDialog } from './components/ComputersDialog'
+import { AccountDialog } from './components/AccountDialog'
+import { RemoteBanner } from './components/RemoteBanner'
 import { agentName, useProvider } from './lib/providers'
 import { voice } from './lib/voice'
 import { useStore } from './store'
@@ -250,6 +252,7 @@ function Shell() {
   const view = useStore((s) => s.ui.view)
   const agentDraft = useStore((s) => s.ui.agentDraft)
   const computersOpen = useStore((s) => s.ui.computersOpen)
+  const accountOpen = useStore((s) => s.ui.accountOpen)
   const scheduleFor = useStore((s) => s.ui.scheduleFor)
 
   // show "What's new" once per version (first launch after an update)
@@ -336,6 +339,8 @@ function Shell() {
       {palette && <CommandPalette />}
       {agentDraft && <AgentDialog key={agentDraft.id ?? 'new'} />}
       {computersOpen && <ComputersDialog />}
+      {accountOpen && <AccountDialog />}
+      <RemoteBanner />
       <ApprovalModal />
       <UpdateBanner />
       <Toasts />

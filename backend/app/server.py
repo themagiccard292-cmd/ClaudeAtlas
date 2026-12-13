@@ -699,7 +699,12 @@ async def account_dispatch(svc: Services, client: Client, t: str, msg: dict) -> 
             await remote.delete_agent(str(msg.get("id", "")))
         elif t in ("cloud.agents.run", "cloud.agents.stop", "cloud.agents.message", "cloud.agents.pause"):
             kw = {"text": str(msg.get("text", ""))} if t.endswith("message") else {"paused": bool(msg.get("paused", True))} if t.endswith("pause") else {}
-            await remote.control(t.rsplit(".", 1)[1], str(msg.get("id", "")), **kw)
+            rid = str(msg.get("id", ""))
+            await remote.control(t.rsplit(".", 1)[1], rid, **kw)
+            if not t.endswith("pause"):  # show the effect right away (the activity log of the computer that runs it)
+                await asyncio.sleep(0.4)
+                out = await remote.control("log", rid)
+                hub.send_to(client, "cloud.agents.log", agent_id=rid, entries=out.get("entries", []), memory=out.get("memory", ""))
         elif t == "cloud.agents.log":
             rid = str(msg.get("id", ""))
             out = await remote.control("log", rid)

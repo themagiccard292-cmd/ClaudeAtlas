@@ -36,7 +36,7 @@ export function ComputersDialog() {
   return (
     <Modal title="Computers" onClose={close} width="max-w-[640px]">
       <div className="max-h-[72vh] space-y-3 overflow-y-auto p-5">
-        <p className="rounded-xl bg-soft p-3 text-[12.5px] leading-relaxed text-muted">Computers your agents can be allowed to use. They are saved <b>on this PC only</b> (there is no cloud account). Other computers are reached over <b>SSH with a key file</b> — the app never stores a password. Agents can only run commands; risky ones always ask you first.</p>
+        <p className="rounded-xl bg-soft p-3 text-[12.5px] leading-relaxed text-muted">Computers your agents can be allowed to use. They are saved <b>on this PC only</b>. Other computers are reached over <b>SSH with a key file</b> — the app never stores a password. (Computers linked through a DZA account are managed in the cloud-icon account menu instead.) Agents can only run commands; risky ones always ask you first.</p>
         {computers.map((c) => {
           const t = tests[c.id]
           return (
