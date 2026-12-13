@@ -337,3 +337,11 @@ async def test_background_loops_deliver_calls(tmp_path, fake):
     finally:
         await a.stop()
         await b.stop()
+
+
+async def test_sign_in_is_refused_politely_when_google_is_not_switched_on(tmp_path, fake):
+    a = make(tmp_path, fake, "desktop")
+    await a.check_ready()  # switched on: fine
+    fake.google_enabled = False
+    with pytest.raises(CloudError, match="isn't switched on"):
+        await a.check_ready()

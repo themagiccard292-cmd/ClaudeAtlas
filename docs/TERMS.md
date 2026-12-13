@@ -21,6 +21,10 @@ Claude and ChatGPT are AIs and **can make mistakes.** When they control your PC 
 - read approval prompts before you answer them, and think carefully before turning approvals off;
 - do not leave sensitive information on screen while the AI is working.
 
+### Optional account and linked computers
+
+Signing in is optional. If you link computers to a DZA account, you may only link computers you own or are authorised to control. Letting another computer run commands or control the screen, mouse and keyboard is **your decision, switched on per computer**; an agent with that access can do anything you could do on that computer within the app's approval rules, so only enable it where you accept that risk, keep the stop shortcut (Esc twice) in mind, and approve a linked computer only after checking the security code on both. Anyone who can sign in to your Google account can list your linked computers and your agents' definitions, so protect that account (for example with two-step verification) and remove computers you no longer use. The account service is provided on a best-effort basis on a hosted free plan: it may be slow, limited or paused, and may change or end; the rest of the app works without it.
+
 ### Agents
 
 Agents act without you watching, on the computers and in the browser you give them. You are responsible for what you let them do: only give an agent the computers and the instructions you are comfortable with, review its activity log, and keep backups. Commands that look risky always ask for your approval, but this detection is best-effort. Agents only run while the app is open. You must have the right to access every computer you add (including permission to connect over SSH) and to use the websites an agent visits; follow those sites' terms.

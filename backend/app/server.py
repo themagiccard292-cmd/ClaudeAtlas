@@ -12,7 +12,7 @@ import sys
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from fastapi import FastAPI, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
@@ -29,8 +29,16 @@ from .live import LiveStreamer
 from .privacy import PrivacyGuard
 from .agents import AgentManager, AgentStore, BrowserBridge
 from .computers import ComputerStore
-from .cloud import CloudError, CloudService
-from .remote import NullSink, RemoteService
+try:  # the optional account needs the `cryptography` package: if it is missing or broken the app must still start without it
+    from .cloud import CloudError, CloudService
+    from .remote import NullSink, RemoteService
+except Exception as _e:  # noqa: BLE001
+    logging.getLogger("server").warning("DZA account features unavailable: %s", _e)
+
+    class CloudError(Exception):  # type: ignore[no-redef]
+        pass
+
+    CloudService = RemoteService = NullSink = None  # type: ignore[assignment,misc]
 from .diagnostics import build_report
 from .scheduler import ScheduleStore, Scheduler
 from .safety import parse_voice_decision
@@ -234,24 +242,33 @@ def create_services(data_dir: Path, *, ws_token: str, mcp_token: str, drivers: D
 
     # Optional DZA account (v4.0): idle unless the user signs in. Remote actions use their own OsTools (same drivers, Privacy Guard
     # and approvals) with no chat transcript, and share the main tools' lock so two controllers never move the mouse at once.
-    cloud = CloudService(paths.root / "cloud.json", emit=hub.emit)
-    remote_tools = OsTools(controller, screen, uia, kill, approvals, lambda: settings.value, NullSink(), cwd=str(Path.home()), open_url_fn=drivers.open_url, privacy=guard)
-    remote_tools._lock = tools._lock
-    remote_tools.begin_run()
-    remote = RemoteService(cloud, hub=hub, tools=remote_tools, approvals=approvals, kill=kill, agents=agents, redact=lambda t: redact_text(t)[0] if guard.enabled else t, runner_active=lambda: runner.active)
+    cloud = remote = None
+    if CloudService is not None:
+        cloud = CloudService(paths.root / "cloud.json", emit=hub.emit)
+        remote_tools = OsTools(controller, screen, uia, kill, approvals, lambda: settings.value, NullSink(), cwd=str(Path.home()), open_url_fn=drivers.open_url, privacy=guard)
+        remote_tools._lock = tools._lock
+        remote_tools.begin_run()
+        remote = RemoteService(cloud, hub=hub, tools=remote_tools, approvals=approvals, kill=kill, agents=agents, redact=lambda t: redact_text(t)[0] if guard.enabled else t, runner_active=lambda: runner.active)
 
     svc = Services(paths, settings, hub, kill, approvals, chats, workflows, controller, screen, uia, tools, runner, cli, stt, live, schedules, scheduler, McpHandler(tools), ws_token, mcp_token, port=port, os_errors=os_errors, codex=codex, agents=agents, computers=computers, bridge=bridge, cloud=cloud, remote=remote)
     svc._port_holder = holder  # type: ignore[attr-defined]
 
     if drivers.hotkeys:
-        logic = HotkeyLogic(
-            on_kill=lambda reason: kill.trigger(reason) if runner.active else None,
-            on_ptt_down=lambda: hub.emit_threadsafe("hotkey", name="ptt_down"),
-            on_ptt_up=lambda: hub.emit_threadsafe("hotkey", name="ptt_up"),
-            armed=lambda: runner.active,
-        )
-        svc.hotkeys = HotkeyService(logic)
+        svc.hotkeys = HotkeyService(build_hotkey_logic(hub, kill, runner, remote))
     return svc
+
+
+def build_hotkey_logic(hub: Hub, kill: KillSwitch, runner: Any, remote: Any) -> HotkeyLogic:
+    """The stop shortcut works while the agent runs here AND while another computer of the account is driving this one."""
+    def engaged() -> bool:
+        return bool(runner.active or (remote is not None and remote.busy()))
+
+    return HotkeyLogic(
+        on_kill=lambda reason: kill.trigger(reason) if engaged() else None,
+        on_ptt_down=lambda: hub.emit_threadsafe("hotkey", name="ptt_down"),
+        on_ptt_up=lambda: hub.emit_threadsafe("hotkey", name="ptt_up"),
+        armed=engaged,
+    )
 
 
 def set_port(svc: Services, port: int) -> None:
@@ -572,7 +589,7 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
             ok = res.exit_code == 0 and "dza-ok" in res.output
             hub.send_to(client, "computers.test", id=msg.get("id"), ok=ok, detail="Connected." if ok else (res.output.strip()[-300:] or "Could not connect (is the SSH key set up for this computer?)."))
     elif t == "agents.save":
-        known = {c["id"] for c in svc.computers.view()} | svc.remote._known()
+        known = {c["id"] for c in svc.computers.view()} | (svc.remote._known() if svc.remote else set())
         try:
             svc.agents.store.save({k: msg.get(k) for k in ("name", "role", "provider", "mode", "interval_min", "enabled", "browser", "computers", "autonomy")}, known, msg.get("id"))
         except ValueError as e:
@@ -670,7 +687,15 @@ async def account_dispatch(svc: Services, client: Client, t: str, msg: dict) -> 
             if cloud.signed_in:
                 hub.send_to(client, "account.agents", agents=remote.agent_view())
         elif t == "account.login":
-            hub.emit("account.login.url", url=cloud.begin_login(f"http://127.0.0.1:{svc.port}"))
+            try:
+                await cloud.check_ready()  # say so here (not in a raw JSON error page in the browser) when Google sign-in is not switched on yet
+            except CloudError as e:
+                cloud.error = str(e)
+                cloud.publish()
+                return
+            hub.send_to(client, "account.login.url", url=cloud.begin_login(f"http://127.0.0.1:{svc.port}"))
+        elif t == "remote.stop":
+            await remote.stop_now("Stop pressed")
         elif t == "account.cancel_login":
             cloud.cancel_login()
         elif t == "account.logout":

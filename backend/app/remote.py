@@ -14,6 +14,7 @@ import base64
 import logging
 import threading
 import time
+import uuid
 from typing import Any, Callable
 
 from .agents import DEV, AgentManager, _valid
@@ -54,7 +55,12 @@ class RemoteService:
         self._push_task: asyncio.Task | None = None
         self._sync_lock = asyncio.Lock()
         self._t0 = 0.0
+        self._inflight = 0  # remote screen actions running on this computer right now
+        self._cmds: set[threading.Event] = set()  # stop flags of remote commands running right now
+        self._stopped_at = 0.0
+        self.warnings: dict[str, str] = {}  # cloud agent id -> why a changed definition was NOT adopted
         agents.remote = self
+        kill.on_trigger(self.on_kill)
         agents.on_publish.append(self._schedule_push)
         agents.on_notify.append(self._forward_notification)
         cloud.on_beat.append(self.on_beat)
@@ -88,6 +94,56 @@ class RemoteService:
         self._last_use = time.time()
         self.hub.emit("remote.activity", device=self.name_of(sender), what=what[:120], ts=self._last_use)
 
+    # ---- the person at THIS computer can always cut remote control off (Esc-Esc / Ctrl+Shift+Esc / the banner button)
+    BUSY_S = 20
+
+    def busy(self) -> bool:
+        """Another computer is (or just was) driving this one: the stop shortcut must work even though no local run is active."""
+        return self.cloud.signed_in and (self._inflight > 0 or bool(self._cmds) or time.time() - self._last_use < self.BUSY_S)
+
+    def stop_commands(self) -> None:
+        for ev in list(self._cmds):
+            ev.set()
+
+    def on_kill(self, reason: str) -> None:
+        """KillSwitch callback (any thread)."""
+        if not self.busy():
+            return
+        self.stop_commands()
+        loop = self.hub._loop
+        if loop is not None and loop.is_running():
+            asyncio.run_coroutine_threadsafe(self._cut_off(reason, reset=not self.runner_active()), loop)
+
+    async def stop_now(self, reason: str = "Stop pressed on this computer") -> None:
+        """The banner's Stop button: abort what is running and switch remote control off."""
+        self.stop_commands()
+        if self._inflight and not self.runner_active():
+            self.kill.trigger(reason)  # aborts a running batch at its next step; on_kill finishes the job
+        await self._cut_off(reason, reset=not self.runner_active())
+
+    async def _cut_off(self, why: str, reset: bool) -> None:
+        self._stopped_at = time.time()
+        self.stop_commands()
+        for _ in range(40):  # let a running screen action unwind (it aborts while the kill switch is set)
+            if not self._inflight:
+                break
+            await asyncio.sleep(0.1)
+        if reset:
+            self.kill.reset()
+        try:
+            await self.cloud.set_perms(allow_screen=False, allow_commands=False)
+        except CloudError:
+            self.cloud.st.set(allow_screen=False, allow_commands=False)
+            self.cloud.publish()
+        self._last_use = 0.0
+        self.hub.emit("notify", title="Remote control switched off", body=f"{why}. Switch it on again in the account menu if you want.", kind="agent")
+        self.hub.emit("remote.activity", device="", what="", ts=0)
+
+    def _off_message(self, what: str, setting: str) -> str:
+        if time.time() - self._stopped_at < 300:
+            return "The person at this computer pressed stop: remote control was switched off. Stop now."
+        return f"{what} from your other computers is switched OFF on this computer (Account → “{setting}”)."
+
     # ------------------------------------------------------------------ TARGET side
     async def _h_info(self, sender: str, p: dict) -> dict:
         c = self.cloud
@@ -95,7 +151,7 @@ class RemoteService:
 
     async def _h_cmd(self, sender: str, p: dict) -> dict:
         if not self.cloud.perm("allow_commands"):
-            raise CloudError("Commands from your other computers are switched OFF on this computer (Account → “Let my other computers run commands here”).")
+            raise CloudError(self._off_message("Commands", "Let my other computers run commands here"))
         command = str(p.get("command") or "").strip()
         if not command or len(command) > 4000:
             raise CloudError("Give one command (up to 4000 characters).")
@@ -112,19 +168,23 @@ class RemoteService:
         self._activity(sender, f"{agent}: running a command")
         timeout = min(300.0, max(1.0, float(p.get("timeout_s") or 60)))
         stopped = threading.Event()
-        res = await asyncio.to_thread(run_local, command, timeout, stopped)
+        self._cmds.add(stopped)  # Esc-Esc / the banner's Stop button set this and the command is killed
+        try:
+            res = await asyncio.to_thread(run_local, command, timeout, stopped)
+        finally:
+            self._cmds.discard(stopped)
         return {"text": self.redact(res.render()), "ok": not res.timed_out and res.exit_code in (0, None)}
 
     async def _h_screen(self, sender: str, p: dict) -> dict:
         if not self.cloud.perm("allow_screen"):
-            raise CloudError("Screen, mouse and keyboard control is switched OFF on this computer (Account → “Let my other computers see and control this screen”).")
+            raise CloudError(self._off_message("Screen, mouse and keyboard control", "Let my other computers see and control this screen"))
         op, args = str(p.get("op") or ""), p.get("args") if isinstance(p.get("args"), dict) else {}
         if op not in SCREEN_OPS:
             raise CloudError(f"'{op[:30]}' is not available remotely.")
+        if self.runner_active():  # two controllers must never share one mouse
+            raise CloudError("The person at this computer is using the agent here right now. Try again later.")
         if self.kill.halted:
-            if self.runner_active():
-                raise CloudError("The person at this computer pressed the stop shortcut. Stop now.")
-            await self.revoke_screen("Esc-Esc / stop was pressed on this computer")
+            await self._cut_off("Esc-Esc / stop was pressed on this computer", reset=True)
             raise CloudError("The person at this computer pressed the stop shortcut: remote control was switched off. Stop now.")
         agent = str(p.get("agent") or "an agent")[:60]
         self._activity(sender, f"{agent}: {op.replace('_', ' ')}")
@@ -132,23 +192,17 @@ class RemoteService:
         if now - self._t0 > IDLE_RESET_S or not self.tools.active:
             self.tools.begin_run()  # a fresh action budget after a quiet period
         self._t0 = now
-        out = await self.tools.call(op, args)
+        self._inflight += 1
+        try:
+            out = await self.tools.call(op, args)
+        finally:
+            self._inflight -= 1
         if self.kill.halted and not self.runner_active():
-            await self.revoke_screen("Esc-Esc / stop was pressed on this computer")
+            await self._cut_off("Esc-Esc / stop was pressed on this computer", reset=True)
         res: dict[str, Any] = {"text": self.redact(out.text), "is_error": out.is_error}
         if out.shot is not None:
             res["jpeg"] = base64.b64encode(out.shot.jpeg).decode("ascii")
         return res
-
-    async def revoke_screen(self, why: str) -> None:
-        """The person at this computer said stop: remote screen control goes OFF (and stays off until they switch it on)."""
-        self.kill.reset()
-        try:
-            await self.cloud.set_perms(allow_screen=False)
-        except CloudError:
-            self.cloud.st.set(allow_screen=False)
-        self.hub.emit("notify", title="Remote control switched off", body=why, kind="agent")
-        self.hub.emit("remote.activity", device="", what="", ts=0)
 
     # ------------------------------------------------------------------ calls TO other computers (used by the agent tools)
     async def run_command(self, did: str, command: str, timeout: float, stopped: threading.Event, agent: str = "") -> dict:
@@ -184,7 +238,7 @@ class RemoteService:
     def agent_view(self) -> list[dict]:
         out = []
         for r in self.rows:
-            d = r.get("data") if isinstance(r.get("data"), dict) else {}
+            d = {k: v for k, v in (r.get("data") if isinstance(r.get("data"), dict) else {}).items() if k != "_sig"}
             host = r.get("host_device")
             row = self.cloud.device_row(host) if host else None
             status = dict(r.get("status") or {})
@@ -193,7 +247,7 @@ class RemoteService:
                 sess = self.agents.sessions.get(local_agent_id(r["id"]))
                 if live:
                     status = {**status, **{k: live.get(k) for k in ("enabled", "mode", "last_status", "last_run", "next_run", "runs", "fails")}, "running": sess is not None, "phase": sess.phase if sess else "", "pending": len([m for m in live.get("inbox", []) if not m.get("handled")])}
-            out.append({**d, "id": r["id"], "host_device": host, "host_name": (row or {}).get("name") or ("(no computer)" if not host else "(removed computer)"), "host_online": bool(row and self.cloud.is_online(row)), "mine": host == self.self_id, "status": status})
+            out.append({**d, "id": r["id"], "host_device": host, "host_name": (row or {}).get("name") or ("(no computer)" if not host else "(removed computer)"), "host_online": bool(row and self.cloud.is_online(row)), "mine": host == self.self_id, "status": status, "warning": self.warnings.get(r["id"], "")})
         return out
 
     async def sync_local(self) -> None:
@@ -213,16 +267,28 @@ class RemoteService:
             for cid, r in mine.items():
                 lid = local_agent_id(cid)
                 data = r.get("data") if isinstance(r.get("data"), dict) else {}
+                cur = store.get(lid)
                 try:
                     new = _valid(data, known)
                 except ValueError as e:
                     log.warning("account agent %s is invalid: %s", cid[:8], e)
                     continue
-                cur = store.get(lid)
+                # Only adopt what this computer or a computer approved on it wrote: the server (or anyone who got into the
+                # account without being approved here) must not be able to change what this computer is told to do.
+                why = self.cloud.verify_def(cid, self.self_id, data)
+                if why:
+                    if self.warnings.get(cid) != why:
+                        self.warnings[cid] = why
+                        log.warning("account agent %s ignored: %s", cid[:8], why)
+                        self.hub.emit("notify", title="An agent change was ignored", body=f"“{new['name']}”: {why}. Open the account menu to approve that computer, or edit the agent again from here.", kind="agent")
+                    continue
+                self.warnings.pop(cid, None)
                 if cur and all(cur.get(k) == v for k, v in new.items()):
                     continue
-                store.save(data, known, lid if cur else None, new_id=lid, extra={"cloud_id": cid})
+                store.save(new, known, lid if cur else None, new_id=lid, extra={"cloud_id": cid})
                 changed = True
+            for cid in [c for c in self.warnings if c not in mine]:
+                self.warnings.pop(cid, None)
             if changed or hosting:
                 mgr.publish(force=changed)
 
@@ -311,9 +377,13 @@ class RemoteService:
         return {"entries": self.agents.store.read_log(lid, 150), "memory": self.agents.store.memory(lid)}
 
     async def _h_agent_pause(self, sender: str, p: dict) -> dict:
+        """Stops the ACCOUNT agents running on this computer (the person's own local agents are not touched)."""
         if not self.cloud.perm("runs_agents"):
             raise CloudError("This computer is not set to run your account's agents.")
-        self.agents.set_paused(bool(p.get("paused", True)))
+        if p.get("paused", True):
+            for a in self.agents.store.list():
+                if a.get("cloud_id"):
+                    self.agents.stop_agent(a["id"], f"stopped from {self.name_of(sender)}")
         return {}
 
     async def _h_agents_changed(self, sender: str, p: dict) -> dict:
@@ -330,12 +400,15 @@ class RemoteService:
         data["computers"] = [c for c in data["computers"] if c.startswith(DEV)]
         if host and not self.cloud.device_row(host):
             raise CloudError("Pick one of your linked computers to run it.")
+        exists = bool(row_id)
+        row_id = row_id or str(uuid.uuid4())  # made here (not by the server) so the signature can cover it
+        if host:
+            data["_sig"] = self.cloud.sign_def(row_id, host, data)  # raises if that computer is not approved here
         body: dict[str, Any] = {"data": data, "host_device": host or None}
-        if row_id:
+        if exists:
             await self.cloud._rest("PATCH", "agent_defs", {"id": f"eq.{row_id}"}, body)
         else:
-            created = await self.cloud._rest("POST", "agent_defs", None, body, prefer="return=representation")
-            row_id = created[0]["id"] if created else None
+            await self.cloud._rest("POST", "agent_defs", None, {"id": row_id, **body}, prefer="return=minimal")
         await self._changed(host, row_id)
 
     async def delete_agent(self, row_id: str) -> None:

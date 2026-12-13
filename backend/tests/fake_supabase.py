@@ -26,6 +26,7 @@ class FakeSupabase:
         self.revoke_refresh = False
         self.relay_seq = 0
         self.requests: list[tuple[str, str]] = []
+        self.google_enabled = True
         self.lock = threading.Lock()
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
@@ -80,6 +81,8 @@ class FakeSupabase:
                 with fake.lock:
                     fake.requests.append((method, u.path))
                     try:
+                        if u.path == "/auth/v1/settings":
+                            return self._send(200, {"external": {"google": fake.google_enabled, "email": False}})
                         if u.path == "/auth/v1/authorize":
                             return fake._authorize(self, q)
                         if u.path == "/auth/v1/token":
@@ -144,7 +147,7 @@ class FakeSupabase:
         if method == "GET":
             if "order" in q:
                 col, _, d = q["order"].partition(".")
-                sel.sort(key=lambda r: r.get(col), reverse=d == "desc")
+                sel.sort(key=lambda r: str(r.get(col) or ""), reverse=d == "desc")
             if "limit" in q:
                 sel = sel[: int(q["limit"])]
             return h._send(200, sel)
@@ -168,7 +171,7 @@ class FakeSupabase:
                 row.setdefault("runs_agents", False)
                 row["last_seen"] = row["created_at"]
             elif table == "agent_defs":
-                row["id"] = str(uuid.uuid4())
+                row["id"] = body.get("id") or str(uuid.uuid4())
                 row.setdefault("status", {})
                 if row.get("host_device") and not any(d["id"] == row["host_device"] for d in self.tables["devices"] if d["user_id"] == uid):
                     return h._send(403, {"message": 'new row violates row-level security policy for table "agent_defs"'})

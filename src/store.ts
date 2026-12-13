@@ -108,6 +108,7 @@ interface AccountAgentRow {
   host_name: string
   host_online: boolean
   mine: boolean
+  warning?: string
   name: string
   role: string
   provider: Provider
@@ -141,7 +142,7 @@ export const toAccountAgent = (r: AccountAgentRow): AgentInfo => ({
   phase: r.status.phase ?? '',
   since: null,
   has_memory: false,
-  account: { row: r.id, host: r.host_device, host_name: r.host_name, host_online: r.host_online, mine: r.mine },
+  account: { row: r.id, host: r.host_device, host_name: r.host_name, host_online: r.host_online, mine: r.mine, warning: r.warning || '' },
 })
 
 /** This computer's own agents plus the account's agents (the local copies of account agents are hidden: the account entry shows them). */

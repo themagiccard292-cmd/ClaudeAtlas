@@ -17,7 +17,7 @@ WIN = sys.platform == "win32"
 datas, binaries, hiddenimports = [], [], []
 
 # Packages that load code/data dynamically (COM typelibs, native DLLs, model runtimes, ...).
-for pkg in (("pywinauto", "comtypes") if WIN else ("Xlib",)) + ("pynput", "mss", "pyautogui", "faster_whisper", "ctranslate2", "av", "tokenizers", "onnxruntime", "edge_tts", "certifi", "huggingface_hub", "tqdm", "filelock", "fsspec", "yaml", "psutil"):
+for pkg in (("pywinauto", "comtypes") if WIN else ("Xlib",)) + ("pynput", "mss", "pyautogui", "faster_whisper", "ctranslate2", "av", "tokenizers", "onnxruntime", "edge_tts", "certifi", "huggingface_hub", "tqdm", "filelock", "fsspec", "yaml", "psutil", "cryptography"):
     try:
         d, b, h = collect_all(pkg)
         datas += d
@@ -30,7 +30,7 @@ hiddenimports += collect_submodules("uvicorn") + collect_submodules("anyio") + c
 hiddenimports += [
     "uvicorn.logging", "uvicorn.loops.auto", "uvicorn.loops.asyncio", "uvicorn.protocols.http.auto", "uvicorn.protocols.http.h11_impl",
     "uvicorn.protocols.websockets.auto", "uvicorn.protocols.websockets.websockets_impl", "uvicorn.lifespan.on",
-    "app.server", "app.runner", "app.osagent_tools", "app.mcp_server", "app.claude_cli", "app.safety", "app.uia", "app.voice",
+    "app.server", "app.cloud", "app.remote", "app.runner", "app.osagent_tools", "app.mcp_server", "app.claude_cli", "app.safety", "app.uia", "app.voice",
 ]
 
 if WIN:

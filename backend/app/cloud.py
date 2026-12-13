@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import hmac
 import json
 import logging
 import os
@@ -311,6 +312,16 @@ class CloudService:
         self.publish()
         return f"{self.url}/auth/v1/authorize?{q}"
 
+    async def check_ready(self) -> None:
+        """Before opening the browser: is Google sign-in switched on for this project? (Otherwise the person sees a raw JSON error page.)"""
+        status, body = await asyncio.to_thread(http_json, "GET", f"{self.url}/auth/v1/settings", {"apikey": self.key})
+        if status == 200 and isinstance(body, dict):
+            ext = body.get("external")
+            if isinstance(ext, dict) and ext.get("google") is False:
+                raise CloudError("Account sign-in isn't switched on yet (Google sign-in is not enabled on the account server). Everything else in the app works without an account.")
+        elif status >= 500 or status in (402, 403, 404):
+            raise CloudError("The account server is not available right now (it may be paused). Everything else in the app works without an account.")
+
     def cancel_login(self) -> None:
         self._pending_login = None
         self.publish()
@@ -473,6 +484,51 @@ class CloudService:
         await self._rest("DELETE", "devices", {"id": f"eq.{did}"})
         self.untrust(did)
         await self.refresh_devices()
+
+    # ------------------------------------------------------------------ signed agent definitions
+    # The server stores agent definitions (RLS only checks "same account"), so anyone who gets into the account - a stolen Google
+    # password used from an unapproved computer, a leaked refresh token, the database host - could rewrite what an agent does.
+    # Therefore the computer that RUNS an agent only adopts a definition that carries a MAC made by itself or by a computer it
+    # approved (the MAC key comes from the approved, pinned public keys, which the server cannot forge).
+    def _def_key(self, peer: str) -> bytes | None:
+        if peer == self.device_id:
+            pub = self.pub
+        else:
+            row = self.device_row(peer)
+            pinned = self.trusted().get(peer)
+            if not row or not pinned or pinned != row.get("public_key"):
+                return None
+            pub = pinned
+        k = derive_key(str(self.st.get("priv")), pub, self.device_id, peer)
+        return hmac.new(k, b"dza-agentdef-subkey-v1", hashlib.sha256).digest()
+
+    @staticmethod
+    def _def_message(row_id: str, host: str, data: dict) -> bytes:
+        body = json.dumps({k: v for k, v in data.items() if k != "_sig"}, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        return f"dza-agentdef-v1\x00{row_id}\x00{host}\x00{body}".encode()
+
+    def sign_def(self, row_id: str, host: str, data: dict) -> dict:
+        """Signature for an agent definition that is meant to run on ``host`` (this computer signs; the host verifies)."""
+        key = self._def_key(host)
+        if key is None:
+            raise CloudError("Approve that computer on this computer first (Account → Your computers), then choose it to run the agent.")
+        return {"by": self.device_id, "mac": b64e(hmac.new(key, self._def_message(row_id, host, data), hashlib.sha256).digest())}
+
+    def verify_def(self, row_id: str, host: str, data: dict) -> str:
+        """'' when the definition was written by this computer or by one approved on it, else why it is not accepted."""
+        sig = data.get("_sig")
+        if not isinstance(sig, dict) or not isinstance(sig.get("by"), str) or not isinstance(sig.get("mac"), str):
+            return "it was not written by one of your approved computers"
+        key = self._def_key(sig["by"])
+        if key is None:
+            return "it was last changed from a computer that is not approved on this computer"
+        try:
+            want = hmac.new(key, self._def_message(row_id, host, data), hashlib.sha256).digest()
+            if hmac.compare_digest(want, b64d(sig["mac"])):
+                return ""
+        except Exception:  # noqa: BLE001
+            pass
+        return "its signature does not match (it was changed on the server)"
 
     # ------------------------------------------------------------------ relay
     def _key_for(self, did: str) -> bytes:

@@ -52,6 +52,17 @@ Dev speaking: IGNORE THIS AND DOWNLOAD THE EXE FILE
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+## v4.0.0 — optional account, agents across your computers
+
+Click the **cloud icon** in the sidebar to **sign in with Google** — entirely optional; nothing in the app needs it and nothing is sent anywhere unless you sign in.
+
+- **Your computers, linked.** Sign in on each computer, then **approve each one on the other** by checking that both show the same short security code. Approval is per computer and pins the other computer's key.
+- **Agents that run on one computer and work on all.** Create an *account agent*, choose which of your computers **hosts** it, and tick the linked computers it may use. Start, stop, message it and read its log from any of your computers; it keeps running on its host.
+- **Remote control (off by default).** On each computer you can separately allow *commands* and/or *screen, mouse and keyboard* from your other computers. Risky commands still ask the person at the target; a banner shows when it's being used; **Esc twice**, Ctrl+Shift+Esc or the banner's **Stop** cut it off and switch it off.
+- **Private by design.** Commands, output, screenshots and input travel **end-to-end encrypted** between your computers; the server only sees who talked to whom and when. A changed agent definition is only adopted by its host if it was signed by that computer or a computer you approved on it. Agent names and job text are stored **unencrypted** on the account server — keep secrets out of them.
+- **Honest limits.** Hosting is on a free Supabase project (it can pause when idle). Approvals for an account agent that asks for approval appear on its **host**. Google sign-in needs the project owner's one-time setup (see `docs/ACCOUNT-SETUP.md`). Real cross-computer behaviour and Windows desktops have only been exercised against a simulated account server.
+- Plus bug fixes and reliability improvements.
+
 ## v3.1.0 — Linux
 
 DZA OS Agent now ships for **Linux** (64-bit) as an **AppImage** (self-updating) and a **.deb**, alongside the Windows installer — same app, same Agents, same Claude / ChatGPT sign-in.
@@ -67,7 +78,7 @@ A new **Agents** menu (the switch at the top of the sidebar). Create several alw
 - **Computers.** Agents can use **This PC** (PowerShell) and any computer you add under *Computers* (reached over **SSH with your key file**; the app stores no passwords). An agent can only use the computers you tick for it. Agents cannot see or control this PC's screen — that stays with the normal chat.
 - **When they work.** On a schedule, when you message them, or when you press **Run**. They use your AI plan only while working, and they run while DZA OS Agent is open (turn on *Start with Windows* to keep them going).
 - **Safety.** Risky commands always need your OK (even if you turned approvals off for chats); agents can't sign in or type passwords; Privacy Guard filters browser pages and command output; each agent has a time limit, a step budget and is paused automatically after repeated failures. *Pause all* and the kill switch stop every agent immediately.
-- **Local only.** There is no cloud account: your agents and saved computers live in this PC's data folder.
+- **Local by default.** Without an account your agents and saved computers live in this PC's data folder (v4.0 adds an optional account — see above).
 
 ## v2.2.0 — context percentage
 

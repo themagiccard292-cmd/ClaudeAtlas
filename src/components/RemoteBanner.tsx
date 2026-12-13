@@ -18,7 +18,7 @@ export function RemoteBanner() {
     <div role="alert" className="fixed left-1/2 top-3 z-[60] flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-2xl border border-warn bg-card px-4 py-2.5 text-[13px] shadow-lg" data-testid="remote-banner">
       <ShieldAlert size={18} className="shrink-0 text-warn" />
       <span><b>{active.device || 'Another computer'}</b> is using this computer — {active.what || 'working'}</span>
-      <Button size="sm" variant="danger" onClick={() => client.send({ type: 'account.set', allow_screen: false, allow_commands: false })}>Stop & switch off</Button>
+      <Button size="sm" variant="danger" onClick={() => client.send({ type: 'remote.stop' })}>Stop & switch off</Button>
     </div>
   )
 }

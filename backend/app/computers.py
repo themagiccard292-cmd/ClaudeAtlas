@@ -1,6 +1,6 @@
 """Saved computers that agents may be given access to (v3.0).
 
-There is no cloud account behind this: the list lives in this PC's data folder (computers.json). "This PC" is built in;
+These are the SSH computers of this PC (computers.json in this PC's data folder). Computers linked through the optional DZA account (v4.0) are separate: see cloud.py / remote.py. "This PC" is built in;
 other machines are reached over SSH (key-based, never a password - the app stores no secrets, only host/user/port and the
 path of the key file). Every command runs through the same Privacy Guard filter as the main agent, risky commands always
 need a human OK, and an agent can only use computers it was explicitly granted.

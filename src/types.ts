@@ -189,7 +189,7 @@ export interface AgentInfo {
   has_memory: boolean
   cloud_id?: string // a local copy of an account agent that this computer hosts
   /** set for agents that belong to the DZA account (they may run on another computer) */
-  account?: { row: string; host: string | null; host_name: string; host_online: boolean; mine: boolean }
+  account?: { row: string; host: string | null; host_name: string; host_online: boolean; mine: boolean; warning?: string }
 }
 
 export interface AccountDevice {
