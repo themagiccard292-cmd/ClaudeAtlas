@@ -76,7 +76,7 @@ export class AgentBrowsers {
   private stopped = false
   private generation = new Map<string, AbortController>()
 
-  constructor(private generateText?: (args: Req['args'], signal: AbortSignal) => Promise<{ text: string }>) {}
+  constructor(private generateText?: (args: Req['args'], signal: AbortSignal, cmd: string) => Promise<unknown>) {}
 
   /** Called whenever the backend (re)starts: (re)connect as the browser host. */
   connect(info: Info): void {
@@ -114,7 +114,7 @@ export class AgentBrowsers {
     this.generation.set(request.id, controller)
     const reply: Record<string, unknown> = { type: 'browser.response', id: request.id }
     try {
-      reply.result = await this.generateText(request.args, controller.signal)
+      reply.result = await this.generateText(request.args, controller.signal, request.cmd)
       reply.ok = true
     } catch (error) {
       reply.error = error instanceof Error ? error.message : 'The model could not finish this task.'

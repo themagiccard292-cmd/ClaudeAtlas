@@ -96,7 +96,7 @@ export class VectorStore {
   deleteProfile(id: string): void {
     this.transaction(() => {
       this.db.prepare('DELETE FROM profiles WHERE id=?').run(id)
-      for (const workspace of ['chat', 'agents'] as const) {
+      for (const workspace of ['chat', 'agents', 'desktop'] as const) {
         if (this.defaultModel(workspace)?.providerId === id) this.setDefaultModel(undefined, workspace)
       }
     })
@@ -124,12 +124,12 @@ export class VectorStore {
     return row?.secret instanceof Uint8Array ? Buffer.from(row.secret) : undefined
   }
 
-  defaultModel(workspace: 'chat' | 'agents' = 'chat'): ModelRef | undefined {
+  defaultModel(workspace: 'chat' | 'agents' | 'desktop' = 'chat'): ModelRef | undefined {
     const row = this.db.prepare('SELECT data FROM preferences WHERE key=?').get(`${workspace}-model`)
     return row ? JSON.parse(String(row.data)) as ModelRef : undefined
   }
 
-  setDefaultModel(ref: ModelRef | undefined, workspace: 'chat' | 'agents' = 'chat'): void {
+  setDefaultModel(ref: ModelRef | undefined, workspace: 'chat' | 'agents' | 'desktop' = 'chat'): void {
     const key = `${workspace}-model`
     if (ref) this.db.prepare('INSERT OR REPLACE INTO preferences VALUES (?,?)').run(key, JSON.stringify(ref))
     else this.db.prepare('DELETE FROM preferences WHERE key=?').run(key)

@@ -194,6 +194,10 @@ export function LocalModels() {
           <input type="number" min={0} max={512} placeholder="Auto" value={config.gpuLayers ?? ''} className="selectable w-24 rounded-xl border border-line bg-card px-2 py-1"
             onChange={(e) => setConfig({ ...config, gpuLayers: e.target.value === '' ? undefined : Number(e.target.value) })} />
         </label>}
+        <label className="flex items-center gap-2 text-[13px]">
+          <input type="checkbox" checked={!!config.desktopTools} onChange={(e) => setConfig({ ...config, desktopTools: e.target.checked })} />
+          Enable Windows OS Agent tools for this function-calling model
+        </label>
         {api && <div className="space-y-1 break-all rounded-xl bg-soft p-2 text-[12px]">
           <div className="selectable">{api.url}</div>
           <div className="selectable">Bearer key: {api.key}</div>
@@ -202,7 +206,9 @@ export function LocalModels() {
         {progress && <p role="status" className="text-[13px] text-muted">{progress.status}</p>}
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" disabled={busy} onClick={() => void action(() => vector<LocalModel[]>('managed.configure', { id: config.managedId,
-            backend: config.backend, context: config.context, gpuLayers: config.gpuLayers }), (items) => { setManaged(items); setConfig(undefined); setApi(undefined) })}>
+            backend: config.backend, context: config.context, gpuLayers: config.gpuLayers, desktopTools: config.desktopTools }), (items) => {
+              setManaged(items); void useVector.getState().refresh().catch(() => undefined); setConfig(undefined); setApi(undefined)
+            })}>
             Save settings
           </Button>
           <Button disabled={busy} onClick={() => void action(() => vector<{ url: string; key: string }>('managed.endpoint', config.managedId), (endpoint) => { setApi(endpoint); void refresh() })}>

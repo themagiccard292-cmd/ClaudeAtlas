@@ -28,6 +28,7 @@ We do not receive any of this. You can delete a chat (and its screenshots) from 
 | Service | What is sent | Why |
 |---|---|---|
 | **API provider or self-hosted endpoint you choose** | Relevant conversation or agent context, selected attachments, model settings, and credentials for that endpoint | To generate a response, list models, or run a connection test. The chosen service's terms and data practices apply. |
+| **API model enabled and selected for OS Agent** | The task, recent conversation context, desktop tool results and, for an image-capable model, screenshots filtered by Privacy Guard | To propose desktop actions for your approval. The selected endpoint receives this context. |
 | **Model and runtime download sources** | Download requests | To retrieve a requested model or the llama.cpp runtime. Prompts sent to the managed local llama.cpp runtime stay on this computer. |
 | **Claude, through your Claude Code** (Anthropic) | Your messages, screenshots of your screen, text read from windows, and command output that Claude asks for | Only for chats that use Claude. This is how Claude sees and controls your PC. Anthropic's own terms and privacy policy apply to this data. |
 | **ChatGPT, through your Codex** (OpenAI) | The same kind of data: your messages, screenshots of your screen, text read from windows, and command output that ChatGPT asks for | Only for chats that use ChatGPT. This is how ChatGPT sees and controls your PC. OpenAI's own terms and privacy policy apply to this data. |

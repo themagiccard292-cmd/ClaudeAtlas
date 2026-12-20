@@ -25,6 +25,7 @@ on:
       - 'build.bat'
       - 'build.sh'
       - 'scripts/check_release_assets.py'
+      - 'scripts/smoke_update.cjs'
 
 permissions:
   contents: read
@@ -45,7 +46,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           $version = if ($env:PR_NUMBER) {
-            node -p 'const [major, minor] = require("./package.json").version.split(".").map(Number); [major, minor + 1, 0].join(".") + "-pr." + process.env.PR_NUMBER'
+            node -p 'const [major, minor] = require("./package.json").version.split(".").map(Number); [major, minor + 1, 0].join(".")'
           } else { $env:RELEASE_TAG.TrimStart('v') }
           if ($version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw 'Expected a semantic release version.' }
           npm pkg set version=$version
@@ -56,6 +57,10 @@ jobs:
         run: call build.bat
       - name: Verify Windows updater assets
         run: python scripts/check_release_assets.py windows
+      - name: Verify in-place Windows upgrade and rollback
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 8
+        run: node scripts/smoke_update.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: DZA-OS-Agent-Windows
@@ -81,7 +86,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           if [ -n "$PR_NUMBER" ]; then
-            version=$(node -p 'const [major, minor] = require("./package.json").version.split(".").map(Number); [major, minor + 1, 0].join(".") + "-pr." + process.env.PR_NUMBER')
+            version=$(node -p 'const [major, minor] = require("./package.json").version.split(".").map(Number); [major, minor + 1, 0].join(".")')
           else
             version="${RELEASE_TAG#v}"
           fi
@@ -97,6 +102,13 @@ jobs:
         run: ./build.sh
       - name: Verify Linux updater assets
         run: python scripts/check_release_assets.py linux
+      - name: Verify in-place AppImage upgrade and rollback
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          command -v Xvfb >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb)
+          node scripts/smoke_update.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: DZA-OS-Agent-Linux

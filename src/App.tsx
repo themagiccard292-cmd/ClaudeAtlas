@@ -357,13 +357,17 @@ function Shell({ appVersion }: { appVersion?: string }) {
 function AgentWorkspace({ agents }: { agents: boolean }) {
   const { backend, auth, codex } = useStore(useShallow((s) => ({ backend: s.backend, auth: s.auth, codex: s.codex })))
   const [stay, setStay] = useState(false)
+  const profiles = useVector((s) => s.profiles)
+  const uia = useStore((s) => s.ready?.uia)
   const anyReady = !!(auth?.subscription_ok || codex?.subscription_ok)
+  const nativeReady = profiles.some((profile) => profile.models.some((model) => model.desktopTools && (model.images || uia)))
   useEffect(() => { if (auth && codex && !anyReady) setStay(true) }, [auth, codex, anyReady])
+  useEffect(() => { void useVector.getState().refresh().catch(() => undefined) }, [])
   if (!backend || backend.status === 'starting' || backend.status === 'restarting') return <div className="min-h-0 flex-1"><Splash /></div>
   if (backend.status === 'failed') return <div className="min-h-0 flex-1"><Splash error={backend.error} action={() => void window.api?.restartBackend()} /></div>
   if (!auth || !codex) return <div className="min-h-0 flex-1"><Splash /></div>
   if (agents) return <div className="min-h-0 flex-1"><AgentsView /></div>
-  if (!anyReady || stay) return <div className="min-h-0 flex-1"><SignIn canContinue={anyReady} onContinue={() => setStay(false)} /></div>
+  if (!nativeReady && (!anyReady || stay)) return <div className="min-h-0 flex-1"><SignIn canContinue={anyReady} onContinue={() => setStay(false)} /></div>
   return <><div className="min-h-0 flex-1"><ChatView /></div><PromptBar /></>
 }
 

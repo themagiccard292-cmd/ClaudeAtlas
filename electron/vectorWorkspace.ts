@@ -9,6 +9,7 @@ import { discoverModels, endpoint, generate, providerRequest, readEvents, Vector
 import { VectorStore } from './vectorStore'
 import { inspectGguf, LlamaRuntime, type ManagedGguf } from './llamaRuntime'
 import { downloadModel, modelSource } from './modelDownload'
+import { desktopStep } from './desktopModel'
 import {
   PROVIDER_OPTIONS, type GenerationInput, type LocalModel, type LocalModelEvent, type LocalStats,
   type ModelRef, type ProviderDraft, type ProviderProfile, type VectorAttachment,
@@ -63,6 +64,7 @@ export class VectorWorkspace {
   private closed = false
   private readonly llama: LlamaRuntime
   private agentsRunning = 0
+  private desktopPending = 0
   private cpuSample?: { idle: number; total: number }
 
   constructor(private dir: string) { this.llama = new LlamaRuntime(join(dir, 'inference')) }
@@ -72,7 +74,7 @@ export class VectorWorkspace {
     return this.data ??= new VectorStore(this.dir)
   }
 
-  get busy(): boolean { return this.runs.size > 0 || this.pulls.size > 0 || this.llama.busy || this.agentsRunning > 0 }
+  get busy(): boolean { return this.runs.size > 0 || this.pulls.size > 0 || this.llama.busy || this.agentsRunning > 0 || this.desktopPending > 0 }
 
   close(): void {
     for (const run of this.runs.values()) run.finish('interrupted')
@@ -96,7 +98,7 @@ export class VectorWorkspace {
 
   private llamaProfile(): ProviderProfile {
     return { id: llamaProviderId, name: 'llama.cpp', kind: 'llama', baseUrl: '',
-      models: this.store.managedModels().map((m) => ({ id: m.id, name: m.name, images: false, context: m.context })), keys: [] }
+      models: this.store.managedModels().map((m) => ({ id: m.id, name: m.name, images: false, context: m.context, desktopTools: m.desktopTools })), keys: [] }
   }
 
   saveProfile(input: ProviderDraft): ProviderProfile[] {
@@ -160,7 +162,7 @@ export class VectorWorkspace {
     const profile = this.profile(id)
     const old = profile.models.find((item) => item.id === model.id)
     const record = { id: model.id, name: model.name.trim().slice(0, 128) || model.id, context: model.context,
-      images: model.images === true, inputPrice: old?.inputPrice, outputPrice: old?.outputPrice }
+      images: model.images === true, desktopTools: model.desktopTools === true, inputPrice: old?.inputPrice, outputPrice: old?.outputPrice }
     this.store.saveProfile({ ...profile, models: [...profile.models.filter((item) => item.id !== model.id), record] })
     return this.profiles()
   }
@@ -172,7 +174,7 @@ export class VectorWorkspace {
     return { profile, model }
   }
 
-  private inference(profile: ProviderProfile, model: VectorModel, signal: AbortSignal, fn: (where: ProviderProfile, key?: string) => Promise<VectorMessage['usage']>) {
+  private inference<T>(profile: ProviderProfile, model: VectorModel, signal: AbortSignal, fn: (where: ProviderProfile, key?: string) => Promise<T>): Promise<T> {
     if (profile.kind === 'llama') {
       return this.llama.use(this.managed(model.id), () => undefined, (worker) => {
         signal.throwIfAborted()
@@ -183,6 +185,23 @@ export class VectorWorkspace {
       signal.throwIfAborted()
       return fn(profile, key)
     })
+  }
+
+  async desktopResponse(input: Record<string, unknown>, abort: AbortSignal) {
+    if (!input.ref || typeof input.ref !== 'object') throw new VectorError('Select a model for OS Agent.')
+    const { profile, model } = this.resolve(input.ref as ModelRef)
+    if (!model.desktopTools) throw new VectorError('Enable OS Agent tools for this model before using it.')
+    this.desktopPending++
+    try {
+      const signal = AbortSignal.any([abort, AbortSignal.timeout(120_000)])
+      const request = model.images ? input : { ...input,
+        messages: Array.isArray(input.messages) ? input.messages.map(({ image: _, ...item }) => item) : [] }
+      return await this.inference(profile, model, signal, (where, key) => desktopStep(where, model, key, request, signal))
+    } catch (error) {
+      throw error instanceof VectorError ? error : new VectorError('The desktop model request failed or was stopped.')
+    } finally {
+      this.desktopPending--
+    }
   }
 
   async agentResponse(input: Record<string, unknown>, abort: AbortSignal): Promise<{ text: string }> {
@@ -299,7 +318,7 @@ export class VectorWorkspace {
 
   managedList(): LocalModel[] {
     return this.store.managedModels().map((model) => ({ name: model.name, bytes: model.bytes, format: 'GGUF', family: model.architecture,
-      context: model.context, loaded: this.llama.active === model.id, managedId: model.id, backend: model.backend, gpuLayers: model.gpuLayers,
+      context: model.context, loaded: this.llama.active === model.id, managedId: model.id, backend: model.backend, gpuLayers: model.gpuLayers, desktopTools: model.desktopTools,
       ramEstimate: model.kvBytesPerToken !== undefined ? model.bytes + model.context * model.kvBytesPerToken : undefined }))
   }
 
@@ -342,20 +361,21 @@ export class VectorWorkspace {
     return this.managedList()
   }
 
-  managedConfigure({ id, backend, context, gpuLayers }: { id: string; backend: string; context: number; gpuLayers?: number }): LocalModel[] {
+  managedConfigure({ id, backend, context, gpuLayers, desktopTools }: { id: string; backend: string; context: number; gpuLayers?: number; desktopTools?: boolean }): LocalModel[] {
     const model = this.managed(id)
     if (backend !== 'cpu' && backend !== 'vulkan' && backend !== 'auto') throw new VectorError('Select a supported inference backend.')
     if (!Number.isInteger(context) || context < 128 || context > 262144 ||
         (gpuLayers !== undefined && (!Number.isInteger(gpuLayers) || gpuLayers < 0 || gpuLayers > 512))) throw new VectorError('Enter a valid context window and GPU layer count.')
     if (this.llama.active === id) this.llama.stop()
-    this.store.saveManagedModels(this.store.managedModels().map((item) => item.id === id ? { ...model, backend, context, gpuLayers } : item))
+    this.store.saveManagedModels(this.store.managedModels().map((item) => item.id === id ?
+      { ...model, backend, context, gpuLayers, desktopTools: desktopTools ?? item.desktopTools } : item))
     return this.managedList()
   }
 
   managedRemove(id: string): LocalModel[] {
     if (this.llama.active === id) this.llama.stop()
     this.store.saveManagedModels(this.store.managedModels().filter((item) => item.id !== id))
-    for (const section of ['chat', 'agents'] as const) {
+    for (const section of ['chat', 'agents', 'desktop'] as const) {
       if (this.store.defaultModel(section)?.modelId === id) this.store.setDefaultModel(undefined, section)
     }
     return this.managedList()
@@ -611,6 +631,11 @@ export function registerVector(workspace: VectorWorkspace, isMain: (event: IpcMa
           if (arg) workspace.resolve(arg)
           workspace.store.setDefaultModel(arg, 'agents')
           return workspace.store.defaultModel('agents')
+        case 'desktop.default': return workspace.store.defaultModel('desktop')
+        case 'desktop.default.save':
+          if (arg && !workspace.resolve(arg).model.desktopTools) throw new VectorError('Enable OS Agent tools for this model first.')
+          workspace.store.setDefaultModel(arg, 'desktop')
+          return workspace.store.defaultModel('desktop')
         case 'chat.start': return workspace.start(arg, (value) => {
           if (!event.sender.isDestroyed()) event.sender.send('vector:chat', value)
         })

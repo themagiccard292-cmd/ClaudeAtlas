@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { ModelRef } from '../electron/vectorTypes'
 import type { BackendEvent, ConnState } from './lib/backend'
 import type { AccountState, AgentInfo, AgentLogEntry, Computer, ContextInfo, Provider, UpdateStatus, AgentState, Approval, AuthStatus, BackendInfo, Chat, ChatMeta, Item, ReadyInfo, Schedule, Settings, Toast, VoiceMode, Workflow } from './types'
 
@@ -85,6 +86,9 @@ interface State {
   workflows: Workflow[]
   schedules: Schedule[]
   activeChatId: string | null
+  chatModelRef: ModelRef | null
+  desktopSelection: ModelRef | null | undefined
+  selectDesktopModel(ref: ModelRef | null): void
   items: Item[]
   agentState: AgentState
   runningChatId: string | null
@@ -180,6 +184,9 @@ export const useStore = create<State>((set, get) => ({
   workflows: [],
   schedules: [],
   activeChatId: null,
+  chatModelRef: null,
+  desktopSelection: undefined,
+  selectDesktopModel: (ref) => set({ desktopSelection: ref }),
   items: [],
   agentState: 'idle',
   runningChatId: null,
@@ -193,7 +200,7 @@ export const useStore = create<State>((set, get) => ({
   setConn: (conn) => set({ conn }),
   setBackend: (backend) => set({ backend }),
   setVoice: (p) => set((s) => ({ voice: { ...s.voice, ...p } })),
-  newChat: () => set((s) => ({ activeChatId: null, items: [], context: {}, ui: { ...s.ui, composeProvider: null } })),
+  newChat: () => set((s) => ({ activeChatId: null, chatModelRef: null, desktopSelection: undefined, items: [], context: {}, ui: { ...s.ui, composeProvider: null } })),
   setUi: (p) => set((s) => ({ ui: { ...s.ui, ...p } })),
   toast: (text, kind = 'info') => {
     const id = toastSeq++
@@ -255,7 +262,7 @@ export const useStore = create<State>((set, get) => ({
       case 'chats': {
         const chats = e.chats as ChatMeta[]
         // the open chat was deleted: don't keep showing a ghost
-        set(s.activeChatId && !chats.some((c) => c.id === s.activeChatId) ? { chats, activeChatId: null, items: [] } : { chats })
+        set(s.activeChatId && !chats.some((c) => c.id === s.activeChatId) ? { chats, activeChatId: null, chatModelRef: null, desktopSelection: undefined, items: [] } : { chats })
         break
       }
       case 'workflows':
@@ -269,7 +276,7 @@ export const useStore = create<State>((set, get) => ({
         break
       case 'chat.opened': {
         const chat = e.chat as Chat
-        set({ activeChatId: chat.id, items: chat.items, context: chat.context ?? {}, ui: { ...s.ui, composeProvider: null } })
+        set({ activeChatId: chat.id, chatModelRef: chat.model_ref ?? null, desktopSelection: undefined, items: chat.items, context: chat.context ?? {}, ui: { ...s.ui, composeProvider: null } })
         break
       }
       case 'context': {

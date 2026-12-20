@@ -222,7 +222,7 @@ class BrowserBridge:
         fut: asyncio.Future = asyncio.get_running_loop().create_future()
         self._pending[rid] = fut
         host = self.host
-        generation = cmd == "generate"
+        generation = cmd in ("generate", "desktop.step")
         self.hub.send_to(host, "vector.request" if generation else "browser.request", id=rid, agent=agent_id, cmd=cmd, args=args or {})
         try:
             return await asyncio.wait_for(fut, timeout)

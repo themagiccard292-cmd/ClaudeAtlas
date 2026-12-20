@@ -4,6 +4,7 @@ export interface VectorModel {
   id: string
   name: string
   images: boolean
+  desktopTools?: boolean
   context?: number
   inputPrice?: number
   outputPrice?: number
@@ -104,6 +105,7 @@ export interface LocalModel {
   managedId?: string
   backend?: 'auto' | 'cpu' | 'vulkan'
   gpuLayers?: number
+  desktopTools?: boolean
   ramEstimate?: number
 }
 

@@ -84,7 +84,8 @@ let overlayWin: BrowserWindow | null = null
 let minimizedByUs = false
 let autoMinimizeArmed = false // 'auto' mode: armed for the current run, fires once if the window turns out to be in the way
 let backend: BackendManager | null = null
-const agentBrowsers = new AgentBrowsers((args, signal) => vector.agentResponse(args, signal))
+const agentBrowsers = new AgentBrowsers((args, signal, cmd) => cmd === 'desktop.step' ?
+  vector.desktopResponse(args, signal) : vector.agentResponse(args, signal))
 let quitting = false
 
 const palette = {

@@ -12,6 +12,7 @@ export interface Item {
   streaming?: boolean
   level?: 'info' | 'error'
   provider?: Provider
+  model_ref?: ModelRef
   // action items
   tool?: string
   summary?: string
@@ -44,6 +45,7 @@ export interface Chat {
   items: Item[]
   session_id?: string | null
   provider?: Provider
+  model_ref?: ModelRef
   context?: Partial<Record<Provider, ContextInfo>>
 }
 export interface Workflow {

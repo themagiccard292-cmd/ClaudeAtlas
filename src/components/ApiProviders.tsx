@@ -12,6 +12,7 @@ export function ApiProviders() {
   const profiles = allProfiles.filter((item) => item.kind !== 'llama')
   const defaultModel = useVector((s) => s.defaultModel)
   const agentDefault = useVector((s) => s.agentDefault)
+  const desktopDefault = useVector((s) => s.desktopDefault)
   const [selected, select] = useState('')
   const [draft, setDraft] = useState<ProviderDraft>()
   const [model, setModel] = useState<VectorModel>()
@@ -121,6 +122,7 @@ export function ApiProviders() {
                 const ref = { providerId: profile.id, modelId: item.id }
                 const active = defaultModel && modelKey(defaultModel) === modelKey(ref)
                 const agentActive = agentDefault && modelKey(agentDefault) === modelKey(ref)
+                const desktopActive = desktopDefault && modelKey(desktopDefault) === modelKey(ref)
                 return <div className="flex flex-wrap items-center gap-2 border-t border-line py-2" key={item.id}>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-medium" title={item.id}>{item.name}</div>
@@ -135,6 +137,10 @@ export function ApiProviders() {
                     .then((next) => useVector.setState({ agentDefault: next })).catch((reason: unknown) => setError(describeError(reason)))}>
                     {agentActive ? 'Agent default' : 'Default for agents'}
                   </Button>
+                  {item.desktopTools && <Button size="sm" disabled={!!desktopActive || busy} onClick={() => void vector<typeof ref>('desktop.default.save', ref)
+                    .then((next) => useVector.setState({ desktopDefault: next })).catch((reason: unknown) => setError(describeError(reason)))}>
+                    {desktopActive ? 'OS Agent default' : 'Default for OS Agent'}
+                  </Button>}
                 </div>
               })}
               {!profile.models.length && <p className="text-[13px] text-muted">Discover available models or enter a model ID.</p>}
@@ -189,6 +195,10 @@ export function ApiProviders() {
             <input type="number" min={128} max={10000000} className={input} value={model.context ?? ''} onChange={(e) => setModel({ ...model, context: e.target.value ? Number(e.target.value) : undefined })} />
           </label>
           <div className={cx('flex items-center gap-2 text-[13px]')}>Accepts images <Toggle label="Accepts images" checked={model.images} onChange={(images) => setModel({ ...model, images })} /></div>
+          <div className="flex items-center gap-2 text-[13px]">Enable OS Agent tools
+            <Toggle label="Enable OS Agent tools" checked={!!model.desktopTools} onChange={(desktopTools) => setModel({ ...model, desktopTools })} />
+          </div>
+          {model.desktopTools && <p className="text-[12px] text-muted">Enable for models that support native function calls. The selected provider receives task context and window observations. Desktop input asks for your approval.</p>}
           <Button variant="primary" type="submit" disabled={busy}>Save model</Button>
         </form>
       </Modal>}

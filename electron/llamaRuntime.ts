@@ -36,6 +36,7 @@ export interface ManagedGguf {
   gpuLayers?: number
   kvBytesPerToken?: number
   architecture?: string
+  desktopTools?: boolean
 }
 
 interface Worker {
@@ -281,7 +282,7 @@ export class LlamaRuntime {
     await writeFile(keyPath, key, { flag: 'wx', mode: 0o600 })
     notify({ name: model.name, status: 'Loading model' })
     const args = ['--model', model.path, '--alias', model.id, '--host', '127.0.0.1', '--port', String(port),
-      '--api-key-file', keyPath, '--no-webui', '--ctx-size', String(model.context), '--parallel', '1',
+      '--api-key-file', keyPath, '--no-webui', '--jinja', '--ctx-size', String(model.context), '--parallel', '1',
       '--gpu-layers', model.backend === 'cpu' ? '0' : model.gpuLayers === undefined ? 'auto' : String(model.gpuLayers)]
     const child = spawn(exe, args, { cwd: dirname(exe), windowsHide: true, stdio: 'ignore' })
     const worker = { child, id: model.id, url: `http://127.0.0.1:${port}/v1`, key, keyPath }

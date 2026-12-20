@@ -263,12 +263,17 @@ class OsTools:
 
     _TERMINAL_EXES = {"powershell.exe", "pwsh.exe", "cmd.exe", "windowsterminal.exe", "wt.exe", "conhost.exe", "openconsole.exe", "powershell_ise.exe"}
 
+    async def foreground_is_terminal(self) -> bool:
+        if not self.privacy:
+            return False
+        window = await asyncio.to_thread(self.privacy.foreground_window)
+        return bool(window and (window.exe.lower() in self._TERMINAL_EXES or window.title.strip().lower() == "run"))
+
     async def _command_guard(self, text: str) -> None:
         """Typing into a terminal or the Run box is the same as the powershell tool: it gets the same checks."""
         if not (self.privacy and self.privacy.enabled):
             return
-        w = await asyncio.to_thread(self.privacy.foreground_window)
-        if not w or not (w.exe.lower() in self._TERMINAL_EXES or w.title.strip().lower() == "run"):
+        if not await self.foreground_is_terminal():
             return
         why = powershell_blocked(text)
         if why:

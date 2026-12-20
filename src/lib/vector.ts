@@ -21,6 +21,7 @@ interface VectorState {
   profiles: ProviderProfile[]
   defaultModel?: ModelRef
   agentDefault?: ModelRef
+  desktopDefault?: ModelRef
   listVersion: number
   selection: number
   setProfiles(profiles: ProviderProfile[]): void
@@ -58,11 +59,12 @@ export const useVector = create<VectorState>((set, get) => ({
     })
   },
   refresh: async () => {
-    const [profiles, defaultModel, agentDefault] = await Promise.all([
+    const [profiles, defaultModel, agentDefault, desktopDefault] = await Promise.all([
       vector<ProviderProfile[]>('profiles'),
       vector<ModelRef | undefined>('chat.default'),
       vector<ModelRef | undefined>('agents.default'),
+      vector<ModelRef | undefined>('desktop.default'),
     ])
-    set({ profiles, defaultModel, agentDefault })
+    set({ profiles, defaultModel, agentDefault, desktopDefault })
   },
 }))

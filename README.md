@@ -29,7 +29,9 @@ Debian / Ubuntu: [**DZA-OS-Agent-Linux.deb**](https://github.com/themagiccard292
 - **API Providers** manages OpenAI, Anthropic, Gemini, xAI, OpenRouter, Meta Muse Model API, and compatible endpoints. Save and rotate keys with operating-system credential storage. Discover models or register one by ID. Provider billing and access requirements apply.
 - **Local Models** imports single-file GGUF models or downloads them from a Hugging Face file URL into the managed llama.cpp library. The app downloads a verified runtime on first load. Choose CPU or Vulkan, adjust context and GPU layers, benchmark, and open an authenticated local API endpoint. A running Ollama instance can also download registry models and import compatible Safetensors folders with configuration and tokenizer files.
 - **Agents** keeps the original subscription agents. Assign a configured API or local model to a device-local text agent and use the same scheduling, memory editor, and activity panel.
-- **OS Agent** retains the original desktop automation workspace and its Claude Code and Codex sign-ins, including approvals and Privacy Guard.
+- **OS Agent** retains its Claude Code and Codex subscription paths. Enable OS Agent tools on a compatible function-calling API or local model to control the desktop through the existing tool engine. Windows UI Automation can work with text-only function-calling models. Visual control requires a model with image input. The API and local model paths use Privacy Guard and ask before each desktop input action.
+
+The Meta Muse Model API provider supports eligible Muse models for chat and agents. Meta's separate [Muse Connector Platform](https://platform.muse.ai/docs) reviews services that the consumer Muse agent connects to. DZA Vector currently has no approved consumer Muse connector or consumer-session API.
 
 Existing installations use the same update channel and data directory. DZA Vector stores its new workspaces in a separate database inside that profile. The release downloads retain their legacy filenames for update compatibility.
 
