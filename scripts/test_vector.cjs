@@ -5,6 +5,7 @@ const { join } = require('node:path')
 const { test } = require('node:test')
 const { VectorStore } = require('../dist-electron/vectorStore')
 const { endpoint, readEvents } = require('../dist-electron/vectorProviders')
+const { modelSource } = require('../dist-electron/modelDownload')
 
 test('provider endpoint rules preserve native origins and require HTTPS or loopback for custom endpoints', () => {
   assert.equal(endpoint('openai', 'https://example.test/other'), 'https://api.openai.com/v1')
@@ -13,6 +14,16 @@ test('provider endpoint rules preserve native origins and require HTTPS or loopb
   assert.throws(() => endpoint('compatible', 'http://example.test/v1'))
   assert.throws(() => endpoint('compatible', 'https://name:token@example.test/v1'))
   assert.throws(() => endpoint('ollama', 'https://example.test/'))
+  assert.equal(endpoint('meta', ''), 'https://api.meta.ai/v1')
+})
+
+test('model downloads accept only public Hugging Face GGUF file paths', () => {
+  const input = 'https://huggingface.co/ggml-org/tiny-llamas/resolve/main/stories260K.gguf?download=true'
+  const source = modelSource(input)
+  assert.equal(source.name, 'stories260K.gguf')
+  assert.equal(source.url.search, '')
+  assert.throws(() => modelSource(input.replace('huggingface.co', 'huggingface.co.example.test')))
+  assert.throws(() => modelSource(input.replace('stories260K.gguf', 'config.py')))
 })
 
 test('stream parser assembles split UTF-8 events and accepts multi-line SSE payloads', async () => {

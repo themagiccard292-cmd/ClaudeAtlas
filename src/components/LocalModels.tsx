@@ -20,6 +20,7 @@ export function LocalModels() {
   const [config, setConfig] = useState<LocalModel>()
   const [api, setApi] = useState<{ url: string; key: string }>()
   const [name, setName] = useState('')
+  const [downloadUrl, setDownloadUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const refresh = useCallback(async () => {
@@ -90,10 +91,20 @@ export function LocalModels() {
       </section>}
       {runtime === 'llama' && <section className="rounded-2xl border border-line bg-card p-4">
         <h2 className="text-[15px] font-semibold">GGUF library</h2>
+        <form className="mt-3 flex flex-wrap gap-2" onSubmit={(event) => {
+          event.preventDefault()
+          const url = downloadUrl.trim()
+          if (url && !busy) void action(() => vector<LocalModel[]>('managed.download', url), setManaged)
+        }}>
+          <input required type="url" value={downloadUrl} onChange={(e) => setDownloadUrl(e.target.value)} aria-label="Hugging Face GGUF download URL"
+            placeholder="Hugging Face GGUF download URL" className="selectable min-w-[220px] flex-1 rounded-xl border border-line bg-bg px-3 text-[13px]" />
+          <Button size="sm" type="submit" disabled={busy || !downloadUrl.trim()}><Download size={14} /> Download</Button>
+        </form>
         {error && <p role="alert" className="mt-2 text-[13px] text-danger">{error}</p>}
         {progress && <div className="mt-2 rounded-xl bg-soft p-2 text-[13px]" role="status">
           <div className="flex items-center gap-2"><span className="flex-1">{progress.status}</span>
-            <Button size="sm" onClick={() => void vector('managed.cancel').catch((reason: unknown) => setError(describeError(reason)))}>Cancel</Button>
+            <Button size="sm" onClick={() => void Promise.all([vector('managed.cancel'), vector('local.cancel', progress.name)])
+              .catch((reason: unknown) => setError(describeError(reason)))}>Cancel</Button>
           </div>
           {progress.total !== undefined && progress.total > 0 && <progress className="mt-2 w-full" value={progress.completed ?? 0} max={progress.total} />}
         </div>}

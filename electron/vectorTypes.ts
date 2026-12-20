@@ -1,4 +1,4 @@
-export type ProviderKind = 'openai' | 'anthropic' | 'gemini' | 'xai' | 'openrouter' | 'compatible' | 'ollama' | 'llama'
+export type ProviderKind = 'openai' | 'anthropic' | 'gemini' | 'xai' | 'openrouter' | 'meta' | 'compatible' | 'ollama' | 'llama'
 
 export interface VectorModel {
   id: string
@@ -123,6 +123,7 @@ export const PROVIDER_OPTIONS = {
   gemini: { label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta' },
   xai: { label: 'xAI Grok', baseUrl: 'https://api.x.ai/v1' },
   openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1' },
+  meta: { label: 'Meta Muse Model API', baseUrl: 'https://api.meta.ai/v1' },
   compatible: { label: 'OpenAI compatible', baseUrl: '' },
   ollama: { label: 'Ollama', baseUrl: 'http://127.0.0.1:11434' },
 } satisfies Record<Exclude<ProviderKind, 'llama'>, { label: string; baseUrl: string }>

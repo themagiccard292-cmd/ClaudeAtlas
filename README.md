@@ -26,8 +26,8 @@ Debian / Ubuntu: [**DZA-OS-Agent-Linux.deb**](https://github.com/themagiccard292
 ## DZA Vector workspaces
 
 - **AI Chat** keeps its own searchable conversation history and streams through the model you choose. Attach supported UTF-8 files or images, edit or regenerate a response, and view earlier revisions.
-- **API Providers** manages OpenAI, Anthropic, Gemini, xAI, OpenRouter, and compatible endpoints. Save and rotate keys with operating-system credential storage. Discover models or register one by ID. Provider billing and access requirements apply.
-- **Local Models** imports single-file GGUF models into the managed llama.cpp library. The app downloads a verified runtime on first load. Choose CPU or Vulkan, adjust context and GPU layers, benchmark, and open an authenticated local API endpoint. The Ollama library uses an Ollama instance running on this computer.
+- **API Providers** manages OpenAI, Anthropic, Gemini, xAI, OpenRouter, Meta Muse Model API, and compatible endpoints. Save and rotate keys with operating-system credential storage. Discover models or register one by ID. Provider billing and access requirements apply.
+- **Local Models** imports single-file GGUF models or downloads them from a Hugging Face file URL into the managed llama.cpp library. The app downloads a verified runtime on first load. Choose CPU or Vulkan, adjust context and GPU layers, benchmark, and open an authenticated local API endpoint. A running Ollama instance can also download registry models and import compatible Safetensors folders with configuration and tokenizer files.
 - **Agents** keeps the original subscription agents. Assign a configured API or local model to a device-local text agent and use the same scheduling, memory editor, and activity panel.
 - **OS Agent** retains the original desktop automation workspace and its Claude Code and Codex sign-ins, including approvals and Privacy Guard.
 

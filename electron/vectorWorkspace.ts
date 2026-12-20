@@ -8,6 +8,7 @@ import { BrowserWindow, dialog, ipcMain, safeStorage, type IpcMainInvokeEvent } 
 import { discoverModels, endpoint, generate, providerRequest, readEvents, VectorError, type PromptMessage } from './vectorProviders'
 import { VectorStore } from './vectorStore'
 import { inspectGguf, LlamaRuntime, type ManagedGguf } from './llamaRuntime'
+import { downloadModel, modelSource } from './modelDownload'
 import {
   PROVIDER_OPTIONS, type GenerationInput, type LocalModel, type LocalModelEvent, type LocalStats,
   type ModelRef, type ProviderDraft, type ProviderProfile, type VectorAttachment,
@@ -326,6 +327,21 @@ export class VectorWorkspace {
     return this.managedList()
   }
 
+  async managedDownload(url: string, notify: (value: LocalModelEvent) => void): Promise<LocalModel[]> {
+    const { name } = modelSource(url)
+    if (this.pulls.has(name)) throw new VectorError('This file is already downloading.')
+    const controller = new AbortController()
+    this.pulls.set(name, controller)
+    try {
+      const model = await downloadModel(url, join(this.dir, 'weights'), controller.signal, notify)
+      const current = this.store.managedModels()
+      if (!current.some((item) => item.path === model.path)) this.store.saveManagedModels([...current, model])
+    } catch (error) {
+      if (!controller.signal.aborted) throw error instanceof VectorError ? error : new VectorError('The model could not be downloaded. Check the URL and try again.')
+    } finally { this.pulls.delete(name) }
+    return this.managedList()
+  }
+
   managedConfigure({ id, backend, context, gpuLayers }: { id: string; backend: string; context: number; gpuLayers?: number }): LocalModel[] {
     const model = this.managed(id)
     if (backend !== 'cpu' && backend !== 'vulkan' && backend !== 'auto') throw new VectorError('Select a supported inference backend.')
@@ -607,6 +623,7 @@ export function registerVector(workspace: VectorWorkspace, isMain: (event: IpcMa
         case 'local.cancel': workspace.cancelPull(arg); return
         case 'managed.cancel': workspace.cancelManaged(); return
         case 'managed.list': return workspace.managedList()
+        case 'managed.download': return await workspace.managedDownload(arg, localNotice)
         case 'managed.configure': return workspace.managedConfigure(arg)
         case 'managed.remove': return workspace.managedRemove(arg)
         case 'managed.load': return await workspace.managedLoad(arg.id, arg.load, localNotice)
