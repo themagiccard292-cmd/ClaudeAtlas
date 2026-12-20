@@ -1,15 +1,16 @@
-import { AudioLines, Bot, Cloud, Clock, Download, MessageSquarePlus, Play, Plus, Search, Settings as Cog, Trash2, Volume2, Zap } from 'lucide-react'
+import { AudioLines, Bot, Cloud, Clock, Cpu, Download, KeyRound, MessageSquarePlus, Monitor, Play, Plus, Search, Settings as Cog, Trash2, Volume2, Zap } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { client } from '../lib/backend'
 import { voice } from '../lib/voice'
-import { useStore } from '../store'
+import { useStore, workspaceLabels, type Workspace } from '../store'
 import type { ChatMeta } from '../types'
 import { describeSchedule, missedLabel } from './ScheduleDialog'
 import { PROVIDERS, useProvider } from '../lib/providers'
 import { agentStatus } from './AgentsView'
 import { useAllAgents } from '../lib/agentApi'
-import { Badge, Button, IconButton, Modal, Toggle, cx } from './ui'
+import { Badge, Button, IconButton, Modal, Toggle, VectorMark, cx } from './ui'
+import { VectorChatSidebar } from './VectorChat'
 
 function group(chats: ChatMeta[]): Array<[string, ChatMeta[]]> {
   const now = new Date()
@@ -78,9 +79,9 @@ export function Sidebar() {
 
   return (
     <aside className="flex h-full w-[284px] shrink-0 flex-col border-r border-line bg-soft">
-      <div className="drag h-10 shrink-0" />
+      <div className="drag flex h-10 shrink-0 items-center gap-2 px-4"><VectorMark size={24} /><span className="text-[14px] font-semibold">DZA Vector</span></div>
       <ModeSwitch />
-      <div className="px-3 pb-2">
+      {(view === 'agents' || view === 'chats') && <div className="px-3 pb-2">
         {view === 'agents' ? (
           <button onClick={() => setUi({ agentDraft: {}, agentId: null })} className="no-drag flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[14px] font-medium text-accent transition-colors hover:bg-hover">
             <Plus size={18} /> New agent
@@ -95,7 +96,7 @@ export function Sidebar() {
             <MessageSquarePlus size={18} /> New chat
           </button>
         )}
-      </div>
+      </div>}
 
       {(update.state === 'ready' || update.state === 'downloading') && (
         <div className="px-3 pb-2">
@@ -108,7 +109,7 @@ export function Sidebar() {
           )}
         </div>
       )}
-      {view === 'agents' ? <AgentSideList /> : (
+      {view === 'ai-chat' ? <VectorChatSidebar /> : view === 'agents' ? <AgentSideList /> : view !== 'chats' ? <div className="flex-1" /> : (
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         <div className="mb-1 mt-2 flex items-center justify-between px-3">
           <span className="text-[11.5px] font-semibold uppercase tracking-wide text-muted">Workflows</span>
@@ -182,7 +183,7 @@ export function Sidebar() {
       </div>
       )}
 
-      <div className="space-y-1 border-t border-line px-3 py-2.5">
+      {view === 'chats' && <div className="space-y-1 border-t border-line px-3 py-2.5">
         <div className="px-2 pb-0.5 text-[11.5px] font-semibold uppercase tracking-wide text-muted">Voice</div>
         <label className="flex items-center gap-2.5 px-2 py-1 text-[13px]">
           <AudioLines size={15} className="text-muted" />
@@ -194,10 +195,10 @@ export function Sidebar() {
           <span className="flex-1">Speak replies</span>
           <Toggle label="Speak replies" checked={settings.speak_responses} onChange={(v) => patch({ speak_responses: v })} />
         </label>
-      </div>
+      </div>}
 
       <div className="flex items-center gap-1.5 border-t border-line p-3">
-        <button onClick={() => setUi({ settingsOpen: true, settingsTab: 'account' })} className="no-drag flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 text-left transition-colors hover:bg-hover" title="Account & usage">
+        {(view === 'chats' || view === 'agents') ? <button onClick={() => setUi({ settingsOpen: true, settingsTab: 'account' })} className="no-drag flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 text-left transition-colors hover:bg-hover" title="Account & usage">
           <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent font-semibold text-accent-fg">
             {initial}
             <span className={cx('absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-soft', conn === 'open' ? 'bg-ok' : 'bg-warn')} />
@@ -206,32 +207,33 @@ export function Sidebar() {
             <span className="block truncate text-[13px] font-medium">{acct?.email || `${PROVIDERS[provider].name} account`}</span>
             <Badge tone="accent" className="mt-0.5">{PROVIDERS[provider].name} {acct?.plan || 'subscription'}</Badge>
           </span>
-        </button>
+        </button> : <Button variant="ghost" className="flex-1 justify-start" onClick={() => setUi({ settingsOpen: true, settingsTab: 'general' })}><Cog size={16} /> Settings</Button>}
         <IconButton label="DZA account & linked computers" onClick={() => setUi({ accountOpen: true })}>
           <Cloud size={18} className={signedIn ? 'text-accent' : undefined} />
         </IconButton>
-        <IconButton label="Settings" onClick={() => setUi({ settingsOpen: true, settingsTab: 'general' })}>
+        {(view === 'chats' || view === 'agents') && <IconButton label="Settings" onClick={() => setUi({ settingsOpen: true, settingsTab: 'general' })}>
           <Cog size={18} />
-        </IconButton>
+        </IconButton>}
       </div>
     </aside>
   )
 }
 
-/** Chats | Agents */
+const sections = [
+  ['ai-chat', MessageSquarePlus], ['agents', Bot], ['chats', Monitor], ['local-models', Cpu], ['providers', KeyRound],
+] as const satisfies ReadonlyArray<readonly [Workspace, typeof Bot]>
+
 function ModeSwitch() {
   const view = useStore((s) => s.ui.view)
   const working = useStore((s) => s.agents.filter((a) => a.running && !a.cloud_id).length + s.accountAgents.filter((a) => a.running).length)
   const setUi = useStore((s) => s.setUi)
   return (
-    <div role="tablist" aria-label="Section" className="no-drag mx-3 mb-2 flex rounded-xl bg-hover p-0.5">
-      <button role="tab" aria-selected={view === 'chats'} onClick={() => setUi({ view: 'chats' })} className={cx('flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] text-[13px] font-medium transition-colors', view === 'chats' ? 'bg-card shadow-sm' : 'text-muted hover:text-ink')}>
-        <MessageSquarePlus size={14} /> Chats
-      </button>
-      <button role="tab" aria-selected={view === 'agents'} onClick={() => setUi({ view: 'agents' })} className={cx('flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] text-[13px] font-medium transition-colors', view === 'agents' ? 'bg-card shadow-sm' : 'text-muted hover:text-ink')}>
-        <Bot size={14} /> Agents{working > 0 && <span className="rounded-full bg-accent px-1.5 text-[10.5px] leading-4 text-accent-fg">{working}</span>}
-      </button>
-    </div>
+    <nav aria-label="Workspaces" className="no-drag mx-3 mb-2 space-y-0.5 border-b border-line py-1 pb-2">
+      {sections.map(([id, Icon]) => <button key={id} aria-current={view === id ? 'page' : undefined} onClick={() => setUi({ view: id })}
+        className={cx('flex h-8 w-full items-center gap-2.5 rounded-[10px] px-3 text-left text-[13px] font-medium transition-colors', view === id ? 'bg-card text-accent shadow-sm' : 'text-muted hover:bg-hover hover:text-ink')}>
+        <Icon size={15} /> {workspaceLabels[id]}{id === 'agents' && working > 0 && <span className="rounded-full bg-accent px-1.5 text-[10.5px] leading-4 text-accent-fg">{working}</span>}
+      </button>)}
+    </nav>
   )
 }
 
@@ -250,7 +252,7 @@ function AgentSideList() {
             <span className={cx('h-2 w-2 shrink-0 rounded-full', { accent: 'bg-accent pulse-ring', warn: 'bg-warn', danger: 'bg-danger', muted: 'bg-line', ok: 'bg-ok' }[st.tone])} />
             <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px]">{a.name}</span><span className="block truncate text-[11.5px] text-muted">{st.label}{a.account && !a.account.mine ? ` · ${a.account.host_name}` : ''}</span></span>
             {a.account && <Cloud size={12} className="shrink-0 text-muted" aria-label="Account agent" />}
-            <span className={cx('h-2 w-2 shrink-0 rounded-full', a.provider === 'chatgpt' ? 'bg-gpt' : 'bg-claude')} aria-label={PROVIDERS[a.provider].name} />
+            <span className={cx('h-2 w-2 shrink-0 rounded-full', a.model_ref ? 'bg-accent' : a.provider === 'chatgpt' ? 'bg-gpt' : 'bg-claude')} aria-label={a.model_ref ? 'API or local model' : PROVIDERS[a.provider].name} />
           </button>
         )
       })}

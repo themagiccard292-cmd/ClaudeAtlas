@@ -121,6 +121,7 @@ function UpdateControl() {
 }
 
 export function SettingsModal() {
+  const vectorPalette = useStore((s) => s.ui.vectorPalette)
   const { ui, settings, auth, codex, ready, setUi } = useStore(useShallow((s) => ({ ui: s.ui, settings: s.settings, auth: s.auth, codex: s.codex, ready: s.ready, setUi: s.setUi })))
   const set = (patch: Partial<Settings>) => client.send({ type: 'settings.set', patch })
   const open = (url: string) => void window.api?.openExternal(url)
@@ -164,7 +165,7 @@ export function SettingsModal() {
               <Row title="Desktop notifications" hint={`A ${OS_NAME} notification when the AI finishes, needs your approval or a scheduled task starts — shown only while this window is in the background.`}>
                 <Toggle label="Desktop notifications" checked={settings.notifications} onChange={(v) => set({ notifications: v })} />
               </Row>
-              <Row title={LOGIN_LABEL} hint={`Open DZA OS Agent automatically when you sign in to ${OS_NAME} (installed version).`}>
+              <Row title={LOGIN_LABEL} hint={`Open DZA Vector automatically when you sign in to ${OS_NAME} (installed version).`}>
                 <AutoLaunch />
               </Row>
               <Row title="Minimize this window while the AI works" hint="Smart: it only steps aside when it is covering most of your screen. The Mini-HUD stays available either way.">
@@ -180,6 +181,12 @@ export function SettingsModal() {
             <>
               <Row title="Theme" hint={`Light, dark, or follow ${OS_NAME}.`}>
                 <Segmented label="Theme" value={settings.theme} onChange={(v) => set({ theme: v })} options={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]} />
+              </Row>
+              <Row title="Converge palette" hint="Use DZA Vector's navy, teal, and mint colours.">
+                <Toggle label="Converge palette" checked={vectorPalette} onChange={(value) => {
+                  try { localStorage.setItem('vectorPalette', String(value)) } catch { /* Appearance still applies for this session. */ }
+                  useStore.getState().setUi({ vectorPalette: value })
+                }} />
               </Row>
               <Row title="Accent colour" hint="Buttons, highlights and the mini-HUD.">
                 <ColorChoice label="Accent colour" value={settings.accent} onChange={(hex) => set({ accent: hex })} presets={ACCENTS} />
@@ -325,7 +332,7 @@ export function SettingsModal() {
 
           {tab === 'about' && (
             <div className="space-y-3 py-4 text-[13.5px] leading-relaxed">
-              <div className="font-serif text-xl font-semibold">DZA OS Agent {ready?.version}</div>
+              <div className="font-serif text-xl font-semibold">DZA Vector {ready?.version}</div>
               <div className="-mt-2 text-[12px] font-medium uppercase tracking-[0.25em] text-muted">By DZA devs</div>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => { setUi({ settingsOpen: false, whatsNew: true }) }}>What’s new in this version</Button>

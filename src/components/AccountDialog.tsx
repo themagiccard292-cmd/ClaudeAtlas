@@ -33,7 +33,7 @@ function Device({ d }: { d: AccountDevice }) {
       </div>
       {confirming && !d.is_self && (
         <div className="mt-3 rounded-xl bg-soft p-3 text-[12.5px] leading-relaxed">
-          {trust === 'changed' && <p className="mb-2 flex items-start gap-1.5 text-danger"><TriangleAlert size={14} className="mt-0.5 shrink-0" /> This computer’s security key CHANGED since you approved it. Only continue if you reinstalled DZA OS Agent on it yourself.</p>}
+          {trust === 'changed' && <p className="mb-2 flex items-start gap-1.5 text-danger"><TriangleAlert size={14} className="mt-0.5 shrink-0" /> This computer’s security key CHANGED since you approved it. Only continue if you reinstalled DZA Vector on it yourself.</p>}
           <p>Check that <b>{d.name}</b> shows this same code under “This computer’s code”, then approve. Approving lets that computer’s agents <b>talk</b> to this one (what it may actually do here is set separately below — both are OFF until you switch them on).</p>
           <div className="my-2 select-all rounded-lg bg-card px-3 py-2 text-center font-mono text-[15px] tracking-wider" aria-label="Security code">{d.fingerprint}</div>
           <div className="flex justify-end gap-2"><Button size="sm" onClick={() => setConfirming(false)}>Cancel</Button><Button size="sm" variant="primary" onClick={() => { client.send({ type: 'account.trust', id: d.id }); setConfirming(false) }}>Codes match — approve</Button></div>
@@ -67,7 +67,7 @@ export function AccountDialog() {
               <Cloud size={26} className="mt-0.5 shrink-0 text-accent" />
               <div className="text-[13.5px] leading-relaxed">
                 <div className="font-serif text-[18px]">An account is optional</div>
-                DZA OS Agent works fully without one. Sign in only if you want to <b>link your computers</b>: create an agent on any of them, let <b>one computer run it</b>, and let it look at and control the others (commands, screen, mouse, keyboard) — wherever you are.
+                DZA Vector works fully without one. Sign in only if you want to <b>link your computers</b>: create an agent on any of them, let <b>one computer run it</b>, and let it look at and control the others (commands, screen, mouse, keyboard) — wherever you are.
               </div>
             </div>
             {a?.notice && <p className="rounded-xl bg-warn/15 px-3 py-2 text-[13px] text-warn">{a.notice}</p>}
@@ -102,7 +102,7 @@ export function AccountDialog() {
                   <Button disabled={!name.trim() || name.trim() === a.device_name} onClick={() => set({ device_name: name.trim() })}>Rename</Button>
                 </div>
                 <div className="text-[12.5px] text-muted">This computer’s code: <span className="selectable font-mono text-ink">{a.fingerprint}</span> <span>(shown on your other computers when you approve this one)</span></div>
-                <label className="flex items-start gap-3 text-[13.5px]"><span className="flex-1"><b>Run my account’s agents here</b><span className="block text-[12.5px] text-muted">Agents you set to run on this computer start working here (it must stay on, with DZA OS Agent open).</span></span><Toggle label="Run my account's agents on this computer" checked={a.runs_agents} onChange={(v) => set({ runs_agents: v })} /></label>
+                <label className="flex items-start gap-3 text-[13.5px]"><span className="flex-1"><b>Run my account’s agents here</b><span className="block text-[12.5px] text-muted">Agents you set to run on this computer start working here (it must stay on, with DZA Vector open).</span></span><Toggle label="Run my account's agents on this computer" checked={a.runs_agents} onChange={(v) => set({ runs_agents: v })} /></label>
                 <label className="flex items-start gap-3 text-[13.5px]"><span className="flex-1"><b>Let my other computers’ agents run commands here</b><span className="block text-[12.5px] text-muted">Only computers you approved. Risky commands still ask <i>you</i>, on this computer, first.</span></span><Toggle label="Let my other computers run commands here" checked={a.allow_commands} onChange={(v) => set({ allow_commands: v })} /></label>
                 <label className="flex items-start gap-3 text-[13.5px]"><span className="flex-1"><b>Let my other computers see and control this screen</b><span className="block text-[12.5px] text-muted">Screenshots, mouse and keyboard. Banking, mail and password windows stay hidden (Privacy Guard); press <b>Esc twice</b> or the Stop button to cut it off instantly.</span></span><Toggle label="Let my other computers see and control this screen" checked={a.allow_screen} onChange={(v) => { if (!v || window.confirm('Allow agents on your approved computers to see this screen and use its mouse and keyboard?\n\nSensitive windows stay hidden and you can stop it any time (Esc twice).')) set({ allow_screen: v }) }} /></label>
               </div>
@@ -113,7 +113,7 @@ export function AccountDialog() {
               <div className="space-y-2">
                 {a.devices.map((d) => <Device key={d.id} d={d} />)}
               </div>
-              {others.length === 0 && <p className="mt-2 flex items-start gap-2 rounded-xl bg-soft p-3 text-[12.5px] leading-relaxed text-muted"><Monitor size={15} className="mt-0.5 shrink-0" /> Install DZA OS Agent on your other computers and sign in with the same Google account — they will show up here. <b>Approve each computer on every computer</b> (both ways), after checking the matching codes.</p>}
+              {others.length === 0 && <p className="mt-2 flex items-start gap-2 rounded-xl bg-soft p-3 text-[12.5px] leading-relaxed text-muted"><Monitor size={15} className="mt-0.5 shrink-0" /> Install DZA Vector on your other computers and sign in with the same Google account — they will show up here. <b>Approve each computer on every computer</b> (both ways), after checking the matching codes.</p>}
               {others.some((d) => d.trust !== 'trusted') && <p className="mt-2 flex items-start gap-2 rounded-xl bg-soft p-3 text-[12.5px] leading-relaxed text-muted"><ShieldCheck size={15} className="mt-0.5 shrink-0" /> New computers must be approved here before they can talk to this one — someone who only knows your Google password can’t take control without being approved on your computer.</p>}
             </section>
           </>

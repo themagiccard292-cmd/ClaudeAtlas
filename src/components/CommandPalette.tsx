@@ -38,7 +38,10 @@ export function CommandPalette() {
       { id: 'use-claude', group: 'AI', label: 'Use Claude for the next message', disabled: busyNow, run: () => { useStore.getState().setUi({ composeProvider: 'claude' }); set({ provider: 'claude' }) } },
       { id: 'use-chatgpt', group: 'AI', label: 'Use ChatGPT for the next message', disabled: busyNow, run: () => { useStore.getState().setUi({ composeProvider: 'chatgpt' }); set({ provider: 'chatgpt' }) } },
       { id: 'go-agents', group: 'Go to', label: 'Agents', run: () => setUi({ view: 'agents' }) },
-      { id: 'go-chats', group: 'Go to', label: 'Chats', run: () => setUi({ view: 'chats' }) },
+      { id: 'go-ai-chat', group: 'Go to', label: 'AI Chat', run: () => setUi({ view: 'ai-chat' }) },
+      { id: 'go-chats', group: 'Go to', label: 'OS Agent', run: () => setUi({ view: 'chats' }) },
+      { id: 'go-local-models', group: 'Go to', label: 'Local Models', run: () => setUi({ view: 'local-models' }) },
+      { id: 'go-providers', group: 'Go to', label: 'API Providers', run: () => setUi({ view: 'providers' }) },
       { id: 'new-agent', group: 'Agents', label: 'New agent', run: () => setUi({ view: 'agents', agentDraft: {} }) },
       { id: 'account', group: 'Go to', label: 'DZA account & linked computers', run: () => setUi({ accountOpen: true }) },
       { id: 'computers', group: 'Agents', label: 'Computers', run: () => setUi({ view: 'agents', computersOpen: true }) },
@@ -71,7 +74,10 @@ export function CommandPalette() {
       { id: 'speak', group: 'Voice', label: `${settings.speak_responses ? 'Stop' : 'Start'} speaking replies`, run: () => set({ speak_responses: !settings.speak_responses }) },
       ...workflows.map((w): Cmd => ({ id: `wf-${w.id}`, group: 'Workflows', label: `Run workflow: ${w.name}`, disabled: busy, run: () => client.send({ type: 'workflows.run', id: w.id }) })),
       ...workflows.map((w): Cmd => ({ id: `wfs-${w.id}`, group: 'Workflows', label: `Schedule workflow: ${w.name}`, run: () => setUi({ scheduleFor: w.id }) })),
-      ...chats.slice(0, 30).map((c): Cmd => ({ id: `chat-${c.id}`, group: 'Chats', label: `Open chat: ${c.title}`, run: () => client.send({ type: 'chat.load', id: c.id }) })),
+      ...chats.slice(0, 30).map((c): Cmd => ({ id: `chat-${c.id}`, group: 'OS Agent', label: `Open chat: ${c.title}`, run: () => {
+        setUi({ view: 'chats' })
+        client.send({ type: 'chat.load', id: c.id })
+      } })),
     ]
     return out
   }, [settings, chats, workflows, agentState, setUi])

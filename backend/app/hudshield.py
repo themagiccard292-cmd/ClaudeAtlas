@@ -11,8 +11,8 @@ from __future__ import annotations
 import contextlib
 import sys
 
-HUD_TITLE = "DZA OS Agent HUD"
-LIVE_TITLE = "DZA OS Agent Live"
+HUD_TITLE = "DZA Vector HUD"
+LIVE_TITLE = "DZA Vector Live"
 GWL_EXSTYLE = -20
 WS_EX_TRANSPARENT = 0x20
 WS_EX_LAYERED = 0x80000

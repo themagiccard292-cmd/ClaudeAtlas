@@ -117,7 +117,7 @@ def pkce_pair() -> tuple[str, str]:
 # ----------------------------------------------------------------------------------
 def http_json(method: str, url: str, headers: dict[str, str], body: Any = None, timeout: float = 20.0) -> tuple[int, Any]:
     data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json", "User-Agent": f"DZA-OS-Agent/{__version__}", **headers})
+    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json", "User-Agent": f"DZA-Vector/{__version__}", **headers})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read()
@@ -561,7 +561,7 @@ class CloudService:
         if self.trust_state(row) != "trusted":
             raise CloudError(f"“{row.get('name', 'that computer')}” is not approved on this computer yet (Account → approve it).")
         if not self.is_online(row):
-            raise CloudError(f"“{row.get('name', 'that computer')}” is offline (it must be switched on with DZA OS Agent running).")
+            raise CloudError(f"“{row.get('name', 'that computer')}” is offline (it must be switched on with DZA Vector running).")
         rid = uuid.uuid4().hex
         fut: asyncio.Future = asyncio.get_running_loop().create_future()
         self._pending_calls[rid] = (fut, to)

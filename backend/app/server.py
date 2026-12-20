@@ -309,7 +309,7 @@ def create_app(svc: Services) -> FastAPI:
         with contextlib.suppress(OSError):  # the per-launch MCP token must not outlive this process
             (svc.paths.runtime / "mcp.json").unlink()
 
-    app = FastAPI(title="DZA OS Agent backend", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="DZA Vector backend", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     mount_mcp(app, svc.mcp, svc.mcp_token)
     if svc.agents:
         mount_agent_mcp(app, svc.agents)
@@ -321,7 +321,7 @@ def create_app(svc: Services) -> FastAPI:
     @app.get("/auth/callback")
     async def auth_callback(code: str = "", error_description: str = "", error: str = "") -> Response:
         """Where the browser lands after Google sign-in (loopback only). It can only finish a sign-in this app started (PKCE)."""
-        page = "<!doctype html><meta charset=utf-8><title>DZA OS Agent</title><body style='font-family:system-ui;background:#1f1d1a;color:#eee;display:grid;place-items:center;height:100vh;margin:0'><div style='text-align:center'><h2>{h}</h2><p>{p}</p></div>"
+        page = "<!doctype html><meta charset=utf-8><title>DZA Vector</title><body style='font-family:system-ui;background:#1f1d1a;color:#eee;display:grid;place-items:center;height:100vh;margin:0'><div style='text-align:center'><h2>{h}</h2><p>{p}</p></div>"
         if not svc.cloud:
             return Response(page.format(h="Not available", p="This build has no account support."), media_type="text/html", status_code=404)
         try:
@@ -335,7 +335,7 @@ def create_app(svc: Services) -> FastAPI:
             from html import escape
 
             return Response(page.format(h="Sign-in did not finish", p=escape(str(e))[:300] + "<br>Close this tab and try again in the app."), media_type="text/html", status_code=400)
-        return Response(page.format(h="You are signed in ✓", p="You can close this tab and go back to DZA OS Agent."), media_type="text/html")
+        return Response(page.format(h="You are signed in ✓", p="You can close this tab and go back to DZA Vector."), media_type="text/html")
 
     @app.get("/shots/{chat_id}/{name}")
     async def shots(chat_id: str, name: str, token: str = "") -> Response:
@@ -561,7 +561,7 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
             svc.bridge.attach(client)
             svc.agents.publish(force=True)
     elif t == "browser.response":
-        if svc.bridge:
+        if svc.bridge and svc.bridge.host is client:
             svc.bridge.deliver(msg)
     elif t == "computers.save":
         try:
@@ -591,7 +591,7 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
     elif t == "agents.save":
         known = {c["id"] for c in svc.computers.view()} | (svc.remote._known() if svc.remote else set())
         try:
-            svc.agents.store.save({k: msg.get(k) for k in ("name", "role", "provider", "mode", "interval_min", "enabled", "browser", "computers", "autonomy")}, known, msg.get("id"))
+            svc.agents.store.save({k: msg.get(k) for k in ("name", "role", "provider", "mode", "interval_min", "enabled", "browser", "computers", "autonomy", "model_ref", "cli_model")}, known, msg.get("id"))
         except ValueError as e:
             hub.send_to(client, "error", message=f"Agent: {e}")
             return

@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 type Unsub = () => void
 const on = <T>(channel: string, cb: (payload: T) => void): Unsub => {
@@ -27,6 +27,13 @@ contextBridge.exposeInMainWorld('api', {
   getAutoLaunch: () => ipcRenderer.invoke('login:get'),
   setAutoLaunch: (on_: boolean) => ipcRenderer.invoke('login:set', on_),
   appInfo: () => ipcRenderer.invoke('app:info'),
+  vector: (operation: string, args?: unknown) => ipcRenderer.invoke('vector:request', operation, args),
+  onVectorChat: (cb: (value: unknown) => void) => on('vector:chat', cb),
+  onVectorLocal: (cb: (value: unknown) => void) => on('vector:local', cb),
+  importVectorModel: (file: File, runtime: 'ollama' | 'llama') => {
+    const path = webUtils.getPathForFile(file)
+    return path ? ipcRenderer.invoke('vector:request', 'local.import', { path, runtime }) : Promise.reject(new Error('Choose a local model file.'))
+  },
   sendVoiceLevel: (level: number, mode: string) => ipcRenderer.send('voice:level', { level, mode }),
   onVoiceLevel: (cb: (v: { level: number; mode: string }) => void) => on('voice:level', cb),
   onPttToggle: (cb: () => void) => on('ptt:toggle', cb),

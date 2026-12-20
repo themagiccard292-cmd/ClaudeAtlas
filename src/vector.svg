@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-labelledby="title desc">
+  <title id="title">DZA Vector Converge</title>
+  <desc id="desc">A two-tone directional V with a diagonal cut on a navy app tile.</desc>
+  <rect width="100" height="100" rx="22" fill="#10263A"/>
+  <polygon points="14,25 33,25 45,46 36,62" fill="#E9F9F5"/>
+  <polygon points="67,19 86,19 50,82 41,66" fill="#6FE2CA"/>
+</svg>

@@ -19,7 +19,7 @@ def test_hud_window_titles_match_on_both_sides():
     main = read("electron/main.ts")
     assert re.search(rf"HUD_TITLE = '{re.escape(HUD_TITLE)}'", main), "Electron HUD title must equal the Python shield's title"
     assert f"title: '{HUD_TITLE.replace(' HUD', '')} Overlay'" in main
-    assert LIVE_TITLE.startswith("DZA OS Agent")
+    assert LIVE_TITLE.startswith("DZA Vector")
 
 
 def test_existing_installs_keep_their_data_folder_and_update_identity():
@@ -29,7 +29,8 @@ def test_existing_installs_keep_their_data_folder_and_update_identity():
     pkg = json.loads(read("package.json"))
     assert pkg["build"]["appId"] == "com.claudeosagent.app"                                            # same app id = same install lineage + auto-update
     assert "com.claudeosagent.app" in main                                                             # AppUserModelId unchanged
-    assert pkg["productName"] == pkg["build"]["productName"] == "DZA OS Agent"
+    assert pkg["productName"] == pkg["build"]["productName"] == "DZA Vector"
+    assert pkg["build"]["win"]["executableName"] == "DZA OS Agent"
 
 
 def test_versions_and_installer_names_agree_everywhere():
@@ -67,7 +68,7 @@ def test_powershell_cannot_read_the_app_or_codex_secrets(cmd):
 
 def test_the_app_is_branded_everywhere_users_look():
     for f in ("index.html", "src/lib/changelog.ts", "README.md", "build.bat"):
-        assert "DZA OS Agent" in read(f), f
+        assert "DZA Vector" in read(f), f
     assert "Claude OS Agent" not in read("index.html")
     icon = (ROOT / "build" / "icon.ico").read_bytes()
     assert icon[:4] == b"\x00\x00\x01\x00" and int.from_bytes(icon[4:6], "little") >= 6

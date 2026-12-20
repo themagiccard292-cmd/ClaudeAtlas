@@ -1,6 +1,6 @@
 @echo off
 rem ===========================================================================
-rem  DZA OS Agent - one-click Windows build
+rem  DZA Vector - one-click Windows build
 rem
 rem  Produces (in .\release):
 rem     DZA-OS-Agent-Setup.exe      NSIS installer
@@ -11,11 +11,11 @@ rem  The END USER needs neither - nor an API key (they sign in with Claude Pro v
 rem ===========================================================================
 setlocal EnableExtensions
 cd /d "%~dp0"
-title DZA OS Agent - build
+title DZA Vector - build
 
 echo.
 echo ============================================================
-echo   DZA OS Agent - Windows build
+echo   DZA Vector - Windows build
 echo ============================================================
 
 rem ---- prerequisites -------------------------------------------------------

@@ -95,7 +95,7 @@ GRAPHIC = _wordset(["porn", "xxx", "nsfw", "onlyfans", "hentai", "gore", "livele
 MAIL_EXES = {"outlook.exe", "olk.exe", "hxoutlook.exe", "thunderbird.exe", "mailbird.exe", "em_client.exe"}
 PASSWORD_EXES = {"1password.exe", "bitwarden.exe", "keepass.exe", "keepassxc.exe", "lastpass.exe", "dashlane.exe", "nordpass.exe", "authy desktop.exe", "credentialuibroker.exe", "consent.exe"}
 LOGIN_WINDOW = _wordset(["sign in", "signin", "log in", "login", "log on", "sign on", "password", "2-step", "two-factor", "verification code", "authenticate", "authentication", "credential", "passkey", "security key", "one-time code"])
-SELF_PREFIXES = ("DZA OS Agent", "Claude OS Agent")  # current name + the pre-2.0 name (old windows/data folders still count as "us")
+SELF_PREFIXES = ("DZA Vector", "DZA OS Agent", "Claude OS Agent")  # current name + the pre-2.0 name (old windows/data folders still count as "us")
 SELF_EXES = ("", "dza os agent.exe", "claude os agent.exe", "electron.exe")
 
 
@@ -141,7 +141,7 @@ _PS_BLOCK = [
     (r"(?i)\bOutlook\.Application\b|\bGet-MailMessage\b|\.pst\b|\.ost\b", "reads e-mail"),
 ]
 _PS_BLOCK += [
-    (r"(?:DZA|Claude) ?OS ?Agent|ClaudeOSAgent|DZAOSAgent|\bcloud\.json\b", "touches this app's own data folder (settings, chats, tokens)"),
+    (r"(?:DZA|Claude) ?OS ?Agent|DZA ?Vector|ClaudeOSAgent|DZAOSAgent|\bcloud\.json\b", "touches this app's own data folder (settings, chats, tokens)"),
     (r"\.codex\b|\bauth\.json\b", "touches the ChatGPT/Codex sign-in folder (it holds access tokens)"),
     (r"\$env:\s*(?:CLAUDE|ANTHROPIC|OPENAI|CODEX|DZA)|\[Environment\]::GetEnvironmentVariable|\[Environment\]::GetEnvironmentVariables", "reads environment secrets"),
     (r"(?:Set-Content|Add-Content|Out-File|WriteAllText|WriteAllBytes|Clear-Content|\bsc\b|>>?)[^\n]*(?:AppData|\$env:APPDATA|%APPDATA%)", "writes into AppData (where app settings live)"),

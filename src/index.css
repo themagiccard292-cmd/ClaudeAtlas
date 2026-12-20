@@ -46,6 +46,8 @@ html[data-surface="neutral"] { --c-bg:#F6F6F6; --c-soft:#EEEEEE; --c-card:#FFFFF
 html[data-surface="neutral"].dark { --c-bg:#232323; --c-soft:#1B1B1B; --c-card:#2E2E2E; --c-hover:#393939; --c-line:#444444; --c-ink:#F2F2F2; --c-muted:#A0A0A0; }
 html[data-surface="contrast"] { --c-bg:#FFFFFF; --c-soft:#F2F2F2; --c-card:#FFFFFF; --c-hover:#E6E6E6; --c-line:#8A8A8A; --c-ink:#000000; --c-muted:#3F3F3F; }
 html[data-surface="contrast"].dark { --c-bg:#000000; --c-soft:#0B0B0B; --c-card:#141414; --c-hover:#262626; --c-line:#8E8E8E; --c-ink:#FFFFFF; --c-muted:#C8C8C8; }
+html[data-surface="vector"] { --c-bg:#F2F7F6; --c-soft:#E8F0ED; --c-card:#FFFFFF; --c-hover:#DCE7E2; --c-line:#CCD7D3; --c-ink:#10263A; --c-muted:#45605F; --c-accent:#087C71; --c-accent-hover:#076C63; --c-accent-fg:#FFFFFF; }
+html[data-surface="vector"].dark { --c-bg:#10263A; --c-soft:#0C1D2E; --c-card:#172F43; --c-hover:#224055; --c-line:#345363; --c-ink:#E9F9F5; --c-muted:#AEC6C7; --c-accent:#6FE2CA; --c-accent-hover:#94EDDB; --c-accent-fg:#10263A; }
 
 @theme inline {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
@@ -118,6 +120,11 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 .md code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .88em; background: var(--c-hover); padding: .12em .38em; border-radius: 6px; }
 .md pre { margin: .7em 0; background: var(--c-soft); border: 1px solid var(--c-line); border-radius: 12px; padding: 12px 14px; overflow-x: auto; }
 .md pre code { background: none; padding: 0; font-size: .85em; }
+.md .hljs-keyword, .md .hljs-tag, .md .hljs-selector-tag { color: var(--c-accent); font-weight: 600; }
+.md .hljs-string, .md .hljs-regexp { color: var(--c-ok); }
+.md .hljs-number, .md .hljs-literal { color: var(--c-warn); }
+.md .hljs-comment { color: var(--c-muted); font-style: italic; }
+.md .hljs-title, .md .hljs-built_in { color: var(--c-gpt); }
 .md blockquote { margin: .6em 0; padding-left: 12px; border-left: 3px solid var(--c-line); color: var(--c-muted); }
 /* Privacy/Terms pages: the data table scrolls sideways instead of overflowing on a narrow window */
 .legal .md table { display: block; overflow-x: auto; max-width: 100%; }

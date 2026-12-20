@@ -1,16 +1,16 @@
-<p align="center"><img src="build/icon.png" alt="DZA OS Agent robot logo" width="110"/></p>
+<p align="center"><img src="build/icon.png" alt="DZA Vector Converge logo" width="110"/></p>
 
-# DZA OS Agent
+# DZA Vector
 
 <p align="center">
-  <b>Let Claude <i>or</i> ChatGPT use your Windows or Linux PC — with your own subscription. No API key.</b><br/>
+  <b>AI chat, locally hosted models, and desktop agents for Windows and Linux.</b><br/>
   <i>By DZA devs</i>
 </p>
 
 ## ⬇️ Download
 
 <p align="center">
-  <a href="https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/themagiccard292-cmd/ClaudeAtlas?label=latest%20version&style=for-the-badge&color=D97757&cacheSeconds=300"/></a>
+  <a href="https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/themagiccard292-cmd/ClaudeAtlas?label=latest%20version&style=for-the-badge&color=087C71&cacheSeconds=300"/></a>
 </p>
 
 ### 🪟 [**Download the Installer — DZA-OS-Agent-Setup.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Setup.exe)
@@ -22,6 +22,16 @@ No install: double-click and run (USB stick, locked-down PC). Does **not** auto-
 ### 🐧 [**Download for Linux — DZA-OS-Agent-Linux.AppImage**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Linux.AppImage)
 Runs on most 64-bit distributions and **updates itself**: `chmod +x DZA-OS-Agent-Linux.AppImage && ./DZA-OS-Agent-Linux.AppImage`.
 Debian / Ubuntu: [**DZA-OS-Agent-Linux.deb**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Linux.deb) (`sudo apt install ./DZA-OS-Agent-Linux.deb`, no self-update).
+
+## DZA Vector workspaces
+
+- **AI Chat** keeps its own searchable conversation history and streams through the model you choose. Attach supported UTF-8 files or images, edit or regenerate a response, and view earlier revisions.
+- **API Providers** manages OpenAI, Anthropic, Gemini, xAI, OpenRouter, and compatible endpoints. Save and rotate keys with operating-system credential storage. Discover models or register one by ID. Provider billing and access requirements apply.
+- **Local Models** imports single-file GGUF models into the managed llama.cpp library. The app downloads a verified runtime on first load. Choose CPU or Vulkan, adjust context and GPU layers, benchmark, and open an authenticated local API endpoint. The Ollama library uses an Ollama instance running on this computer.
+- **Agents** keeps the original subscription agents. Assign a configured API or local model to a device-local text agent and use the same scheduling, memory editor, and activity panel.
+- **OS Agent** retains the original desktop automation workspace and its Claude Code and Codex sign-ins, including approvals and Privacy Guard.
+
+Existing installations use the same update channel and data directory. DZA Vector stores its new workspaces in a separate database inside that profile. The release downloads retain their legacy filenames for update compatibility.
 
 ➡️ **[All versions and what changed → Releases page](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases)**
 

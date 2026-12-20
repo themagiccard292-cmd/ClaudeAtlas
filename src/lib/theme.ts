@@ -78,15 +78,15 @@ export function glowVars(hex: string, provider: Provider = 'claude'): Record<str
 type Appearance = Pick<Settings, 'accent' | 'surface' | 'font_scale' | 'chat_font' | 'density'>
 
 /** `main` = the app window; only it is zoomed (the HUD pill and the full-screen overlay must keep their exact size). */
-export function applyAppearance(s: Appearance, dark: boolean, main: boolean, provider: Provider = 'claude'): void {
+export function applyAppearance(s: Appearance, dark: boolean, main: boolean, provider: Provider = 'claude', vectorPalette = false): void {
   const root = document.documentElement
-  root.dataset.surface = s.surface
+  root.dataset.surface = vectorPalette ? 'vector' : s.surface
   root.dataset.provider = provider
   root.dataset.density = s.density
   root.dataset.chatFont = s.chat_font
   for (const p of ['--c-accent', '--c-accent-hover', '--c-accent-fg']) root.style.removeProperty(p)
   // everything ChatGPT is blue (overrides your accent while ChatGPT is the active AI); Claude keeps your accent
-  const accent = provider === 'chatgpt' ? CHATGPT_BLUE : s.accent
+  const accent = provider === 'chatgpt' && !vectorPalette ? CHATGPT_BLUE : s.accent
   if (isHex(accent)) {
     const v = accentVars(accent, dark)
     root.style.setProperty('--c-accent', v.accent)

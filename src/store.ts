@@ -2,6 +2,12 @@ import { create } from 'zustand'
 import type { BackendEvent, ConnState } from './lib/backend'
 import type { AccountState, AgentInfo, AgentLogEntry, Computer, ContextInfo, Provider, UpdateStatus, AgentState, Approval, AuthStatus, BackendInfo, Chat, ChatMeta, Item, ReadyInfo, Schedule, Settings, Toast, VoiceMode, Workflow } from './types'
 
+export type Workspace = 'ai-chat' | 'agents' | 'chats' | 'local-models' | 'providers'
+
+export const workspaceLabels: Record<Workspace, string> = {
+  'ai-chat': 'AI Chat', agents: 'Agents', chats: 'OS Agent', 'local-models': 'Local Models', providers: 'API Providers',
+}
+
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   provider: 'claude',
@@ -86,7 +92,7 @@ interface State {
   voice: { mode: VoiceMode; level: number; micError: string; lastTranscript: string; modelState: 'idle' | 'loading' | 'ready' | 'error'; modelMessage: string }
   hud: { status: string; steps: number }
   toasts: Toast[]
-  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; view: 'chats' | 'agents'; agentId: string | null; agentDraft: Partial<AgentInfo> | null; computersOpen: boolean; accountOpen: boolean; palette: boolean; scheduleFor: string | null; legal: 'privacy' | 'terms' | null; composeProvider: Provider | null }
+  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; view: Workspace; vectorPalette: boolean; agentId: string | null; agentDraft: Partial<AgentInfo> | null; computersOpen: boolean; accountOpen: boolean; palette: boolean; scheduleFor: string | null; legal: 'privacy' | 'terms' | null; composeProvider: Provider | null }
 
   setUpdate(u: UpdateStatus): void
   setConn(c: ConnState): void
@@ -181,7 +187,7 @@ export const useStore = create<State>((set, get) => ({
   voice: { mode: 'idle', level: 0, micError: '', lastTranscript: '', modelState: 'idle', modelMessage: '' },
   hud: { status: '', steps: 0 },
   toasts: [],
-  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, view: 'chats', agentId: null, agentDraft: null, computersOpen: false, accountOpen: false, palette: false, scheduleFor: null, legal: null, composeProvider: null },
+  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, view: 'chats', vectorPalette: false, agentId: null, agentDraft: null, computersOpen: false, accountOpen: false, palette: false, scheduleFor: null, legal: null, composeProvider: null },
 
   setUpdate: (update) => set({ update }),
   setConn: (conn) => set({ conn }),

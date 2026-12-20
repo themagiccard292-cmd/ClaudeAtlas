@@ -1,3 +1,5 @@
+import type { ModelRef } from '../electron/vectorTypes'
+
 export type Provider = 'claude' | 'chatgpt'
 export type Role = 'user' | 'assistant' | 'action' | 'system'
 export type ActionKind = 'mouse' | 'keyboard' | 'terminal' | 'screen' | 'uia' | 'web' | 'approval' | 'other'
@@ -171,6 +173,8 @@ export interface AgentInfo {
   name: string
   role: string
   provider: Provider
+  model_ref?: ModelRef | null
+  cli_model?: string
   mode: 'schedule' | 'standby' | 'once'
   interval_min: number
   enabled: boolean

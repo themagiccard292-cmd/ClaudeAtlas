@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# DZA OS Agent - one-command Linux build. Produces, in ./release:
+# DZA Vector - one-command Linux build. Produces, in ./release:
 #    DZA-OS-Agent-Linux.AppImage   (runs anywhere, updates itself)
 #    DZA-OS-Agent-Linux.deb        (Debian / Ubuntu)
 # Build machine needs: Linux x64, Node.js 22+, Python 3.10-3.13. End users need neither.

@@ -161,5 +161,5 @@ export const RELEASES: Release[] = [
   },
 ]
 
-export const BRAND = 'DZA OS Agent'
+export const BRAND = 'DZA Vector'
 export const AUTHORS = 'DZA devs'
