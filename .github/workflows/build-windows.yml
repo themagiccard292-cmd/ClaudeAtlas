@@ -17,9 +17,17 @@ on:
         default: 'v4.0.0'
   push:
     tags: ['v*']
+  pull_request:
+    paths:
+      - '.github/workflows/build-windows.yml'
+      - 'package*.json'
+      - 'build/**'
+      - 'build.bat'
+      - 'build.sh'
+      - 'scripts/check_release_assets.py'
 
 permissions:
-  contents: write   # needed to create the release
+  contents: read
 
 jobs:
   windows:
@@ -32,17 +40,26 @@ jobs:
         with: { python-version: '3.12' }
       - name: Set app version from the release tag (the updater compares versions)
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ inputs.tag }}' } else { '${{ github.ref_name }}' }
-          npm pkg set version=$($tag.TrimStart('v'))
+          $version = if ($env:PR_NUMBER) {
+            node -p 'const [major, minor] = require("./package.json").version.split(".").map(Number); [major, minor + 1, 0].join(".") + "-pr." + process.env.PR_NUMBER'
+          } else { $env:RELEASE_TAG.TrimStart('v') }
+          if ($version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw 'Expected a semantic release version.' }
+          npm pkg set version=$version
       - name: Build (backend.exe + UI + installers)
         shell: cmd
         env:
           PY_CMD: python   # the 3.12 installed above, not the newest on the runner
         run: call build.bat
+      - name: Verify Windows updater assets
+        run: python scripts/check_release_assets.py windows
       - uses: actions/upload-artifact@v4
         with:
           name: DZA-OS-Agent-Windows
+          if-no-files-found: error
           path: |
             release/DZA-OS-Agent-Setup.exe
             release/DZA-OS-Agent-Setup.exe.blockmap
@@ -59,17 +76,31 @@ jobs:
         with: { python-version: '3.12' }
       - name: Set app version from the release tag (the updater compares versions)
         shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          if [ '${{ github.event_name }}' = 'workflow_dispatch' ]; then tag='${{ inputs.tag }}'; else tag='${{ github.ref_name }}'; fi
-          npm pkg set version="${tag#v}"
+          if [ -n "$PR_NUMBER" ]; then
+            version=$(node -p 'const [major, minor] = require("./package.json").version.split(".").map(Number); [major, minor + 1, 0].join(".") + "-pr." + process.env.PR_NUMBER')
+          else
+            version="${RELEASE_TAG#v}"
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo 'Expected a semantic release version.' >&2
+            exit 1
+          fi
+          npm pkg set version="$version"
       - name: Build (backend + UI + AppImage + .deb)
         shell: bash
         env:
           PY_CMD: python
         run: ./build.sh
+      - name: Verify Linux updater assets
+        run: python scripts/check_release_assets.py linux
       - uses: actions/upload-artifact@v4
         with:
           name: DZA-OS-Agent-Linux
+          if-no-files-found: error
           path: |
             release/DZA-OS-Agent-Linux.AppImage
             release/DZA-OS-Agent-Linux.deb
@@ -77,8 +108,10 @@ jobs:
 
   release:
     needs: [windows, linux]   # one release with both platforms, published only when BOTH builds succeeded
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
