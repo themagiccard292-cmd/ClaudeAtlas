@@ -1,6 +1,6 @@
 import { useStore } from '../store'
 import { BRAND, AUTHORS } from '../lib/changelog'
-import { Button, RobotMark } from './ui'
+import { Button, VectorMark } from './ui'
 import { ProviderCard } from './ProviderCard'
 
 /** First-run "Connect your AI" screen: Claude, ChatGPT, or both. Sign-in always uses each company's own official flow;
@@ -10,7 +10,7 @@ export function SignIn({ canContinue, onContinue }: { canContinue: boolean; onCo
   return (
     <div className="drag flex h-full items-center justify-center overflow-y-auto bg-bg p-8">
       <div className="no-drag rise w-full max-w-[820px] text-center">
-        <RobotMark size={60} duo className="mx-auto" />
+        <VectorMark size={60} className="mx-auto" />
         <h1 className="mt-5 font-serif text-[34px] font-medium leading-tight tracking-tight">{BRAND}</h1>
         <div className="text-[12px] font-medium uppercase tracking-[0.28em] text-muted">By {AUTHORS}</div>
         <p className="mx-auto mt-4 max-w-[520px] text-[14.5px] leading-relaxed text-muted">
@@ -24,7 +24,7 @@ export function SignIn({ canContinue, onContinue }: { canContinue: boolean; onCo
           <Button variant="primary" size="lg" className="mt-6 min-w-[220px]" onClick={onContinue}>Continue</Button>
         )}
         <p className="mx-auto mt-8 max-w-[520px] text-[12px] leading-relaxed text-muted">
-          {BRAND} · By {AUTHORS}. Sign-in uses Anthropic’s and OpenAI’s official flows. This app never sees your passwords, session cookies or tokens, and never uses an API key.
+          These sign-ins use Anthropic’s and OpenAI’s official subscription flows. DZA Vector keeps them separate from API Provider keys.
         </p>
         <p className="mx-auto mt-3 max-w-[480px] text-[12px] text-muted">
           By continuing you agree to the{' '}

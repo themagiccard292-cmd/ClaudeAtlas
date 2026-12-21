@@ -1,8 +1,7 @@
 name: Build installers (Windows + Linux)
 
 # Builds the Windows installers AND the Linux packages in the cloud (nobody needs Node.js or Python installed).
-# Run it from the Actions tab ("Run workflow") or push a tag like v1.4.1.
-# By default it also publishes ONE GitHub Release with all files attached (Releases page = download button).
+# Run it from the Actions tab, push a release tag, or create a release-beta/vX.Y.Z-beta.N branch.
 # (File name kept as build-windows.yml so existing "run this workflow" links and automation keep working.)
 on:
   workflow_dispatch:
@@ -17,12 +16,53 @@ on:
         default: 'v4.0.0'
   push:
     tags: ['v*']
+    branches: ['release-beta/v*-beta.*']
+  pull_request:
+    paths:
+      - '.github/workflows/build-windows.yml'
+      - 'package*.json'
+      - 'build/**'
+      - 'build.bat'
+      - 'build.sh'
+      - 'scripts/check_release_assets.py'
+      - 'scripts/smoke_update.cjs'
 
 permissions:
-  contents: write   # needed to create the release
+  contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-22.04
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - id: resolve
+        shell: bash
+        env:
+          REQUESTED_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          IS_PR: ${{ github.event_name == 'pull_request' }}
+          BETA_BRANCH: ${{ startsWith(github.ref, 'refs/heads/release-beta/') }}
+        run: |
+          tag="$REQUESTED_TAG"
+          if [[ "$IS_PR" == "true" ]]; then
+            tag="v$(node -p 'const [major, minor] = require("./package.json").version.split(".").map(Number); [major, minor + 1, 0].join(".")')"
+          elif [[ "$BETA_BRANCH" == "true" ]]; then
+            tag="${tag#release-beta/}"
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]] || { echo 'Expected a beta release branch.'; exit 1; }
+          fi
+          tag="v${tag#v}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo 'Expected a semantic release version.'; exit 1; }
+          prerelease=false
+          if [[ "$tag" == *-* ]]; then prerelease=true; fi
+          printf '%s\n' "tag=$tag" "version=${tag#v}" "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+
   windows:
+    needs: version
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,17 +72,24 @@ jobs:
         with: { python-version: '3.12' }
       - name: Set app version from the release tag (the updater compares versions)
         shell: pwsh
-        run: |
-          $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ inputs.tag }}' } else { '${{ github.ref_name }}' }
-          npm pkg set version=$($tag.TrimStart('v'))
+        env:
+          BUILD_VERSION: ${{ needs.version.outputs.version }}
+        run: npm pkg set "version=$env:BUILD_VERSION"
       - name: Build (backend.exe + UI + installers)
         shell: cmd
         env:
           PY_CMD: python   # the 3.12 installed above, not the newest on the runner
         run: call build.bat
+      - name: Verify Windows updater assets
+        run: python scripts/check_release_assets.py windows
+      - name: Verify in-place Windows upgrade and rollback
+        if: github.event_name == 'pull_request' || needs.version.outputs.prerelease == 'true'
+        timeout-minutes: 8
+        run: node scripts/smoke_update.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: DZA-OS-Agent-Windows
+          if-no-files-found: error
           path: |
             release/DZA-OS-Agent-Setup.exe
             release/DZA-OS-Agent-Setup.exe.blockmap
@@ -50,6 +97,7 @@ jobs:
             release/latest.yml
 
   linux:
+    needs: version
     runs-on: ubuntu-22.04   # oldest supported runner: the AppImage / engine then run on every newer distribution too
     steps:
       - uses: actions/checkout@v4
@@ -59,26 +107,38 @@ jobs:
         with: { python-version: '3.12' }
       - name: Set app version from the release tag (the updater compares versions)
         shell: bash
-        run: |
-          if [ '${{ github.event_name }}' = 'workflow_dispatch' ]; then tag='${{ inputs.tag }}'; else tag='${{ github.ref_name }}'; fi
-          npm pkg set version="${tag#v}"
+        env:
+          BUILD_VERSION: ${{ needs.version.outputs.version }}
+        run: npm pkg set "version=$BUILD_VERSION"
       - name: Build (backend + UI + AppImage + .deb)
         shell: bash
         env:
           PY_CMD: python
         run: ./build.sh
+      - name: Verify Linux updater assets
+        run: python scripts/check_release_assets.py linux
+      - name: Verify in-place AppImage upgrade and rollback
+        if: github.event_name == 'pull_request' || needs.version.outputs.prerelease == 'true'
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          command -v Xvfb >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb)
+          node scripts/smoke_update.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: DZA-OS-Agent-Linux
+          if-no-files-found: error
           path: |
             release/DZA-OS-Agent-Linux.AppImage
             release/DZA-OS-Agent-Linux.deb
             release/latest-linux.yml
 
   release:
-    needs: [windows, linux]   # one release with both platforms, published only when BOTH builds succeeded
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    needs: [version, windows, linux]
+    if: (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || (startsWith(github.ref, 'refs/heads/release-beta/') && needs.version.outputs.prerelease == 'true'))) || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -89,25 +149,28 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-          name: DZA OS Agent ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          tag_name: ${{ needs.version.outputs.tag }}
+          name: DZA Vector ${{ needs.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          make_latest: true
+          prerelease: ${{ needs.version.outputs.prerelease }}
+          make_latest: ${{ needs.version.outputs.prerelease == 'true' && 'false' || 'true' }}
+          fail_on_unmatched_files: true
           generate_release_notes: true
           body: |
-            ## Download
-            ### Windows
-            - **DZA-OS-Agent-Setup.exe** — recommended installer. Installs normally and **updates itself automatically**.
-            - **DZA-OS-Agent-Portable.exe** — no install needed; does not auto-update.
+            ${{ needs.version.outputs.prerelease == 'true' && 'This optional beta includes AI Chat, Local Models, API Providers, and desktop model support. Consumer Muse and live cloud provider verification are still pending. Choose a package below to join the beta.' || '' }}
 
-            Windows may show a SmartScreen warning (the app is not code-signed yet): choose **More info → Run anyway**.
-            You need Windows 10/11 (64-bit).
+            ## Download
+            ### Windows 10 or 11 (64-bit)
+            - **DZA-OS-Agent-Setup.exe** — installer with in-app update prompts.
+            - **DZA-OS-Agent-Portable.exe** — portable build with manual updates.
 
             ### Linux (64-bit, X11 desktop)
-            - **DZA-OS-Agent-Linux.AppImage** — runs on most distributions and **updates itself automatically**: `chmod +x DZA-OS-Agent-Linux.AppImage && ./DZA-OS-Agent-Linux.AppImage`
-            - **DZA-OS-Agent-Linux.deb** — for Debian / Ubuntu: `sudo apt install ./DZA-OS-Agent-Linux.deb` (does not self-update).
+            - **DZA-OS-Agent-Linux.AppImage** — AppImage with in-app update prompts. Make it executable before opening it.
+            - **DZA-OS-Agent-Linux.deb** — Debian and Ubuntu package with manual updates.
 
-            You also need a Claude and/or ChatGPT subscription; the app helps you install Claude Code or Codex and sign in.
+            In-app prompts let you choose when to download and restart to install an update.
+
+            Add a provider in API Providers or load a model in Local Models. To use a Claude Code or Codex subscription with OS Agent, connect it in Settings → Accounts.
           files: |
             release/DZA-OS-Agent-Setup.exe
             release/DZA-OS-Agent-Setup.exe.blockmap

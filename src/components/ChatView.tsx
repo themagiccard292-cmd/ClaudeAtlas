@@ -4,7 +4,7 @@ import { client } from '../lib/backend'
 import { useStore } from '../store'
 import type { ActionKind, Item } from '../types'
 import { Markdown } from './Markdown'
-import { RobotMark, cx } from './ui'
+import { RobotMark, VectorMark, cx } from './ui'
 import { useProvider } from '../lib/providers'
 
 const KIND_ICON: Record<ActionKind, ReactNode> = {
@@ -122,8 +122,9 @@ const UserBubble = memo(function UserBubble({ item }: { item: Item }) {
 const AssistantMessage = memo(function AssistantMessage({ item }: { item: Item }) {
   return (
     <div className="rise flex gap-3">
-      <RobotMark size={20} provider={item.provider ?? 'claude'} className="mt-[3px]" />
+      {item.model_ref ? <VectorMark size={20} className="mt-[3px]" /> : <RobotMark size={20} provider={item.provider ?? 'claude'} className="mt-[3px]" />}
       <div className="min-w-0 flex-1 text-[14.5px] leading-[1.65]">
+        {item.model_ref && <div className="mb-1 text-[12px] font-medium text-muted">{item.model_name ?? item.model_ref.modelId}</div>}
         <Markdown text={item.text ?? ''} streaming={item.streaming} />
       </div>
     </div>

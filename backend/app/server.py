@@ -21,6 +21,7 @@ from . import __version__
 from .claude_cli import CliManager
 from .codex_cli import CodexManager
 from .config import Paths, SettingsStore
+from .desktop_agent import model_reference
 from .events import Client, Hub
 from .history import ChatStore, WorkflowStore
 from .hudshield import HudShield
@@ -209,7 +210,10 @@ def create_services(data_dir: Path, *, ws_token: str, mcp_token: str, drivers: D
 
     sink = _Sink()
     tools = OsTools(controller, screen, uia, kill, approvals, lambda: settings.value, sink, cwd=str(Path.home()), open_url_fn=drivers.open_url, privacy=guard)
-    runner = AgentRunner(hub=hub, settings=settings, chats=chats, tools=tools, kill=kill, approvals=approvals, paths=paths, cli=cli, codex=codex, mcp_url=lambda: f"http://127.0.0.1:{svc_port()}/mcp", mcp_token=mcp_token)
+    bridge = BrowserBridge(hub)
+    runner = AgentRunner(hub=hub, settings=settings, chats=chats, tools=tools, kill=kill, approvals=approvals, paths=paths, cli=cli, codex=codex,
+                         mcp_url=lambda: f"http://127.0.0.1:{svc_port()}/mcp", mcp_token=mcp_token,
+                         desktop_step=lambda args: bridge.call("desktop", "desktop.step", args, timeout=125))
     sink.runner = runner
     stt = SpeechToText(paths.models, lambda: settings.value.stt_model, lambda: settings.value.stt_language)
     live = LiveStreamer(hub, screen_driver.grab, lambda: settings.value)
@@ -232,7 +236,6 @@ def create_services(data_dir: Path, *, ws_token: str, mcp_token: str, drivers: D
         return url_blocked(url, extra) or (classify_window(title, "", extra) if title else None)
 
     computers = ComputerStore(paths.root / "computers.json")
-    bridge = BrowserBridge(hub)
     agents = AgentManager(
         hub=hub, settings=settings, paths=paths, store=AgentStore(paths.root / "agents"), computers=computers, approvals=approvals, bridge=bridge, cli=cli, codex=codex,
         mcp_url=lambda aid: f"http://127.0.0.1:{svc_port()}/mcp/agent/{aid}", privacy_reason=privacy_reason,
@@ -309,7 +312,7 @@ def create_app(svc: Services) -> FastAPI:
         with contextlib.suppress(OSError):  # the per-launch MCP token must not outlive this process
             (svc.paths.runtime / "mcp.json").unlink()
 
-    app = FastAPI(title="DZA OS Agent backend", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="DZA Vector backend", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     mount_mcp(app, svc.mcp, svc.mcp_token)
     if svc.agents:
         mount_agent_mcp(app, svc.agents)
@@ -321,7 +324,7 @@ def create_app(svc: Services) -> FastAPI:
     @app.get("/auth/callback")
     async def auth_callback(code: str = "", error_description: str = "", error: str = "") -> Response:
         """Where the browser lands after Google sign-in (loopback only). It can only finish a sign-in this app started (PKCE)."""
-        page = "<!doctype html><meta charset=utf-8><title>DZA OS Agent</title><body style='font-family:system-ui;background:#1f1d1a;color:#eee;display:grid;place-items:center;height:100vh;margin:0'><div style='text-align:center'><h2>{h}</h2><p>{p}</p></div>"
+        page = "<!doctype html><meta charset=utf-8><title>DZA Vector</title><body style='font-family:system-ui;background:#1f1d1a;color:#eee;display:grid;place-items:center;height:100vh;margin:0'><div style='text-align:center'><h2>{h}</h2><p>{p}</p></div>"
         if not svc.cloud:
             return Response(page.format(h="Not available", p="This build has no account support."), media_type="text/html", status_code=404)
         try:
@@ -335,7 +338,7 @@ def create_app(svc: Services) -> FastAPI:
             from html import escape
 
             return Response(page.format(h="Sign-in did not finish", p=escape(str(e))[:300] + "<br>Close this tab and try again in the app."), media_type="text/html", status_code=400)
-        return Response(page.format(h="You are signed in ✓", p="You can close this tab and go back to DZA OS Agent."), media_type="text/html")
+        return Response(page.format(h="You are signed in ✓", p="You can close this tab and go back to DZA Vector."), media_type="text/html")
 
     @app.get("/shots/{chat_id}/{name}")
     async def shots(chat_id: str, name: str, token: str = "") -> Response:
@@ -420,7 +423,7 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
             hub.send_to(client, "account", **svc.cloud.status())
             if svc.remote and svc.cloud.signed_in:
                 hub.send_to(client, "account.agents", agents=svc.remote.agent_view())
-        hub.send_to(client, "state", state=runner.state, chat_id=runner.run.chat["id"] if runner.run else None)
+        hub.send_to(client, "state", **runner.state_snapshot())
         for p in svc.approvals.pending():
             hub.send_to(client, "approval.request", **p)
         asyncio.create_task(refresh_auth(svc))
@@ -507,12 +510,16 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
             if msg.get("chat_id") != running:
                 # Typing in a new/other chat must never silently steer a run that belongs to another conversation.
                 title = (svc.chats.get(running) or {}).get("title", "another chat")
-                hub.send_to(client, "error", message=f"Claude is still working in “{title}”. Open that chat to steer it, press Stop, or wait until it finishes before starting a new chat.")
+                hub.send_to(client, "error", message=f"OS Agent is still working in “{title}”. Open that chat to steer it, press Stop, or wait until it finishes before starting a new chat.")
                 return
             await runner.send(None, text)
             return
-        provider = msg.get("provider") if msg.get("provider") in ("claude", "chatgpt") else None
-        chat = (svc.chats.get(msg["chat_id"]) if msg.get("chat_id") else None) or svc.chats.create(provider=provider or svc.settings.value.provider)
+        try:
+            provider = msg.get("provider") if msg.get("provider") in ("claude", "chatgpt") else None
+            chat = prepare_os_chat(svc, msg, provider)
+        except ValueError as e:
+            hub.send_to(client, "error", message=str(e))
+            return
         hub.emit("chat.opened", chat=chat)
         await runner.send(chat["id"], text, provider)
 
@@ -561,7 +568,7 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
             svc.bridge.attach(client)
             svc.agents.publish(force=True)
     elif t == "browser.response":
-        if svc.bridge:
+        if svc.bridge and svc.bridge.host is client:
             svc.bridge.deliver(msg)
     elif t == "computers.save":
         try:
@@ -591,7 +598,7 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
     elif t == "agents.save":
         known = {c["id"] for c in svc.computers.view()} | (svc.remote._known() if svc.remote else set())
         try:
-            svc.agents.store.save({k: msg.get(k) for k in ("name", "role", "provider", "mode", "interval_min", "enabled", "browser", "computers", "autonomy")}, known, msg.get("id"))
+            svc.agents.store.save({k: msg.get(k) for k in ("name", "role", "provider", "mode", "interval_min", "enabled", "browser", "computers", "autonomy", "model_ref", "cli_model")}, known, msg.get("id"))
         except ValueError as e:
             hub.send_to(client, "error", message=f"Agent: {e}")
             return
@@ -761,6 +768,34 @@ async def prepare_stt(svc: Services) -> None:
         hub.emit("voice.model", state="error", message=stt_error_message(e))
 
 
+def prepare_os_chat(svc: Services, msg: dict, provider: str | None = None) -> dict:
+    ref = model_reference(msg.get("model_ref"))
+    if ref and (not svc.bridge or not svc.bridge.connected):
+        raise ValueError("The desktop model host is still connecting. Try again once it is ready.")
+    chat = (svc.chats.get(msg["chat_id"]) if msg.get("chat_id") else None) or svc.chats.create(provider=provider or svc.settings.value.provider)
+    if "model_ref" not in msg:
+        return chat
+    previous = chat.get("model_ref")
+    images = msg.get("desktop_images") is True
+    name = msg.get("desktop_model_name")
+    name = " ".join(name.split())[:120] if isinstance(name, str) else ""
+    if previous == ref and (not ref or (images == chat.get("desktop_images") and name == chat.get("desktop_model_name", ""))):
+        return chat
+    if previous != ref:
+        chat["session_id"] = None
+        chat.pop("sessions", None)
+    if ref:
+        chat["model_ref"] = ref
+        chat["desktop_images"] = images
+        chat["desktop_model_name"] = name
+    else:
+        chat.pop("model_ref", None)
+        chat.pop("desktop_images", None)
+        chat.pop("desktop_model_name", None)
+    svc.chats.save(chat)
+    return chat
+
+
 async def handle_utterance(svc: Services, msg: dict) -> None:
     hub, runner = svc.hub, svc.runner
     mode = msg.get("mode", "ptt")
@@ -827,7 +862,11 @@ async def handle_utterance(svc: Services, msg: dict) -> None:
     if runner.active:
         await runner.send(None, text)  # voice interruption: abort the current step and follow the new instruction
     else:
-        chat = (svc.chats.get(msg["chat_id"]) if msg.get("chat_id") else None) or svc.chats.create(provider=svc.settings.value.provider)
+        try:
+            chat = prepare_os_chat(svc, msg)
+        except ValueError as e:
+            hub.emit("voice.error", message=str(e))
+            return
         hub.emit("chat.opened", chat=chat)
         await runner.send(chat["id"], text)
 

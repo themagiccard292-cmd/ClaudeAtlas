@@ -1,6 +1,8 @@
 import { useStore } from '../store'
 import { IS_LINUX } from './platform'
 import type { BackendClient, BackendEvent } from './backend'
+import { eligibleDesktopModels, selectDesktopReference } from './desktop'
+import { modelKey, useVector } from './vector'
 
 const TARGET_RATE = 16000 // what Whisper wants; we record at the device's native rate and resample ourselves
 const FRAME = 4096 // ScriptProcessor buffer (~85 ms at 48 kHz)
@@ -63,7 +65,7 @@ type Kind = 'hold' | 'tap' | 'vad'
 
 function micHelp(err: unknown): string {
   const name = err instanceof DOMException ? err.name : ''
-  if (name === 'NotAllowedError' || name === 'SecurityError') return IS_LINUX ? 'The microphone is blocked. Allow microphone access for DZA OS Agent in your system or sandbox settings.' : 'Windows is blocking the microphone. Open Settings → Privacy & security → Microphone and turn on “Let desktop apps access your microphone”.'
+  if (name === 'NotAllowedError' || name === 'SecurityError') return IS_LINUX ? 'The microphone is blocked. Allow microphone access for DZA Vector in your system or sandbox settings.' : 'Windows is blocking the microphone. Open Settings → Privacy & security → Microphone and turn on “Let desktop apps access your microphone”.'
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No microphone was found. Plug one in or pick a default input device in your system sound settings.'
   if (name === 'NotReadableError') return 'The microphone is in use by another app. Close it and try again.'
   return `Microphone unavailable: ${err instanceof Error ? err.message : String(err)}`
@@ -328,8 +330,21 @@ class VoiceEngine {
       o += f.length
     }
     const wav = encodeWav(resample(pcm, this.rate))
-    this.store().setVoice({ mode: 'transcribing' })
-    this.client?.send({ type: 'voice.utterance', mode, audio_b64: toBase64(wav), chat_id: this.store().activeChatId })
+    const state = this.store()
+    const vector = useVector.getState()
+    const models = eligibleDesktopModels(vector.profiles, state.ready?.uia)
+    const signedIn = !!(state.auth?.subscription_ok || state.codex?.subscription_ok)
+    const ref = selectDesktopReference(state.desktopSelection, state.activeChatId, state.chatModelRef,
+      vector.desktopDefault, signedIn ? undefined : models[0]?.ref)
+    const desktop = ref && models.find((item) => modelKey(item.ref) === modelKey(ref))
+    if (state.agentState === 'idle' && ((ref && !desktop) || (!ref && !signedIn))) {
+      this.client?.send({ type: 'voice.speech_cancel' })
+      state.toast('Select an available OS Agent model before sending a voice instruction.', 'warn')
+      return
+    }
+    state.setVoice({ mode: 'transcribing' })
+    this.client?.send({ type: 'voice.utterance', mode, audio_b64: toBase64(wav), chat_id: state.activeChatId,
+      model_ref: desktop?.ref ?? null, desktop_images: desktop?.model.images, desktop_model_name: desktop?.model.name })
   }
 
   // ---------------------------------------------------------------- UI plumbing

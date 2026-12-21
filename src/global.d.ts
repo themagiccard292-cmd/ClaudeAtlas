@@ -1,4 +1,5 @@
 import type { BackendInfo, UpdateStatus } from './types'
+import type { LocalModelEvent, VectorChatEvent } from '../electron/vectorTypes'
 
 type Unsub = () => void
 type Rect = { x: number; y: number; width: number; height: number }
@@ -32,11 +33,16 @@ declare global {
       onApprovalKey(cb: (approve: boolean) => void): Unsub
       onUpdateStatus(cb: (s: UpdateStatus) => void): Unsub
       checkForUpdates(): Promise<void>
+      downloadUpdate(): Promise<void>
       installUpdate(): Promise<void>
       windowState(): Promise<WindowState>
       getAutoLaunch(): Promise<boolean>
       setAutoLaunch(on: boolean): Promise<boolean>
-      appInfo(): Promise<{ version: string; dataDir: string; packaged: boolean }>
+      appInfo(): Promise<{ version: string; dataDir: string; packaged: boolean; legacyProfile: boolean }>
+      vector(operation: string, args?: unknown): Promise<unknown>
+      onVectorChat(cb: (event: VectorChatEvent) => void): Unsub
+      onVectorLocal(cb: (event: LocalModelEvent) => void): Unsub
+      importVectorModel(file: File, runtime: 'ollama' | 'llama'): Promise<unknown>
       sendVoiceLevel(level: number, mode: string): void
       onVoiceLevel(cb: (v: { level: number; mode: string }) => void): Unsub
       onPttToggle(cb: () => void): Unsub

@@ -4,6 +4,8 @@ import * as path from 'path'
 import { autoUpdater } from 'electron-updater'
 import { AgentBrowsers } from './agentBrowser'
 import { BackendManager } from './backend'
+import { registerVector, VectorWorkspace } from './vectorWorkspace'
+import type { UpdateStatus } from './vectorTypes'
 
 // The Windows taskbar groups and icons windows by this id; it must equal the installer's shortcut id (electron-builder uses appId).
 // Set it before anything else so the very first window already belongs to the right taskbar button.
@@ -23,6 +25,13 @@ if (linuxNeedsNoSandbox()) app.commandLine.appendSwitch('no-sandbox')
 // Keep the data folder of the pre-2.0 versions ("Claude OS Agent"): chats, settings and sign-in state stay exactly where they were.
 // Must run before anything reads app.getPath('userData').
 app.setPath('userData', path.join(app.getPath('appData'), 'Claude OS Agent'))
+if (!app.isPackaged && process.env.DZA_VECTOR_DEV_PROFILE && path.isAbsolute(process.env.DZA_VECTOR_DEV_PROFILE)) {
+  app.setPath('userData', process.env.DZA_VECTOR_DEV_PROFILE)
+}
+const profileRoot = app.getPath('userData')
+const vectorDir = path.join(profileRoot, 'vector')
+const vector = new VectorWorkspace(vectorDir)
+let legacyProfile = false
 
 const DEV_URL = !app.isPackaged && process.env.ELECTRON_DEV === '1' ? 'http://localhost:5173' : null
 /** The app icon for windows. build/ is NOT inside app.asar, so a packaged build reads the copy shipped as resources/icon.ico
@@ -45,7 +54,7 @@ function setLinuxAutostart(on: boolean): void {
     if (!app.isPackaged) return
     const exec = (process.env.APPIMAGE || process.execPath).replace(/(["\\`$])/g, '\\$1')
     fs.mkdirSync(path.dirname(file), { recursive: true })
-    fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=DZA OS Agent\nExec="${exec}"\nX-GNOME-Autostart-enabled=true\nTerminal=false\n`)
+    fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=DZA Vector\nExec="${exec}"\nX-GNOME-Autostart-enabled=true\nTerminal=false\n`)
   } catch { /* read-only home etc.: the toggle simply stays off */ }
 }
 
@@ -62,21 +71,23 @@ function repairPinnedShortcuts(): void {
       try {
         const cur = shell.readShortcutLink(lnk)
         if (cur.appUserModelId !== APP_ID || (cur.target && fs.existsSync(cur.target))) continue
-        shell.writeShortcutLink(lnk, 'update', { target: process.execPath, cwd: path.dirname(process.execPath), icon: process.execPath, iconIndex: 0, appUserModelId: APP_ID, description: 'DZA OS Agent' })
+        shell.writeShortcutLink(lnk, 'update', { target: process.execPath, cwd: path.dirname(process.execPath), icon: process.execPath, iconIndex: 0, appUserModelId: APP_ID, description: 'DZA Vector' })
       } catch { /* not ours / locked: leave it alone */ }
     }
   }
 }
 
-const HUD_TITLE = 'DZA OS Agent HUD' // the Python side finds these by exact title (click-through shield)
+const HUD_TITLE = 'DZA Vector HUD' // the Python side finds these by exact title (click-through shield)
 
 let mainWin: BrowserWindow | null = null
 let hudWin: BrowserWindow | null = null
 let overlayWin: BrowserWindow | null = null
 let minimizedByUs = false
+let desktopRunActive = false
 let autoMinimizeArmed = false // 'auto' mode: armed for the current run, fires once if the window turns out to be in the way
 let backend: BackendManager | null = null
-const agentBrowsers = new AgentBrowsers()
+const agentBrowsers = new AgentBrowsers((args, signal, cmd) => cmd === 'desktop.step' ?
+  vector.desktopResponse(args, signal) : vector.agentResponse(args, signal))
 let quitting = false
 
 const palette = {
@@ -125,7 +136,7 @@ function createMainWindow(): void {
     minHeight: 520,
     show: false,
     backgroundColor: c.bg,
-    title: 'DZA OS Agent',
+    title: 'DZA Vector',
     icon: appIcon(),
     // Claude-style on Windows: content runs to the top, native caption buttons stay. Linux window managers differ too much: native frame.
     ...(process.platform === 'win32' ? { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: c.bg, symbolColor: c.fg, height: 40 } } : { autoHideMenuBar: true }),
@@ -198,7 +209,7 @@ function createOverlay(): BrowserWindow {
   const b = screen.getPrimaryDisplay().bounds
   const win = new BrowserWindow({
     x: b.x, y: b.y, width: b.width, height: b.height, frame: false, transparent: true, resizable: false, movable: false,
-    skipTaskbar: true, alwaysOnTop: true, focusable: false, hasShadow: false, show: false, title: 'DZA OS Agent Overlay', webPreferences: auxWebPrefs(),
+    skipTaskbar: true, alwaysOnTop: true, focusable: false, hasShadow: false, show: false, title: 'DZA Vector Overlay', webPreferences: auxWebPrefs(),
   })
   win.setAlwaysOnTop(true, 'screen-saver', 0) // lowest of ours: must never sit above the HUD buttons
   win.setIgnoreMouseEvents(true, { forward: true }) // never intercepts a click
@@ -229,6 +240,7 @@ interface RunUi { active: boolean; hud: boolean; overlay: boolean; minimize: 'au
 
 /** One call from the renderer whenever the agent starts/stops or the related settings change. */
 function setRunUi(o: RunUi): void {
+  desktopRunActive = o.active
   hudAtTop = o.hudPosition === 'top'
   if (hudWin && hudWin.isVisible()) place(hudWin, 'hud') // moved in Settings while Claude is working
   const want = (on: boolean, kind: 'hud' | 'overlay') => {
@@ -299,46 +311,63 @@ function applyTitleBarTheme(): void {
 
 /** Auto-update from GitHub Releases (installed build only; the portable exe cannot self-update). */
 function setupUpdater(): void {
-  const send = (st: Record<string, unknown>) => mainWin?.webContents.send('update:status', st)
+  let status: UpdateStatus = { state: 'idle' }
+  let installing = false
+  const send = (next: UpdateStatus) => {
+    status = next
+    mainWin?.webContents.send('update:status', next)
+  }
+  const reportError = (error: unknown) =>
+    send({ state: 'error', message: (error instanceof Error ? error.message : String(error)).split('\n')[0] })
   // Windows: the installed (NSIS) build. Linux: only the AppImage can replace itself; a .deb is updated by installing the new .deb.
   const supported = app.isPackaged && (process.platform === 'linux' ? !!process.env.APPIMAGE : !process.env.PORTABLE_EXECUTABLE_DIR)
   const reason = !app.isPackaged
     ? 'Updates only work in the installed app, not in development.'
     : process.platform === 'linux'
-      ? 'This Linux install cannot update itself. Use the AppImage for automatic updates, or download the newest .deb from the Releases page.'
-      : 'The portable version cannot update itself. Install the Setup version to get automatic updates.'
+      ? 'Download the newest .deb from the Releases page, or use the AppImage for in-app update prompts.'
+      : 'Download the newest portable build from the Releases page, or use the Setup version for in-app update prompts.'
 
-  // Handlers are ALWAYS registered so the button never throws; unsupported builds say why.
-  ipcMain.handle('update:check', async () => {
+  const check = async () => {
     if (!supported) return send({ state: 'unsupported', message: reason })
+    if (status.state === 'checking' || status.state === 'downloading' || status.state === 'ready') return send(status)
     send({ state: 'checking' })
+    let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error('The update server did not answer in time.')), 30_000))
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('The update server did not answer in time.')), 30_000)
+      })
       await Promise.race([autoUpdater.checkForUpdates(), timeout])
-    } catch (e) {
-      send({ state: 'error', message: e instanceof Error ? e.message.split('\n')[0] : String(e) })
-    }
+    } catch (error) { reportError(error) }
+    finally { clearTimeout(timer) }
+  }
+  ipcMain.handle('update:check', check)
+  ipcMain.handle('update:download', async (event) => {
+    if (event.sender !== mainWin?.webContents || !supported || status.state !== 'available') return
+    send({ state: 'downloading', version: status.version, percent: 0 })
+    try { await autoUpdater.downloadUpdate() } catch (error) { reportError(error) }
   })
-  ipcMain.handle('update:install', () => {
-    if (!supported) return
+  ipcMain.handle('update:install', (event) => {
+    if (event.sender !== mainWin?.webContents || !supported || status.state !== 'ready' || installing) return
+    if (desktopRunActive || vector.busy) return send({ ...status, message: 'Wait for the current task to finish before restarting.' })
+    installing = true
     backend?.stop() // free backend.exe so the installer can replace it
     autoUpdater.quitAndInstall(true, true)
-    setTimeout(() => void backend?.start(), 20_000) // never reached if the app really quits; revives the engine if the install didn't start
+    setTimeout(() => {
+      installing = false
+      void backend?.start()
+    }, 20_000)
   })
   if (!supported) return
 
-  autoUpdater.autoDownload = true
-  autoUpdater.autoInstallOnAppQuit = true // also installs silently the next time the app is closed
-  let version = ''
-  autoUpdater.on('checking-for-update', () => send({ state: 'checking' }))
-  autoUpdater.on('update-available', (i) => { version = i.version; send({ state: 'downloading', version, percent: 0 }) })
+  autoUpdater.autoDownload = false
+  autoUpdater.autoInstallOnAppQuit = false
+  autoUpdater.on('update-available', (i) => send({ state: 'available', version: i.version }))
   autoUpdater.on('update-not-available', () => send({ state: 'none', version: app.getVersion() }))
-  autoUpdater.on('download-progress', (p) => send({ state: 'downloading', version, percent: Math.round(p.percent) }))
+  autoUpdater.on('download-progress', (p) => send({ ...status, state: 'downloading', percent: Math.round(p.percent) }))
   autoUpdater.on('update-downloaded', (i) => send({ state: 'ready', version: i.version }))
-  autoUpdater.on('error', (e) => send({ state: 'error', message: String(e.message).split('\n')[0] }))
-  const check = () => void autoUpdater.checkForUpdates().catch(() => undefined)
-  setTimeout(check, 8000)
-  setInterval(check, 30 * 60_000) // every 30 min
+  autoUpdater.on('error', reportError)
+  setTimeout(() => void check(), 8000)
+  setInterval(() => void check(), 30 * 60_000)
 }
 
 /** Click-free approvals: Ctrl+Alt+Y / N are registered ONLY while an approval waits (AltGr layouts type characters with Ctrl+Alt). */
@@ -377,7 +406,7 @@ function registerIpc(): void {
   ipcMain.handle('notify:show', (e, title: unknown, body: unknown, force: unknown) => {
     if (e.sender !== mainWin?.webContents || !Notification.isSupported()) return
     if (force !== true && mainWin && mainWin.isFocused() && mainWin.isVisible() && !mainWin.isMinimized()) return // you are looking at it already
-    const n = new Notification({ title: String(title ?? '').slice(0, 80) || 'DZA OS Agent', body: String(body ?? '').slice(0, 200), silent: false })
+    const n = new Notification({ title: String(title ?? '').slice(0, 80) || 'DZA Vector', body: String(body ?? '').slice(0, 200), silent: false })
     n.on('click', () => {
       if (!mainWin) return
       if (mainWin.isMinimized()) mainWin.restore()
@@ -408,7 +437,7 @@ function registerIpc(): void {
     if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!on })
     return app.getLoginItemSettings().openAtLogin
   })
-  ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataDir: app.getPath('userData'), packaged: app.isPackaged }))
+  ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataDir: profileRoot, packaged: app.isPackaged, legacyProfile }))
   ipcMain.on('voice:level', (_e, payload) => hudWin?.webContents.send('voice:level', payload))
 }
 
@@ -417,9 +446,11 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 
 app.whenReady().then(async () => {
   if (!app.hasSingleInstanceLock()) return
+  legacyProfile = await prepareProfile()
   if (app.isPackaged) Menu.setApplicationMenu(null)
   repairPinnedShortcuts()
   registerIpc()
+  registerVector(vector, (event) => event.sender === mainWin?.webContents && event.senderFrame === event.sender.mainFrame)
   setupUpdater()
 
   // Microphone for voice control - only for our own pages; nothing else is ever granted.
@@ -451,10 +482,50 @@ app.whenReady().then(async () => {
 })
 
 app.on('before-quit', () => {
+  if (quitting) return
   quitting = true
+  try { vector.close() } catch { /* SQLite recovers the last committed checkpoint on next launch. */ }
   agentBrowsers.shutdown()
   globalShortcut.unregisterAll()
   backend?.stop() // kills backend.exe and its whole process tree (PowerShell, claude CLI)
 })
 app.on('window-all-closed', () => app.quit())
 process.on('exit', () => backend?.stop())
+
+async function prepareProfile(): Promise<boolean> {
+  const marker = path.join(vectorDir, 'profile.json')
+  try {
+    const saved = JSON.parse(await fs.promises.readFile(marker, 'utf8')) as { legacyProfile?: unknown }
+    if (typeof saved.legacyProfile === 'boolean') return saved.legacyProfile
+  } catch { /* Determine the profile from existing legacy files. */ }
+  const entries = ['settings.json', 'chats', 'shots', 'workflows.json', 'schedules.json', 'agents', 'agents.json', 'computers.json', 'cloud.json']
+  const existing = entries.filter((name) => fs.existsSync(path.join(profileRoot, name)))
+  const legacy = existing.length > 0
+  try {
+    await fs.promises.mkdir(vectorDir, { recursive: true, mode: 0o700 })
+    if (legacy) {
+      const final = path.join(vectorDir, 'pre-vector-backup')
+      if (!fs.existsSync(final)) {
+        const staging = await fs.promises.mkdtemp(path.join(vectorDir, 'backup-staging-'))
+        try {
+          for (const name of existing) {
+            await fs.promises.cp(path.join(profileRoot, name), path.join(staging, name), {
+              recursive: true, errorOnExist: true, force: false,
+              filter: async (src) => !(await fs.promises.lstat(src)).isSymbolicLink(),
+            })
+          }
+          await fs.promises.writeFile(path.join(staging, 'manifest.json'), JSON.stringify({ schema: 1, entries: existing }), { mode: 0o600 })
+          await fs.promises.rename(staging, final)
+        } catch (error) {
+          await fs.promises.rm(staging, { recursive: true, force: true }).catch(() => undefined)
+          throw error
+        }
+      }
+    }
+    await fs.promises.writeFile(marker + '.tmp', JSON.stringify({ legacyProfile: legacy }), { mode: 0o600 })
+    await fs.promises.rename(marker + '.tmp', marker)
+  } catch {
+    // Legacy formats are never migrated by Vector. Retry the backup at the next startup.
+  }
+  return legacy
+}

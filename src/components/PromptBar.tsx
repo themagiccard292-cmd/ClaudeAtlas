@@ -5,10 +5,12 @@ import { voice } from '../lib/voice'
 import { useShallow } from 'zustand/react/shallow'
 import { useStore } from '../store'
 import { ModelMenu } from './ModelMenu'
-import { PROVIDERS, agentName, useProvider } from '../lib/providers'
+import { PROVIDERS, agentName, useAgentName, useProvider } from '../lib/providers'
 import type { Provider } from '../types'
 import { Visualizer } from './Visualizer'
 import { cx } from './ui'
+import { modelKey, parseModel, useVector } from '../lib/vector'
+import { eligibleDesktopModels, selectDesktopReference } from '../lib/desktop'
 
 export function PromptBar() {
   const agentState = useStore((s) => s.agentState)
@@ -20,7 +22,18 @@ export function PromptBar() {
   const area = useRef<HTMLTextAreaElement>(null)
   const busy = agentState !== 'idle'
   const provider = useProvider()
-  const name = agentName(provider)
+  const runName = useAgentName()
+  const profiles = useVector((s) => s.profiles)
+  const defaultDesktop = useVector((s) => s.desktopDefault)
+  const chosen = useStore((s) => s.desktopSelection)
+  const previous = useStore((s) => s.chatModelRef)
+  const selectDesktop = useStore((s) => s.selectDesktopModel)
+  const uia = useStore((s) => s.ready?.uia)
+  const signedIn = useStore((s) => !!(s.auth?.subscription_ok || s.codex?.subscription_ok))
+  const models = eligibleDesktopModels(profiles, uia)
+  const desktop = selectDesktopReference(chosen, activeChat, previous, defaultDesktop, !signedIn ? models[0]?.ref : undefined)
+  const selected = desktop && models.find((item) => modelKey(item.ref) === modelKey(desktop))
+  const name = busy ? runName : selected?.model.name ?? agentName(provider)
   const listening = v.mode === 'listening' || v.mode === 'speaking' || v.mode === 'transcribing' // (model loading no longer covers the text box)
 
   useEffect(() => {
@@ -36,10 +49,19 @@ export function PromptBar() {
     const running = useStore.getState().runningChatId
     if (busy && running && running !== activeChat) {
       // the engine would refuse this (it belongs to another chat): say so here and keep the draft instead of losing it
-      toast(`${agentName(useStore.getState().runProvider)} is still working in another chat. Stop it or wait until it finishes — your message is kept.`, 'warn')
+      toast(`${runName} is still working in another chat. Stop it or wait until it finishes — your message is kept.`, 'warn')
       return
     }
-    if (!client.send({ type: 'chat.send', chat_id: activeChat, text: t, provider })) {
+    if (!busy && desktop && !selected) {
+      toast('This model is no longer available for OS Agent. Select another model.', 'warn')
+      return
+    }
+    if (!busy && !desktop && !signedIn) {
+      toast('Connect a subscription in Settings or select an API or local desktop model.', 'warn')
+      return
+    }
+    if (!client.send({ type: 'chat.send', chat_id: activeChat, text: t, provider, model_ref: selected?.ref ?? null,
+      desktop_images: selected?.model.images, desktop_model_name: selected?.model.name })) {
       toast('Not connected to the engine yet — your message is kept.', 'error')
       return // keep the draft: a message typed during a reconnect must not vanish
     }
@@ -57,13 +79,13 @@ export function PromptBar() {
     client.send({ type: 'settings.set', patch: { approval_mode: approvalsOn ? 'never' : 'smart' } })
   }
 
-  const label = v.mode === 'transcribing' ? (v.modelState === 'loading' ? 'Preparing speech recognition (first time only)…' : 'Transcribing…') : v.mode === 'speaking' ? 'Claude is speaking — talk to interrupt' : v.mode === 'listening' ? (settings.hands_free ? (settings.wake_word_enabled ? `Listening — say “${settings.wake_word}”` : 'Listening…') : 'Listening — release to send') : ''
+  const label = v.mode === 'transcribing' ? (v.modelState === 'loading' ? 'Preparing speech recognition (first time only)…' : 'Transcribing…') : v.mode === 'speaking' ? 'Speaking — talk to interrupt' : v.mode === 'listening' ? (settings.hands_free ? (settings.wake_word_enabled ? `Listening — say “${settings.wake_word}”` : 'Listening…') : 'Listening — release to send') : ''
 
   return (
     <div className="mx-auto w-full max-w-[760px] px-6 pb-5">
       {busy && (
         <div className="mb-2 flex items-center justify-between px-1 text-[12px] text-muted">
-          <span>{agentState === 'paused' ? 'Paused — waiting for your instruction' : `${agentName(useStore.getState().runProvider ?? provider)} is working — send a message to redirect it, or press Stop.`}</span>
+          <span>{agentState === 'paused' ? 'Paused — waiting for your instruction' : `${runName} is working — send a message to redirect it, or press Stop.`}</span>
           <span className="font-mono">Esc Esc · Ctrl+Shift+Esc = emergency stop</span>
         </div>
       )}
@@ -115,18 +137,23 @@ export function PromptBar() {
             </button>
           )}
         </div>
-        <div className="mt-1.5 flex items-center gap-1.5 whitespace-nowrap px-1.5 text-[12px] text-muted">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 whitespace-nowrap px-1.5 text-[12px] text-muted">
           <button onClick={() => setHandsFree(!settings.hands_free)} aria-pressed={settings.hands_free} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', settings.hands_free && 'bg-accent/15 text-accent')}>
             <AudioLines size={14} /> Hands-free {settings.hands_free ? 'on' : 'off'}
           </button>
-          <button onClick={toggleApprovals} aria-pressed={approvalsOn} title={approvalsOn ? `${name} asks before risky actions (click to turn off). Sign-ins always ask.` : `${name} will NOT ask before risky actions (click to turn on). Sign-ins still always ask.`} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', approvalsOn ? '' : 'bg-warn/15 text-warn')}>
+          {selected ? <span className="flex items-center gap-1.5 rounded-full px-2.5 py-1"><ShieldCheck size={14} /> Input approval on</span> : <button onClick={toggleApprovals} aria-pressed={approvalsOn} title={approvalsOn ? `${name} asks before risky actions (click to turn off). Sign-ins always ask.` : `${name} will NOT ask before risky actions (click to turn on). Sign-ins still always ask.`} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', approvalsOn ? '' : 'bg-warn/15 text-warn')}>
             {approvalsOn ? <ShieldCheck size={14} /> : <ShieldOff size={14} />} Approvals {approvalsOn ? 'on' : 'off'}
-          </button>
+          </button>}
           <span className="hidden xl:inline">Hold <kbd className="rounded border border-line px-1 font-mono text-[11px]">Alt</kbd>+<kbd className="rounded border border-line px-1 font-mono text-[11px]">Space</kbd> to talk</span>
           <span className="ml-auto" />
-          <ContextMeter />
-          <ProviderSwitch />
-          <ModelMenu />
+          {!selected && <><ContextMeter /><ProviderSwitch /><ModelMenu /></>}
+          {(models.length > 0 || desktop) && <select aria-label="OS Agent model" disabled={busy} value={desktop ? modelKey(desktop) : ''}
+            onChange={(event) => selectDesktop(parseModel(event.target.value) ?? null)}
+            className="no-drag max-w-56 rounded-full border border-line bg-soft px-2 py-1 text-[12px] text-ink">
+            <option value="">Use subscription model</option>
+            {desktop && !selected && <option value={modelKey(desktop)}>Model unavailable</option>}
+            {models.map((item) => <option key={modelKey(item.ref)} value={modelKey(item.ref)}>{item.provider} · {item.model.name}</option>)}
+          </select>}
         </div>
       </div>
     </div>

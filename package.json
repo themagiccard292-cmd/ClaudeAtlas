@@ -1,8 +1,8 @@
 {
   "name": "claude-os-agent",
-  "productName": "DZA OS Agent",
+  "productName": "DZA Vector",
   "version": "4.0.0",
-  "description": "Desktop agent that operates your Windows or Linux PC through your own Claude (Claude Code) and/or ChatGPT (Codex) sign-in - no API key.",
+  "description": "AI chat, local models and desktop agents for Windows and Linux.",
   "author": "DZA devs",
   "license": "MIT",
   "private": true,
@@ -16,9 +16,10 @@
     "build:icons": "python scripts/make_icons.py",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
     "test:backend": "cd backend && python -m pytest",
+    "test:vector": "node --test scripts/test_vector.cjs",
     "pack": "npm run build:renderer && npm run build:electron && electron-builder --win --dir --publish never",
     "dist": "npm run build:renderer && npm run build:electron && electron-builder --win nsis portable --x64 --publish never",
-    "verify": "npm run typecheck && npm run build:renderer && npm run build:electron && npm run test:backend",
+    "verify": "npm run typecheck && npm run build:renderer && npm run build:electron && npm run test:vector && npm run test:backend",
     "pack:linux": "npm run build:renderer && npm run build:electron && electron-builder --linux --dir --publish never",
     "dist:linux": "npm run build:renderer && npm run build:electron && electron-builder --linux AppImage deb --x64 --publish never"
   },
@@ -26,6 +27,8 @@
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/newsreader": "^5.3.0",
     "electron-updater": "^6.8.11",
+    "extract-zip": "^2.0.1",
+    "highlight.js": "^11.13.0",
     "lucide-react": "^1.81.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -50,7 +53,7 @@
   },
   "build": {
     "appId": "com.claudeosagent.app",
-    "productName": "DZA OS Agent",
+    "productName": "DZA Vector",
     "copyright": "Copyright © DZA devs",
     "directories": {
       "output": "release",
@@ -80,6 +83,7 @@
     ],
     "asar": true,
     "win": {
+      "executableName": "DZA OS Agent",
       "icon": "build/icon.ico",
       "target": [
         {
@@ -103,8 +107,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "DZA OS Agent",
-      "uninstallDisplayName": "DZA OS Agent",
+      "shortcutName": "DZA Vector",
+      "uninstallDisplayName": "DZA Vector",
       "deleteAppDataOnUninstall": false,
       "artifactName": "DZA-OS-Agent-Setup.${ext}"
     },
@@ -138,10 +142,10 @@
       "executableName": "dza-os-agent",
       "maintainer": "DZA devs <noreply@github.com>",
       "synopsis": "Let Claude or ChatGPT use your computer",
-      "description": "DZA OS Agent lets Claude or ChatGPT (your own subscription, no API key) control your desktop and run always-on agents.",
+      "description": "DZA Vector combines AI chat, local models and desktop agents.",
       "desktop": {
         "entry": {
-          "Name": "DZA OS Agent",
+          "Name": "DZA Vector",
           "Comment": "Let Claude or ChatGPT use your computer",
           "StartupWMClass": "DZA OS Agent",
           "Categories": "Utility;"

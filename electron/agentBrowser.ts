@@ -74,6 +74,9 @@ export class AgentBrowsers {
   private info: Info | null = null
   private retry: ReturnType<typeof setTimeout> | null = null
   private stopped = false
+  private generation = new Map<string, AbortController>()
+
+  constructor(private generateText?: (args: Req['args'], signal: AbortSignal, cmd: string) => Promise<unknown>) {}
 
   /** Called whenever the backend (re)starts: (re)connect as the browser host. */
   connect(info: Info): void {
@@ -93,13 +96,33 @@ export class AgentBrowsers {
       let msg: Req & { type?: string }
       try { msg = JSON.parse(String(ev.data)) } catch { return }
       if (msg.type === 'browser.request') void this.serve(msg)
+      if (msg.type === 'vector.request') void this.serveVector(msg, ws)
+      if (msg.type === 'vector.cancel') this.generation.get(msg.id)?.abort()
     }
     ws.onclose = () => {
       if (this.ws !== ws || this.stopped) return
+      for (const controller of this.generation.values()) controller.abort()
       if (this.retry) clearTimeout(this.retry)
       this.retry = setTimeout(() => this.open(), 2000) // the engine restarted: reconnect
     }
     ws.onerror = () => { /* onclose follows */ }
+  }
+
+  private async serveVector(request: Req, ws: WebSocket): Promise<void> {
+    if (!this.generateText || this.generation.has(request.id)) return
+    const controller = new AbortController()
+    this.generation.set(request.id, controller)
+    const reply: Record<string, unknown> = { type: 'browser.response', id: request.id }
+    try {
+      reply.result = await this.generateText(request.args, controller.signal, request.cmd)
+      reply.ok = true
+    } catch (error) {
+      reply.error = error instanceof Error ? error.message : 'The model could not finish this task.'
+      reply.ok = false
+    } finally {
+      this.generation.delete(request.id)
+    }
+    if (!controller.signal.aborted && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(reply))
   }
 
   private async serve(r: Req): Promise<void> {
@@ -267,6 +290,7 @@ export class AgentBrowsers {
   /** The app is quitting: really close everything. */
   shutdown(): void {
     this.stopped = true
+    for (const controller of this.generation.values()) controller.abort()
     if (this.retry) clearTimeout(this.retry)
     try { this.ws?.close() } catch { /* ignore */ }
     for (const w of this.wins.values()) if (!w.isDestroyed()) w.destroy()

@@ -1,5 +1,5 @@
 import { AlertTriangle, Download, Info, LoaderCircle, Monitor, PanelLeft, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { ApprovalModal, respond } from './components/ApprovalModal'
 import { ChatView } from './components/ChatView'
@@ -12,7 +12,7 @@ import { PromptBar } from './components/PromptBar'
 import { SettingsModal } from './components/SettingsModal'
 import { SignIn } from './components/SignIn'
 import { Sidebar, WorkflowDialog } from './components/Sidebar'
-import { IconButton, RobotMark, cx } from './components/ui'
+import { IconButton, VectorMark, cx } from './components/ui'
 import { client } from './lib/backend'
 import { liveBus } from './lib/live'
 import { applyAppearance, chromeColors } from './lib/theme'
@@ -25,10 +25,14 @@ import { AgentDialog } from './components/AgentDialog'
 import { ComputersDialog } from './components/ComputersDialog'
 import { AccountDialog } from './components/AccountDialog'
 import { RemoteBanner } from './components/RemoteBanner'
-import { agentName, useProvider } from './lib/providers'
+import { agentName, useAgentName, useProvider } from './lib/providers'
 import { voice } from './lib/voice'
-import { useStore } from './store'
+import { useStore, workspaceLabels } from './store'
 import type { BackendInfo } from './types'
+import { VectorChatView } from './components/VectorChat'
+import { ApiProviders } from './components/ApiProviders'
+import { LocalModels } from './components/LocalModels'
+import { useVector } from './lib/vector'
 
 const route = () => (location.hash.startsWith('#/hud') ? 'hud' : location.hash.startsWith('#/overlay') ? 'overlay' : 'main')
 const isMain = () => route() === 'main'
@@ -48,7 +52,7 @@ function useBootstrap(): void {
     client.onState = (c) => st().setConn(c)
     client.onFrame = (b) => liveBus.setFrame(b)
     client.onEvent = (e) => {
-      if (isMain()) voice.handleBackendEvent(e)
+      if (isMain() && st().ui.view === 'chats') voice.handleBackendEvent(e)
       liveBus.handle(e)
       if (isMain()) {
         notifyFromEvent(e)
@@ -88,6 +92,8 @@ function useThemeAndHud(): void {
   const agentState = useStore((s) => s.agentState)
   const hotkeys = useStore((s) => s.ready?.hotkeys)
   const provider = useProvider()
+  const vectorPalette = useStore((s) => s.ui.vectorPalette)
+  const desktopVoice = useStore((s) => s.ui.view === 'chats')
   const { accent, surface, fontScale, chatFont, density } = useStore(useShallow((s) => ({ accent: s.settings.accent, surface: s.settings.surface, fontScale: s.settings.font_scale, chatFont: s.settings.chat_font, density: s.settings.density })))
 
   useEffect(() => {
@@ -95,7 +101,7 @@ function useThemeAndHud(): void {
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && mq.matches)
       document.documentElement.classList.toggle('dark', dark)
-      applyAppearance({ accent, surface, font_scale: fontScale, chat_font: chatFont, density }, dark, isMain(), provider)
+      applyAppearance({ accent, surface, font_scale: fontScale, chat_font: chatFont, density }, dark, isMain(), provider, vectorPalette)
       // keep the native title-bar buttons in the same colour as the chosen surface (main window only)
       const c = isMain() && settingsLoaded ? chromeColors() : null
       if (c) void window.api?.setChrome?.(c.bg, c.fg)
@@ -104,14 +110,14 @@ function useThemeAndHud(): void {
     if (isMain() && settingsLoaded) void window.api?.setTheme(theme) // HUD/overlay start with defaults: never push them to the main process
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
-  }, [theme, settingsLoaded, accent, surface, fontScale, chatFont, density, provider])
+  }, [theme, settingsLoaded, accent, surface, fontScale, chatFont, density, provider, vectorPalette])
 
   useEffect(() => {
-    if (isMain()) void voice.setHandsFree(handsFree) // HUD/overlay windows must NOT open their own microphones
-  }, [handsFree])
+    if (isMain()) void voice.setHandsFree(handsFree && desktopVoice)
+  }, [handsFree, desktopVoice])
 
   // Alt+Space fallback only when the backend's low-level key hook is unavailable
-  useEffect(() => (hotkeys === false ? window.api?.onPttToggle(() => voice.pttToggle()) : undefined), [hotkeys])
+  useEffect(() => (desktopVoice && hotkeys === false ? window.api?.onPttToggle(() => voice.pttToggle()) : undefined), [desktopVoice, hotkeys])
 
   // Ctrl+Alt+Y / Ctrl+Alt+N answer the oldest pending approval without clicking anything
   useEffect(() => window.api?.onApprovalKey((approve) => {
@@ -124,24 +130,6 @@ function useThemeAndHud(): void {
   useEffect(() => {
     if (isMain()) void window.api?.setApprovalKeys(approvalCount > 0)
   }, [approvalCount])
-
-  // A downloaded update installs by itself, but only when you are really away: no run, nothing open, no input for 2 minutes
-  const updateState = useStore((s) => s.update.state)
-  const lastInput = useRef(Date.now())
-  useEffect(() => {
-    const bump = () => { lastInput.current = Date.now() }
-    for (const ev of ['keydown', 'pointerdown', 'mousemove']) window.addEventListener(ev, bump, { passive: true })
-    return () => { for (const ev of ['keydown', 'pointerdown', 'mousemove']) window.removeEventListener(ev, bump) }
-  }, [])
-  useEffect(() => {
-    if (!isMain() || updateState !== 'ready') return
-    const t = setInterval(() => {
-      const ui = useStore.getState().ui
-      const busy = useStore.getState().agentState !== 'idle' || ui.settingsOpen || ui.workflowDraft || useStore.getState().approvals.length > 0
-      if (!busy && Date.now() - lastInput.current > 120_000) void window.api?.installUpdate()
-    }, 15_000)
-    return () => clearInterval(t)
-  }, [updateState])
 
   // While Claude acts: Mini-HUD pill, floating live view and Claude's on-screen cursor (the main window steps aside)
   const liveMode = useStore((s) => s.settings.live_view)
@@ -165,7 +153,7 @@ function useThemeAndHud(): void {
 function Splash({ error, action }: { text?: string; error?: string; action?: () => void }) {
   return (
     <div className="drag flex h-full flex-col items-center justify-center gap-3 bg-bg p-8 text-center">
-      <RobotMark size={56} duo className={error ? '' : 'spin'} />
+      <VectorMark size={56} className={error ? '' : 'spin'} />
       {error ? (
         <>
           <div className="mt-2 font-serif text-2xl">Something went wrong</div>
@@ -184,18 +172,28 @@ function Splash({ error, action }: { text?: string; error?: string; action?: () 
 
 function UpdateBanner() {
   const u = useStore((s) => s.update)
-  if (u.state !== 'ready' && u.state !== 'downloading') return null
+  const [dismissed, dismiss] = useState('')
+  const prompt = `${u.state}:${u.version ?? ''}`
+  const ready = u.state === 'ready'
+  if (!ready && u.state !== 'available' && u.state !== 'downloading') return null
+  if (prompt === dismissed) return null
   return (
-    <div className="rise fixed left-1/2 top-12 z-[65] w-[min(520px,calc(100vw-32px))] -translate-x-1/2 rounded-2xl border border-accent/40 bg-card p-4 shadow-2xl">
+    <div aria-label="App update" role="region" className="rise fixed left-1/2 top-12 z-[65] w-[min(520px,calc(100vw-32px))] -translate-x-1/2 rounded-2xl border border-accent/40 bg-card p-4 shadow-2xl">
       {u.state === 'downloading' ? (
         <>
           <div className="flex items-center gap-2 text-[14px] font-medium"><LoaderCircle size={17} className="spin text-accent" /> Downloading update{u.version ? ` ${u.version}` : ''}… {u.percent ?? 0}%</div>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-hover"><div className="h-full rounded-full bg-accent transition-all" style={{ width: `${u.percent ?? 0}%` }} /></div>
         </>
       ) : (
-        <div className="flex items-center gap-4">
-          <div className="min-w-0 flex-1"><div className="text-[15px] font-semibold">Update {u.version} is ready</div><div className="text-[12.5px] text-muted">Restart to finish — it takes a few seconds.</div></div>
-          <button onClick={() => void window.api?.installUpdate()} className="flex h-12 shrink-0 items-center gap-2 rounded-xl bg-accent px-6 text-[15px] font-semibold text-accent-fg shadow-md transition hover:bg-accent-hover active:scale-[.98]"><Download size={18} /> Update now</button>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1 basis-full sm:basis-auto">
+            <div role="status" className="text-[15px] font-semibold">Update {u.version} {ready ? 'is ready' : 'is available'}</div>
+            <div className="text-[12.5px] text-muted">{u.message ?? (ready ? 'Restart when you’re ready to install.' : 'You can update later from Settings.')}</div>
+          </div>
+          <button onClick={() => dismiss(prompt)} className="rounded-xl px-3 py-2 text-[14px] hover:bg-hover">Later</button>
+          <button onClick={() => void (ready ? window.api?.installUpdate() : window.api?.downloadUpdate())} className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-accent px-3 text-[14px] font-semibold text-accent-fg shadow-md transition hover:bg-accent-hover">
+            <Download size={16} /> {ready ? 'Install and restart' : 'Download update'}
+          </button>
         </div>
       )}
     </div>
@@ -224,7 +222,7 @@ function exportChat(title: string, items: import('./types').Item[]): void {
   const lines = [`# ${title}`, '']
   for (const it of items) {
     if (it.role === 'user') lines.push(`**You:** ${it.text ?? ''}`, '')
-    else if (it.role === 'assistant') lines.push(`**${agentName(it.provider)}:** ${it.text ?? ''}`, '')
+    else if (it.role === 'assistant') lines.push(`**${it.model_name ?? it.model_ref?.modelId ?? agentName(it.provider)}:** ${it.text ?? ''}`, '')
     else if (it.role === 'action') lines.push(`> ${it.summary ?? it.tool}${it.coord ? ` (${it.coord.join(', ')})` : ''}`, '')
     else if (it.role === 'system') lines.push(`_${it.text ?? ''}_`, '')
   }
@@ -236,20 +234,21 @@ function exportChat(title: string, items: import('./types').Item[]): void {
   setTimeout(() => URL.revokeObjectURL(url), 2000)
 }
 
-function Shell() {
+function Shell({ appVersion }: { appVersion?: string }) {
   const { sidebarOpen, settingsOpen, workflowDraft } = useStore(useShallow((s) => ({ sidebarOpen: s.ui.sidebarOpen, settingsOpen: s.ui.settingsOpen, workflowDraft: s.ui.workflowDraft })))
   const title = useStore((s) => s.chats.find((c) => c.id === s.activeChatId)?.title ?? '')
   const setUi = useStore((s) => s.setUi)
   const agentState = useStore((s) => s.agentState)
   const ready = useStore((s) => s.ready)
+  const releaseVersion = appVersion ?? ready?.version
   const livePanel = useStore((s) => s.ui.livePanel)
   const liveMode = useStore((s) => s.settings.live_view)
-  const showPanel = liveMode !== 'off' && (livePanel || (liveMode === 'panel' && agentState !== 'idle'))
   const whatsNew = useStore((s) => s.ui.whatsNew)
   const items = useStore((s) => s.items)
-  const provider = useProvider()
+  const agent = useAgentName()
   const palette = useStore((s) => s.ui.palette)
   const view = useStore((s) => s.ui.view)
+  const showPanel = view === 'chats' && liveMode !== 'off' && (livePanel || (liveMode === 'panel' && agentState !== 'idle'))
   const agentDraft = useStore((s) => s.ui.agentDraft)
   const computersOpen = useStore((s) => s.ui.computersOpen)
   const accountOpen = useStore((s) => s.ui.accountOpen)
@@ -257,16 +256,16 @@ function Shell() {
 
   // show "What's new" once per version (first launch after an update)
   useEffect(() => {
-    const v = ready?.version
+    const v = releaseVersion
     if (!v) return
     try {
       if (localStorage.getItem('seenVersion') !== v) {
         setUi({ whatsNew: true })
       }
     } catch { /* storage unavailable: skip */ }
-  }, [ready?.version, setUi])
+  }, [releaseVersion, setUi])
   const closeWhatsNew = () => {
-    try { if (ready?.version) localStorage.setItem('seenVersion', ready.version) } catch { /* ignore */ }
+    try { if (releaseVersion) localStorage.setItem('seenVersion', releaseVersion) } catch { /* ignore */ }
     setUi({ whatsNew: false })
   }
 
@@ -276,7 +275,11 @@ function Shell() {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
       const k = e.key.toLowerCase()
       if (k === 'p' && e.shiftKey) { e.preventDefault(); setUi({ palette: !useStore.getState().ui.palette }) }
-      else if (k === 'n') { e.preventDefault(); useStore.getState().newChat() }
+      else if (k === 'n') {
+        const state = useStore.getState()
+        if (state.ui.view === 'ai-chat') { e.preventDefault(); useVector.getState().newChat() }
+        else if (state.ui.view === 'chats') { e.preventDefault(); state.newChat() }
+      }
       else if (k === 'b') { e.preventDefault(); setUi({ sidebarOpen: !useStore.getState().ui.sidebarOpen }) }
       else if (k === ',') { e.preventDefault(); setUi({ settingsOpen: true, settingsTab: 'general' }) }
       else if (k === 'k') { e.preventDefault(); setUi({ sidebarOpen: true }); setTimeout(() => document.getElementById('chat-search')?.focus(), 50) }
@@ -293,13 +296,13 @@ function Shell() {
           <IconButton label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'} onClick={() => setUi({ sidebarOpen: !sidebarOpen })}>
             <PanelLeft size={18} />
           </IconButton>
-          <span className="min-w-0 flex-1 truncate text-center text-[13px] text-muted">{view === 'agents' ? 'Agents' : title}</span>
-          {items.length > 0 && (
+          <span className="min-w-0 flex-1 truncate text-center text-[13px] text-muted">{view === 'chats' && title ? title : workspaceLabels[view]}</span>
+          {view === 'chats' && items.length > 0 && (
             <IconButton label="Export chat (Markdown)" onClick={() => exportChat(title || 'chat', items)}>
               <Download size={18} />
             </IconButton>
           )}
-          {liveMode !== 'off' && (
+          {view === 'chats' && liveMode !== 'off' && (
             <IconButton label={showPanel ? 'Hide live view' : 'Show live view'} onClick={() => setUi({ livePanel: !livePanel })} className={showPanel ? 'text-accent' : ''}>
               <Monitor size={18} />
             </IconButton>
@@ -310,30 +313,24 @@ function Shell() {
             </span>
           )}
         </header>
-        {ready && ready.os_errors.length > 0 && <div className="mx-6 mb-2 rounded-xl bg-danger/10 px-3 py-2 text-[12.5px] text-danger">{ready.os_errors.join(' · ')}</div>}
-        {view === 'agents' ? (
-          <div className="min-h-0 flex-1"><AgentsView /></div>
-        ) : (
-          <>
-            <div className="min-h-0 flex-1">
-              <ChatView />
-            </div>
-            <PromptBar />
-          </>
-        )}
+        {view === 'chats' && ready && ready.os_errors.length > 0 && <div className="mx-6 mb-2 rounded-xl bg-danger/10 px-3 py-2 text-[12.5px] text-danger">{ready.os_errors.join(' · ')}</div>}
+        {view === 'ai-chat' && <VectorChatView />}
+        {view === 'local-models' && <LocalModels />}
+        {view === 'providers' && <ApiProviders />}
+        {(view === 'chats' || view === 'agents') && <AgentWorkspace key={view} agents={view === 'agents'} />}
       </main>
       {showPanel && (
         <aside className="flex w-[430px] shrink-0 flex-col border-l border-line bg-soft">
           <div className="drag flex h-10 shrink-0 items-center gap-2 px-4 text-[12px] font-medium">
             <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-danger opacity-60" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-danger" /></span>
-            LIVE <span className="font-normal text-muted">{agentName(provider)}’s screen</span>
+            LIVE <span className="font-normal text-muted">{agent}’s screen</span>
           </div>
           <div className="px-3"><LiveView /></div>
-          <p className="px-4 pt-3 text-[12px] leading-relaxed text-muted">Watch {agentName(provider)}’s cursor work on your primary monitor in real time. ({agentName(provider)} itself perceives the screen in snapshots; this view is live video for you.)</p>
+          <p className="px-4 pt-3 text-[12px] leading-relaxed text-muted">Watch the agent’s cursor on your primary monitor in real time.</p>
         </aside>
       )}
       {settingsOpen && <SettingsModal />}
-      {whatsNew && ready && <WhatsNew version={ready.version} onClose={closeWhatsNew} />}
+      {whatsNew && releaseVersion && <WhatsNew version={releaseVersion} onClose={closeWhatsNew} />}
       {workflowDraft && <WorkflowDialog />}
       {scheduleFor && <ScheduleDialog workflowId={scheduleFor} />}
       {palette && <CommandPalette />}
@@ -348,24 +345,51 @@ function Shell() {
   )
 }
 
+function AgentWorkspace({ agents }: { agents: boolean }) {
+  const { backend, auth, codex } = useStore(useShallow((s) => ({ backend: s.backend, auth: s.auth, codex: s.codex })))
+  const [stay, setStay] = useState(false)
+  const profiles = useVector((s) => s.profiles)
+  const uia = useStore((s) => s.ready?.uia)
+  const anyReady = !!(auth?.subscription_ok || codex?.subscription_ok)
+  const nativeReady = profiles.some((profile) => profile.models.some((model) => model.desktopTools && (model.images || uia)))
+  useEffect(() => { if (auth && codex && !anyReady) setStay(true) }, [auth, codex, anyReady])
+  useEffect(() => { void useVector.getState().refresh().catch(() => undefined) }, [])
+  if (!backend || backend.status === 'starting' || backend.status === 'restarting') return <div className="min-h-0 flex-1"><Splash /></div>
+  if (backend.status === 'failed') return <div className="min-h-0 flex-1"><Splash error={backend.error} action={() => void window.api?.restartBackend()} /></div>
+  if (agents) return <div className="min-h-0 flex-1"><AgentsView /></div>
+  if (!nativeReady) {
+    if (!auth || !codex) return <div className="min-h-0 flex-1"><Splash /></div>
+    if (!anyReady || stay) return <div className="min-h-0 flex-1"><SignIn canContinue={anyReady} onContinue={() => setStay(false)} /></div>
+  }
+  return <><div className="min-h-0 flex-1"><ChatView /></div><PromptBar /></>
+}
+
 export default function App() {
   useBootstrap()
   useThemeAndHud()
-  const { backend, auth, codex } = useStore(useShallow((s) => ({ backend: s.backend, auth: s.auth, codex: s.codex })))
-  const [stay, setStay] = useState(false) // keep the Connect screen up after the first sign-in so you can add the other AI too
-  const anyReady = !!(auth?.subscription_ok || codex?.subscription_ok)
-  useEffect(() => { if (auth && codex && !anyReady) setStay(true) }, [auth, codex, anyReady])
-
+  const [loaded, setLoaded] = useState(!window.api)
+  const [appVersion, setAppVersion] = useState<string>()
   const r = route()
+  useEffect(() => {
+    if (!isMain()) return
+    const api = window.api
+    if (!api) return
+    let current = true
+    void api.appInfo().then((info) => {
+      if (!current) return
+      let saved: string | null = null
+      try {
+        saved = localStorage.getItem('vectorPalette')
+        if (!info.legacyProfile && !localStorage.getItem('seenVersion')) localStorage.setItem('seenVersion', info.version)
+      } catch { /* Default to the profile preference. */ }
+      setAppVersion(info.version)
+      useStore.getState().setUi({ view: info.legacyProfile ? 'chats' : 'ai-chat', vectorPalette: saved === null ? !info.legacyProfile : saved === 'true' })
+    }).catch(() => undefined).finally(() => { if (current) setLoaded(true) })
+    const off = api.onVectorChat((event) => useVector.getState().receive(event))
+    return () => { current = false; off() }
+  }, [])
   if (r === 'hud') return <Hud />
   if (r === 'overlay') return <Overlay />
-  if (!backend || backend.status === 'starting' || backend.status === 'restarting') return <Splash />
-  if (backend.status === 'failed') return <Splash error={backend.error} action={() => void window.api?.restartBackend()} />
-  if (!auth || !codex) return <Splash />
-  return (
-    <>
-      {anyReady && !stay ? <Shell /> : <SignIn canContinue={anyReady} onContinue={() => setStay(false)} />}
-      <LegalModal />
-    </>
-  )
+  if (!loaded) return <Splash />
+  return <><Shell appVersion={appVersion} /><LegalModal /></>
 }

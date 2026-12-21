@@ -1,3 +1,6 @@
+import type { ModelRef } from '../electron/vectorTypes'
+export type { UpdateStatus } from '../electron/vectorTypes'
+
 export type Provider = 'claude' | 'chatgpt'
 export type Role = 'user' | 'assistant' | 'action' | 'system'
 export type ActionKind = 'mouse' | 'keyboard' | 'terminal' | 'screen' | 'uia' | 'web' | 'approval' | 'other'
@@ -10,6 +13,8 @@ export interface Item {
   streaming?: boolean
   level?: 'info' | 'error'
   provider?: Provider
+  model_ref?: ModelRef
+  model_name?: string
   // action items
   tool?: string
   summary?: string
@@ -42,6 +47,7 @@ export interface Chat {
   items: Item[]
   session_id?: string | null
   provider?: Provider
+  model_ref?: ModelRef
   context?: Partial<Record<Provider, ContextInfo>>
 }
 export interface Workflow {
@@ -159,18 +165,13 @@ export interface Toast {
   kind: 'info' | 'error' | 'warn'
 }
 
-export interface UpdateStatus {
-  state: 'idle' | 'checking' | 'none' | 'downloading' | 'ready' | 'error' | 'unsupported'
-  version?: string
-  percent?: number
-  message?: string
-}
-
 export interface AgentInfo {
   id: string
   name: string
   role: string
   provider: Provider
+  model_ref?: ModelRef | null
+  cli_model?: string
   mode: 'schedule' | 'standby' | 'once'
   interval_min: number
   enabled: boolean

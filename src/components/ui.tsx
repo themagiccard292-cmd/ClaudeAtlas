@@ -1,22 +1,26 @@
 import { X } from 'lucide-react'
 import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import vectorIcon from '../vector.svg'
 
 export const cx = (...c: Array<string | false | null | undefined>): string => c.filter(Boolean).join(' ')
 
-/** DZA OS Agent mark: an original friendly robot. `provider` tints it (Claude terracotta / ChatGPT blue);
- *  `duo` is the brand version with one eye of each colour. */
-export function RobotMark({ size = 24, className = '', provider, duo = false }: { size?: number; className?: string; provider?: 'claude' | 'chatgpt'; duo?: boolean }) {
+export function VectorMark({ size = 24, className }: { size?: number; className?: string }) {
+  return <img src={vectorIcon} width={size} height={size} alt="" className={cx('shrink-0', className)} draggable={false} />
+}
+
+/** Agent avatar, tinted by its existing subscription provider. */
+export function RobotMark({ size = 24, className = '', provider }: { size?: number; className?: string; provider?: 'claude' | 'chatgpt' }) {
   const tint = provider === 'chatgpt' ? 'var(--c-gpt)' : provider === 'claude' ? 'var(--c-claude)' : undefined
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48" className={cx(!tint && 'text-accent', 'shrink-0', className)} style={tint ? { color: tint } : undefined} role="img" aria-label="DZA OS Agent robot">
+    <svg width={size} height={size} viewBox="0 0 48 48" className={cx(!tint && 'text-accent', 'shrink-0', className)} style={tint ? { color: tint } : undefined} aria-hidden="true">
       <line x1="24" y1="12" x2="24" y2="6.5" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
       <circle cx="24" cy="5" r="3" fill="currentColor" />
       <rect x="3" y="21" width="5" height="9" rx="2.5" fill="currentColor" />
       <rect x="40" y="21" width="5" height="9" rx="2.5" fill="currentColor" />
       <rect x="8" y="12" width="32" height="26" rx="9" fill="currentColor" />
       <rect x="12.5" y="17" width="23" height="15.5" rx="6" fill="var(--c-bg)" />
-      <circle cx="19.2" cy="24" r="3.1" fill={duo ? 'var(--c-claude)' : 'currentColor'} />
-      <circle cx="28.8" cy="24" r="3.1" fill={duo ? 'var(--c-gpt)' : 'currentColor'} />
+      <circle cx="19.2" cy="24" r="3.1" fill="currentColor" />
+      <circle cx="28.8" cy="24" r="3.1" fill="currentColor" />
       <rect x="20.5" y="28.6" width="7" height="1.9" rx="0.95" fill="currentColor" opacity="0.8" />
       <rect x="15" y="39.5" width="18" height="5" rx="2.5" fill="currentColor" />
     </svg>

@@ -18,6 +18,7 @@ from typing import Any, Callable
 from .claude_cli import CliManager, build_run_argv, parse_stream_line, sanitized_env
 from .codex_cli import TOKEN_ENV, build_codex_argv, codex_window, parse_codex_line, sanitized_env as codex_env
 from .config import Paths, SettingsStore
+from .desktop_agent import ModelStep, desktop_run
 from .events import Hub
 from .history import ChatStore
 from .osagent_tools import SERVER_NAME, OsTools, allowed_tool_names
@@ -47,6 +48,15 @@ class Run:
     steps: int = 0  # finished tool calls in the current turn (ChatGPT context estimate)
     ctx_window: int = 0
     started: float = field(default_factory=time.time)
+    model_ref: dict | None = None
+    desktop_images: bool = False
+    generation_task: asyncio.Task | None = None
+
+    @property
+    def model_name(self) -> str | None:
+        if not self.model_ref:
+            return None
+        return self.chat.get("desktop_model_name") or self.model_ref["modelId"]
 
 
 def write_private(path: Path, text: str) -> None:
@@ -84,11 +94,13 @@ class AgentRunner:
         mcp_url: Callable[[], str],
         mcp_token: str,
         codex: CliManager | None = None,
+        desktop_step: ModelStep | None = None,
     ) -> None:
         self.hub, self.settings, self.chats, self.tools = hub, settings, chats, tools
         self.kill, self.approvals, self.paths, self.cli = kill, approvals, paths, cli
         self.mcp_url, self.mcp_token = mcp_url, mcp_token
         self.codex = codex
+        self.desktop_step = desktop_step
         self.run: Run | None = None
         self.state = "idle"
         self.on_finished: Callable[[str, str, str], None] | None = None  # (chat_id, status, final_text)
@@ -177,6 +189,8 @@ class AgentRunner:
 
     def _terminate(self, why: str) -> None:
         run = self.run
+        if run and run.generation_task and not run.generation_task.done():
+            run.generation_task.cancel()
         proc = run.proc if run else None
         if proc and proc.poll() is None:
             log.info("terminating %s process (%s)", self.run.provider if self.run else "agent", why)
@@ -185,8 +199,16 @@ class AgentRunner:
     # ------------------------------------------------------------------ state / transcript helpers
     def _set_state(self, state: str, **extra: Any) -> None:
         self.state = state
-        chat_id = self.run.chat["id"] if self.run else None
-        self.hub.emit("state", state=state, chat_id=chat_id, provider=self.run.provider if self.run else None, **extra)
+        self.hub.emit("state", **self.state_snapshot(), **extra)
+
+    def state_snapshot(self) -> dict:
+        run = self.run
+        return {
+            "state": self.state,
+            "chat_id": run.chat["id"] if run else None,
+            "provider": run.provider if run else None,
+            "model_name": run.model_name if run else None,
+        }
 
     def _add_item(self, item: dict) -> dict:
         chat = self.run.chat if self.run else None
@@ -195,7 +217,11 @@ class AgentRunner:
         item.setdefault("id", uuid.uuid4().hex[:10])
         item.setdefault("ts", time.time())
         if item.get("role") == "assistant" and self.run:
-            item.setdefault("provider", self.run.provider)
+            if self.run.model_ref:
+                item["model_ref"] = self.run.model_ref
+                item["model_name"] = self.run.model_name
+            else:
+                item.setdefault("provider", self.run.provider)
         chat["items"].append(item)
         self.hub.emit("item", chat_id=chat["id"], item=item)
         self._save()
@@ -274,7 +300,8 @@ class AgentRunner:
         if provider not in ("claude", "chatgpt"):
             provider = "claude"
         chat["provider"] = provider  # the chat now belongs to the AI that is answering (switching is allowed between messages)
-        run = Run(chat=chat, provider=provider, original_prompt=text)
+        run = Run(chat=chat, provider=provider, original_prompt=text, model_ref=chat.get("model_ref"),
+                  desktop_images=bool(chat.get("desktop_images")))
         self.run = run
         self.kill.reset()
         self.tools.begin_run()
@@ -286,20 +313,32 @@ class AgentRunner:
             self.hub.emit("chats", chats=self.chats.list())
         status = "done"
         try:
-            prompt, resume = text, self._sid(chat, provider)
+            prompt, resume = text, None if run.model_ref else self._sid(chat, provider)
             if resume is None and any(it.get("role") in ("user", "assistant") and it.get("text") for it in chat["items"][:-1]):
                 prompt = self._context_prompt(chat, text)  # this AI has not seen the earlier messages of this chat yet
             retried = False
             while True:
-                await self._one_process(run, prompt, resume)
+                if run.model_ref:
+                    if not self.desktop_step:
+                        run.failed = "The desktop model host is unavailable."
+                    else:
+                        def emit_text(value: str) -> None:
+                            run.final_text = value
+                            self._add_item({"role": "assistant", "text": value})
+                        await desktop_run(run, prompt, self.tools, self.desktop_step, emit_text)
+                    if run.failed and not run.pending_interrupt:
+                        self._note(run.failed, "error")
+                else:
+                    await self._one_process(run, prompt, resume)
                 if run.pending_interrupt:
                     new = run.pending_interrupt
                     run.pending_interrupt = None
                     run.stop_reason = ""
+                    run.failed = ""
                     self.kill.reset()
                     self._note("Interrupted — following your new instruction.")
                     self._add_item({"role": "user", "text": new})
-                    resume = run.session_id or self._sid(chat, provider)
+                    resume = None if run.model_ref else run.session_id or self._sid(chat, provider)
                     prompt = (
                         f"[The user interrupted what you were doing.] Their new instruction: {new}\n"
                         "Take a fresh screenshot first: the screen may have changed since your last action."
@@ -336,7 +375,8 @@ class AgentRunner:
             self.run = None
             self.kill.reset()
             self._set_state("idle")
-            self.hub.emit("run.finished", chat_id=chat["id"], status=status)
+            self.hub.emit("run.finished", chat_id=chat["id"], status=status, provider=run.provider,
+                          model_name=run.model_name)
             self.hub.emit("chats", chats=self.chats.list())
             if self.on_finished:
                 try:

@@ -4,15 +4,14 @@ import { client } from '../lib/backend'
 import { useStore } from '../store'
 import { Visualizer } from './Visualizer'
 import { respond } from './ApprovalModal'
-import { agentName, useProvider } from '../lib/providers'
+import { useAgentName } from '../lib/providers'
 
 /** Floating always-on-top pill shown while the AI (Claude or ChatGPT) controls the mouse/keyboard. */
 export function Hud() {
   const agentState = useStore((s) => s.agentState)
   const hud = useStore((s) => s.hud)
   const approval = useStore((s) => s.approvals[0])
-  const provider = useProvider()
-  const name = agentName(provider)
+  const name = useAgentName()
   const [voice, setVoice] = useState({ level: 0, mode: 'idle' })
 
   useEffect(() => window.api?.onVoiceLevel((v) => setVoice(v)), [])

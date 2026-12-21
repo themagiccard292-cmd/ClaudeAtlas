@@ -1,12 +1,12 @@
 # Privacy Policy
 
-**DZA OS Agent** — by DZA devs · Last updated: 13 December 2026
+**DZA Vector** — by DZA devs
 
-This policy explains what DZA OS Agent ("the app", "we") does with your information. The short version: **the app runs on your PC, needs no account, has no analytics, and never sees your Claude or ChatGPT password or tokens.** An optional DZA account (section 4a) exists only if you choose to sign in with Google. Everything the app sends out goes to the services listed below, and only to make a feature you use work.
+This policy explains what DZA Vector ("the app", "we") does with your information. The app runs on your PC. An optional DZA account (section 4a) exists if you choose to sign in with Google. OS Agent uses your own Claude Code or Codex installation. AI Chat and device-local text agents can use a different API or a local model you configure.
 
 ## 1. Who we are
 
-DZA OS Agent is an independent Windows and Linux app made by DZA devs. It is **not made, endorsed or operated by Anthropic or OpenAI.** It works by driving your own, unmodified Claude Code and/or OpenAI Codex installation that you sign in to with your own Claude and/or ChatGPT account.
+DZA Vector is an independent Windows and Linux app made by DZA devs. It is **not made, endorsed or operated by Anthropic or OpenAI.**
 
 ## 2. What stays on your PC
 
@@ -16,6 +16,9 @@ The app stores the following in its data folder (`%APPDATA%\Claude OS Agent` on 
 - your saved workflows and schedules;
 - your **agents** (their instructions, memory notes and activity logs), the list of **computers** you saved for them (name, address, user name, port and the path of your SSH key file — never a password or the key itself), and each agent's private browser data (cookies and logins for sites you signed in to in that agent's window);
 - your settings (including appearance, voice and Privacy Guard options, and any extra "words to hide" you type);
+- your AI Chat conversations, attachments, revisions, and request-level usage records;
+- provider profiles and API credentials you add. API keys are encrypted with your operating system credential storage and used to authorize requests to that profile's endpoint;
+- a local backup of legacy workspace data created when an existing profile first opens in DZA Vector;
 - log files used to fix problems.
 
 We do not receive any of this. You can delete a chat (and its screenshots) from the sidebar at any time, and you can delete the whole folder to remove everything. Uninstalling the app may leave this folder behind; delete it yourself if you want it gone.
@@ -24,6 +27,9 @@ We do not receive any of this. You can delete a chat (and its screenshots) from 
 
 | Service | What is sent | Why |
 |---|---|---|
+| **API provider or self-hosted endpoint you choose** | Relevant conversation or agent context, selected attachments, model settings, and credentials for that endpoint | To generate a response, list models, or run a connection test. The chosen service's terms and data practices apply. |
+| **API model enabled and selected for OS Agent** | The task, recent conversation context, desktop tool results and, for an image-capable model, screenshots filtered by Privacy Guard | To propose desktop actions for your approval. The selected endpoint receives this context. |
+| **Model and runtime download sources** | Download requests | To retrieve a requested model or the llama.cpp runtime. Prompts sent to the managed local llama.cpp runtime stay on this computer. |
 | **Claude, through your Claude Code** (Anthropic) | Your messages, screenshots of your screen, text read from windows, and command output that Claude asks for | Only for chats that use Claude. This is how Claude sees and controls your PC. Anthropic's own terms and privacy policy apply to this data. |
 | **ChatGPT, through your Codex** (OpenAI) | The same kind of data: your messages, screenshots of your screen, text read from windows, and command output that ChatGPT asks for | Only for chats that use ChatGPT. This is how ChatGPT sees and controls your PC. OpenAI's own terms and privacy policy apply to this data. |
 | **Web search / page fetch** (through Claude Code or Codex, only if the AI uses them) | Search terms or addresses | So the AI can look things up for a task. |
@@ -39,7 +45,7 @@ We do not run any server of our own that receives data from the app, and the app
 
 ## 4. Your Claude and ChatGPT accounts
 
-You sign in through Anthropic's or OpenAI's own sign-in flow in your browser. **The app never sees or stores your passwords, cookies or access tokens**, and it does not use an API key. Whether your accounts can be used this way is governed by Anthropic's and OpenAI's terms (see our Terms & Conditions). When you switch a chat from one AI to the other, the earlier messages of that chat are sent to the AI you switched to, so it can continue the conversation.
+For OS Agent and subscription agents, you sign in through Anthropic's or OpenAI's own sign-in flow. These flows are separate from API keys you enter under API Providers. When you switch a conversation's model, included context is sent to the newly selected model so it can continue the conversation.
 
 ## 4a. The optional DZA account (only if you sign in)
 

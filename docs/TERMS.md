@@ -1,16 +1,16 @@
 # Terms & Conditions
 
-**DZA OS Agent** — by DZA devs · Last updated: 9 December 2026
+**DZA Vector** — by DZA devs
 
-Please read these terms before using the app. By installing or using DZA OS Agent ("the app") you agree to them. If you do not agree, do not use the app.
+Please read these terms before using the app. By installing or using DZA Vector ("the app") you agree to them. If you do not agree, do not use the app.
 
 ## 1. What the app is
 
-DZA OS Agent lets an AI of your choice — Claude (Anthropic) or ChatGPT (OpenAI) — operate your Windows or Linux PC (mouse, keyboard, screen, Windows UI Automation and PowerShell) while you watch. It is an **independent project by DZA devs and is not made, endorsed or supported by Anthropic or OpenAI.** "Claude" is a trademark of Anthropic; "ChatGPT" and "Codex" are trademarks of OpenAI. The robot logo is our own.
+DZA Vector provides AI chat, local inference, and agents. The OS Agent workspace lets Claude Code or Codex operate your Windows or Linux PC while you watch. DZA Vector is an **independent project by DZA devs and is not made, endorsed or supported by Anthropic or OpenAI.** "Claude" is a trademark of Anthropic. "ChatGPT" and "Codex" are trademarks of OpenAI.
 
 ## 2. Your Claude and ChatGPT accounts, and their terms
 
-The app works by running your own, unmodified Claude Code and/or OpenAI Codex that you sign in to with your own Claude and/or ChatGPT account. You are responsible for having the right to use those accounts this way and for following **Anthropic's and OpenAI's terms, usage policies and rate limits**. The app does not use an API key and does not bypass, share or resell any account. If either company's rules change, parts of the app may stop working.
+The OS Agent workspace runs your own Claude Code or OpenAI Codex installation. AI Chat and device-local text agents can use API credentials you supply or a local model. You are responsible for following each service's terms, account eligibility, usage policies, and rate limits. Provider charges apply according to the provider's own billing terms. You are responsible for following the license of any model you download or import.
 
 ## 3. You are in control — and responsible
 

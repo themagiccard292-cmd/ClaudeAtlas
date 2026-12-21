@@ -21,6 +21,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import subprocess
 import threading
 import time
@@ -60,10 +61,20 @@ def _valid(item: dict, known_computers: set[str]) -> dict:
         interval = int(item.get("interval_min") or 30)
     except (TypeError, ValueError):
         raise ValueError("interval must be a number of minutes") from None
+    ref = item.get("model_ref")
+    if ref is not None and (not isinstance(ref, dict) or
+                            not re.fullmatch(r"[a-z0-9-]{1,80}", str(ref.get("providerId", ""))) or
+                            not re.fullmatch(r"[\w.:/@+\-]{1,255}", str(ref.get("modelId", "")))):
+        raise ValueError("select a valid API or local model")
+    cli_model = str(item.get("cli_model") or "").strip()
+    if cli_model and not re.fullmatch(r"[A-Za-z0-9._:/-]{1,80}", cli_model):
+        raise ValueError("enter a valid subscription model")
     return {
         "name": name,
         "role": role[:4000],
         "provider": "chatgpt" if item.get("provider") == "chatgpt" else "claude",
+        "model_ref": {"providerId": ref["providerId"], "modelId": ref["modelId"]} if ref else None,
+        "cli_model": cli_model,
         "mode": mode,
         "interval_min": min(1440, max(1, interval)),
         "enabled": bool(item.get("enabled", True)),
@@ -210,13 +221,17 @@ class BrowserBridge:
         rid = uuid.uuid4().hex[:10]
         fut: asyncio.Future = asyncio.get_running_loop().create_future()
         self._pending[rid] = fut
-        self.hub.send_to(self.host, "browser.request", id=rid, agent=agent_id, cmd=cmd, args=args or {})
+        host = self.host
+        generation = cmd in ("generate", "desktop.step")
+        self.hub.send_to(host, "vector.request" if generation else "browser.request", id=rid, agent=agent_id, cmd=cmd, args=args or {})
         try:
             return await asyncio.wait_for(fut, timeout)
         except asyncio.TimeoutError:
-            raise RuntimeError(f"the browser did not answer in {int(timeout)} s") from None
+            raise RuntimeError(f"the {'model' if generation else 'browser'} did not answer in {int(timeout)} s") from None
         finally:
             self._pending.pop(rid, None)
+            if generation and fut.cancelled() and host is self.host:
+                self.hub.send_to(host, "vector.cancel", id=rid)
 
     def deliver(self, msg: dict) -> None:
         fut = self._pending.get(str(msg.get("id")))
@@ -261,6 +276,8 @@ DEV = "dev:"  # id prefix of a computer linked through the user's account
 
 
 def tool_names_for(agent: dict) -> list[str]:
+    if agent.get("model_ref"):
+        return []
     names = [k for k in TOOLS if k not in _BROWSER_TOOLS and k not in _COMPUTER_TOOLS and k not in _REMOTE_TOOLS]
     if agent.get("browser"):
         names += _BROWSER_TOOLS
@@ -292,6 +309,7 @@ class AgentSession:
     handler: Any = None
     phase: str = "starting"
     ask_task: Any = None
+    generation_task: asyncio.Task | None = None
 
 
 class AgentTools:
@@ -546,7 +564,7 @@ class AgentTools:
 # ----------------------------------------------------------------------------------
 def agent_system_prompt(agent: dict) -> str:
     parts = [
-        f"You are “{agent['name']}”, an always-on assistant agent inside DZA OS Agent, working for the user. You wake up, do your job with your tools, then finish; you will be woken again later.",
+        f"You are “{agent['name']}”, an always-on assistant agent inside DZA Vector, working for the user. You wake up, do your job with your tools, then finish; you will be woken again later.",
         "You act ONLY through the tools of the MCP server `osagent` (and, for Claude, WebSearch/WebFetch). You have no other shell, file or screen access.",
         "Your tools: " + ", ".join(tool_names_for(agent)) + ".",
         "Rules:",
@@ -708,6 +726,8 @@ class AgentManager:
             s.failed = s.failed or reason
             if s.ask_task and not s.ask_task.done():
                 s.ask_task.cancel()  # withdraw THIS agent's approval prompt only
+            if s.generation_task and not s.generation_task.done():
+                s.generation_task.cancel()
             self._kill_proc(s)
 
     def stop_all(self, reason: str = "stopped by you") -> None:
@@ -789,7 +809,16 @@ class AgentManager:
                 self.log(aid, "start", f"Woke up: {s.reason}")
                 fresh = self.store.get(aid) or a
                 pending = [m for m in fresh.get("inbox", []) if not m.get("handled")]
-                prompt = build_prompt(fresh, s.reason, pending, self.store.memory(aid))
+                memory = self.store.memory(aid)
+                if a.get("model_ref"):
+                    parts = [fresh["role"]]
+                    if memory:
+                        parts.append("Memory:\n" + memory)
+                    if pending:
+                        parts.append("Messages:\n" + "\n".join(str(m["text"]) for m in pending))
+                    prompt = "\n\n".join(parts)
+                else:
+                    prompt = build_prompt(fresh, s.reason, pending, memory)
                 if pending:  # consumed: they are in the prompt now
                     self.store.update(aid, inbox=[{**m, "handled": True} for m in fresh.get("inbox", [])])
                 err = await self._execute(s, prompt)
@@ -833,6 +862,22 @@ class AgentManager:
     async def _execute(self, s: AgentSession, prompt: str) -> str:
         """Spawn the CLI for this agent and stream it. Returns an error text, or '' on success."""
         a = s.agent
+        if a.get("model_ref"):
+            timeout = self.settings.value.agent_run_minutes * 60
+            s.generation_task = asyncio.create_task(self.bridge.call(
+                a["id"], "generate", {"ref": a["model_ref"], "prompt": self.redact(prompt)}, timeout=timeout,
+            ))
+            try:
+                result = await s.generation_task
+                text = str(result.get("text", "")).strip()
+                if not text:
+                    return "The selected model returned no answer."
+                self.log(a["id"], "say", self.redact(text))
+                return ""
+            except RuntimeError as exc:
+                return str(exc)
+            finally:
+                s.generation_task = None
         gpt = a["provider"] == "chatgpt"
         mgr = self.codex if gpt else self.cli
         if mgr is None:
@@ -853,7 +898,7 @@ class AgentManager:
         rt.mkdir(parents=True, exist_ok=True)
         cfg_file: Path | None = None
         if gpt:
-            argv = build_codex_argv(info, server_name=SERVER_NAME, mcp_url=url, workspace=self.paths.workspace, instructions=sysprompt, model=cfg.chatgpt_model, effort=cfg.chatgpt_effort)
+            argv = build_codex_argv(info, server_name=SERVER_NAME, mcp_url=url, workspace=self.paths.workspace, instructions=sysprompt, model=a.get("cli_model") or cfg.chatgpt_model, effort=cfg.chatgpt_effort)
             env = codex_env({TOKEN_ENV: s.token})
             parse = parse_codex_line
         else:
@@ -863,7 +908,7 @@ class AgentManager:
             write_private(cfg_file, json.dumps({"mcpServers": {SERVER_NAME: {"type": "http", "url": url, "headers": {"Authorization": f"Bearer {s.token}"}}}}))
             sp_file = rt / f"agent-{a['id']}.prompt.txt"
             sp_file.write_text(sysprompt, encoding="utf-8")
-            argv = build_run_argv(info, mcp_config=cfg_file, allowed_tools=[f"mcp__{SERVER_NAME}__{n}" for n in names] + ["WebSearch", "WebFetch"], system_prompt=sysprompt, prompt_file=sp_file, model=cfg.model, effort=cfg.effort)
+            argv = build_run_argv(info, mcp_config=cfg_file, allowed_tools=[f"mcp__{SERVER_NAME}__{n}" for n in names] + ["WebSearch", "WebFetch"], system_prompt=sysprompt, prompt_file=sp_file, model=a.get("cli_model") or cfg.model, effort=cfg.effort)
             env = sanitized_env()
             parse = parse_stream_line
         try:

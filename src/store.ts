@@ -1,6 +1,13 @@
 import { create } from 'zustand'
+import type { ModelRef } from '../electron/vectorTypes'
 import type { BackendEvent, ConnState } from './lib/backend'
 import type { AccountState, AgentInfo, AgentLogEntry, Computer, ContextInfo, Provider, UpdateStatus, AgentState, Approval, AuthStatus, BackendInfo, Chat, ChatMeta, Item, ReadyInfo, Schedule, Settings, Toast, VoiceMode, Workflow } from './types'
+
+export type Workspace = 'ai-chat' | 'agents' | 'chats' | 'local-models' | 'providers'
+
+export const workspaceLabels: Record<Workspace, string> = {
+  'ai-chat': 'AI Chat', agents: 'Agents', chats: 'OS Agent', 'local-models': 'Local Models', providers: 'API Providers',
+}
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
@@ -63,6 +70,7 @@ interface State {
   login: Record<Provider, LoginFlow>
   install: Record<Provider, { active: boolean; lines: string[]; error: string }>
   runProvider: Provider | null
+  runModelName: string | null
   context: Partial<Record<Provider, ContextInfo>>
   agents: AgentInfo[]
   account: AccountState | null
@@ -79,6 +87,9 @@ interface State {
   workflows: Workflow[]
   schedules: Schedule[]
   activeChatId: string | null
+  chatModelRef: ModelRef | null
+  desktopSelection: ModelRef | null | undefined
+  selectDesktopModel(ref: ModelRef | null): void
   items: Item[]
   agentState: AgentState
   runningChatId: string | null
@@ -86,7 +97,7 @@ interface State {
   voice: { mode: VoiceMode; level: number; micError: string; lastTranscript: string; modelState: 'idle' | 'loading' | 'ready' | 'error'; modelMessage: string }
   hud: { status: string; steps: number }
   toasts: Toast[]
-  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; view: 'chats' | 'agents'; agentId: string | null; agentDraft: Partial<AgentInfo> | null; computersOpen: boolean; accountOpen: boolean; palette: boolean; scheduleFor: string | null; legal: 'privacy' | 'terms' | null; composeProvider: Provider | null }
+  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; view: Workspace; vectorPalette: boolean; agentId: string | null; agentDraft: Partial<AgentInfo> | null; computersOpen: boolean; accountOpen: boolean; palette: boolean; scheduleFor: string | null; legal: 'privacy' | 'terms' | null; composeProvider: Provider | null }
 
   setUpdate(u: UpdateStatus): void
   setConn(c: ConnState): void
@@ -158,6 +169,7 @@ export const useStore = create<State>((set, get) => ({
   login: { claude: { active: false, url: '', error: '' }, chatgpt: { active: false, url: '', error: '' } },
   install: { claude: { active: false, lines: [], error: '' }, chatgpt: { active: false, lines: [], error: '' } },
   runProvider: null,
+  runModelName: null,
   context: {},
   agents: [],
   account: null,
@@ -174,6 +186,9 @@ export const useStore = create<State>((set, get) => ({
   workflows: [],
   schedules: [],
   activeChatId: null,
+  chatModelRef: null,
+  desktopSelection: undefined,
+  selectDesktopModel: (ref) => set({ desktopSelection: ref }),
   items: [],
   agentState: 'idle',
   runningChatId: null,
@@ -181,13 +196,13 @@ export const useStore = create<State>((set, get) => ({
   voice: { mode: 'idle', level: 0, micError: '', lastTranscript: '', modelState: 'idle', modelMessage: '' },
   hud: { status: '', steps: 0 },
   toasts: [],
-  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, view: 'chats', agentId: null, agentDraft: null, computersOpen: false, accountOpen: false, palette: false, scheduleFor: null, legal: null, composeProvider: null },
+  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, view: 'chats', vectorPalette: false, agentId: null, agentDraft: null, computersOpen: false, accountOpen: false, palette: false, scheduleFor: null, legal: null, composeProvider: null },
 
   setUpdate: (update) => set({ update }),
   setConn: (conn) => set({ conn }),
   setBackend: (backend) => set({ backend }),
   setVoice: (p) => set((s) => ({ voice: { ...s.voice, ...p } })),
-  newChat: () => set((s) => ({ activeChatId: null, items: [], context: {}, ui: { ...s.ui, composeProvider: null } })),
+  newChat: () => set((s) => ({ activeChatId: null, chatModelRef: null, desktopSelection: undefined, items: [], context: {}, ui: { ...s.ui, composeProvider: null } })),
   setUi: (p) => set((s) => ({ ui: { ...s.ui, ...p } })),
   toast: (text, kind = 'info') => {
     const id = toastSeq++
@@ -249,7 +264,7 @@ export const useStore = create<State>((set, get) => ({
       case 'chats': {
         const chats = e.chats as ChatMeta[]
         // the open chat was deleted: don't keep showing a ghost
-        set(s.activeChatId && !chats.some((c) => c.id === s.activeChatId) ? { chats, activeChatId: null, items: [] } : { chats })
+        set(s.activeChatId && !chats.some((c) => c.id === s.activeChatId) ? { chats, activeChatId: null, chatModelRef: null, desktopSelection: undefined, items: [] } : { chats })
         break
       }
       case 'workflows':
@@ -263,7 +278,7 @@ export const useStore = create<State>((set, get) => ({
         break
       case 'chat.opened': {
         const chat = e.chat as Chat
-        set({ activeChatId: chat.id, items: chat.items, context: chat.context ?? {}, ui: { ...s.ui, composeProvider: null } })
+        set({ activeChatId: chat.id, chatModelRef: chat.model_ref ?? null, desktopSelection: undefined, items: chat.items, context: chat.context ?? {}, ui: { ...s.ui, composeProvider: null } })
         break
       }
       case 'context': {
@@ -321,7 +336,13 @@ export const useStore = create<State>((set, get) => ({
         s.toast(`${e.agent as string}: ${e.title as string}`, 'info')
         break
       case 'state':
-        set({ agentState: e.state as AgentState, runningChatId: (e.chat_id as string | null) ?? null, runProvider: e.state === 'idle' ? null : (e.provider as Provider | null) ?? s.runProvider, ...(e.state === 'idle' ? { hud: { status: '', steps: 0 } } : {}) })
+        set({
+          agentState: e.state as AgentState,
+          runningChatId: (e.chat_id as string | null) ?? null,
+          runProvider: e.state === 'idle' ? null : (e.provider as Provider | null) ?? s.runProvider,
+          runModelName: e.state !== 'idle' && typeof e.model_name === 'string' ? e.model_name : null,
+          ...(e.state === 'idle' ? { hud: { status: '', steps: 0 } } : {}),
+        })
         break
       case 'item': {
         const item = e.item as Item

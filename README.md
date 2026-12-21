@@ -1,41 +1,52 @@
-<p align="center"><img src="build/icon.png" alt="DZA OS Agent robot logo" width="110"/></p>
+<p align="center"><img src="build/icon.png" alt="DZA Vector Converge logo" width="110"/></p>
 
-# DZA OS Agent
+# DZA Vector
 
 <p align="center">
-  <b>Let Claude <i>or</i> ChatGPT use your Windows or Linux PC — with your own subscription. No API key.</b><br/>
+  <b>AI chat, locally hosted models, and desktop agents for Windows and Linux.</b><br/>
   <i>By DZA devs</i>
 </p>
 
 ## ⬇️ Download
 
 <p align="center">
-  <a href="https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/themagiccard292-cmd/ClaudeAtlas?label=latest%20version&style=for-the-badge&color=D97757&cacheSeconds=300"/></a>
+  <a href="https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/themagiccard292-cmd/ClaudeAtlas?label=latest%20version&style=for-the-badge&color=087C71&cacheSeconds=300"/></a>
 </p>
 
 ### 🪟 [**Download the Installer — DZA-OS-Agent-Setup.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Setup.exe)
-Recommended. Installs normally, adds a shortcut, and **updates itself automatically** — you never download again.
+Installs normally, adds a shortcut, and offers in-app update prompts.
 
 ### 💼 [**Download Portable — DZA-OS-Agent-Portable.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Portable.exe)
 No install: double-click and run (USB stick, locked-down PC). Does **not** auto-update.
 
 ### 🐧 [**Download for Linux — DZA-OS-Agent-Linux.AppImage**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Linux.AppImage)
-Runs on most 64-bit distributions and **updates itself**: `chmod +x DZA-OS-Agent-Linux.AppImage && ./DZA-OS-Agent-Linux.AppImage`.
+Runs on most 64-bit distributions and offers in-app update prompts. Make the AppImage executable before opening it.
 Debian / Ubuntu: [**DZA-OS-Agent-Linux.deb**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Linux.deb) (`sudo apt install ./DZA-OS-Agent-Linux.deb`, no self-update).
+
+## DZA Vector workspaces
+
+- **AI Chat** keeps its own searchable conversation history and streams through the model you choose. Attach supported UTF-8 files or images, edit or regenerate a response, and view earlier revisions.
+- **API Providers** manages OpenAI, Anthropic, Gemini, xAI, OpenRouter, Meta Muse Model API, and compatible endpoints. Save and rotate keys with operating-system credential storage. Discover models or register one by ID. Provider billing and access requirements apply.
+- **Local Models** imports single-file GGUF models or downloads them from a Hugging Face file URL into the managed llama.cpp library. The app downloads a verified runtime on first load. Choose CPU or Vulkan, adjust context and GPU layers, benchmark, and open an authenticated local API endpoint. A running Ollama instance can also download registry models and import compatible Safetensors folders with configuration and tokenizer files.
+- **Agents** keeps the original subscription agents. Assign a configured API or local model to a device-local text agent and use the same scheduling, memory editor, and activity panel.
+- **OS Agent** retains its Claude Code and Codex subscription paths. Enable OS Agent tools on a compatible function-calling API or local model to control the desktop through the existing tool engine. Windows UI Automation can work with text-only function-calling models. Visual control requires a model with image input. The API and local model paths use Privacy Guard and ask before each desktop input action.
+
+The Meta Muse Model API provider supports eligible Muse models for chat and agents. Meta's separate [Muse Connector Platform](https://platform.muse.ai/docs) reviews services that the consumer Muse agent connects to. DZA Vector currently has no approved consumer Muse connector or consumer-session API.
+
+Existing installations use the same update channel and data directory. DZA Vector stores its new workspaces in a separate database inside that profile. The release downloads retain their legacy filenames for update compatibility.
+
+To opt into a beta, choose its prerelease from the Releases page. The installed Windows and AppImage beta builds ask before downloading an update and restart only when you choose **Install and restart**.
 
 ➡️ **[All versions and what changed → Releases page](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases)**
 
-**First launch:** the app helps you install Claude Code and/or Codex (ChatGPT) if needed, then you sign in with your own account in your browser. Connect one AI or both.
-**Windows warning?** The app is not code-signed yet. On the blue SmartScreen screen choose **More info → Run anyway**.
-If *Smart App Control* blocks it (Windows 11, no "Run anyway" button) you must turn Smart App Control off, or use a PC without it.
-Requires Windows 10/11 (64-bit) **or** 64-bit Linux with an X11 desktop session (Wayland: use an X11 session for screen control), and a Claude Pro (or higher) and/or ChatGPT (Plus or higher) subscription.
+On first launch, add a provider in **API Providers** or load a model in **Local Models**. To use a Claude Code or Codex subscription with OS Agent, connect it in **Settings → Accounts**.
+
+DZA Vector runs on 64-bit Windows 10 or 11 and 64-bit Linux. Linux desktop control requires an X11 session.
 [Privacy Policy](docs/PRIVACY.md) · [Terms & Conditions](docs/TERMS.md)
 
 ---
 
-A Windows desktop app (Electron + React) that looks like the Claude desktop app and lets Claude operate your PC —
-mouse, keyboard, screen, Windows UI Automation, PowerShell — **using your Claude Pro subscription, with no API key.**
-Dev speaking: IGNORE THIS AND DOWNLOAD THE EXE FILE
+The OS Agent workspace uses an Electron and React interface with a Python engine for desktop tools.
 ```
 ┌──────────────────────── Electron (React UI, Mini-HUD) ────────────────────────┐
 │  chat · action accordions · voice visualizer · approvals · settings · sign-in │
