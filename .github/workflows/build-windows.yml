@@ -152,7 +152,7 @@ jobs:
             - **DZA-OS-Agent-Linux.AppImage** — runs on most distributions and **updates itself automatically**: `chmod +x DZA-OS-Agent-Linux.AppImage && ./DZA-OS-Agent-Linux.AppImage`
             - **DZA-OS-Agent-Linux.deb** — for Debian / Ubuntu: `sudo apt install ./DZA-OS-Agent-Linux.deb` (does not self-update).
 
-            You also need a Claude and/or ChatGPT subscription; the app helps you install Claude Code or Codex and sign in.
+            Add a provider in API Providers or load a model in Local Models. To use a Claude Code or Codex subscription with OS Agent, connect it in Settings → Accounts.
           files: |
             release/DZA-OS-Agent-Setup.exe
             release/DZA-OS-Agent-Setup.exe.blockmap

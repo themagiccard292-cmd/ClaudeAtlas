@@ -10,7 +10,7 @@ const { dirname, join, resolve } = require('node:path')
 const { Readable } = require('node:stream')
 const { pipeline } = require('node:stream/promises')
 const { promisify } = require('node:util')
-const { extractFile } = require('@electron/asar')
+const { extractFile, uncache } = require('@electron/asar')
 
 const win = process.platform === 'win32'
 const args = process.argv.slice(2)
@@ -138,7 +138,11 @@ async function install(file, dir) {
   await exec(file, ['/S', `/D=${dir}`], { windowsHide: true, windowsVerbatimArguments: true, timeout: 120_000 })
 }
 
-const installedVersion = (dir) => JSON.parse(extractFile(join(dir, 'resources', 'app.asar'), 'package.json')).version
+function installedVersion(dir) {
+  const archive = join(dir, 'resources', 'app.asar')
+  uncache(archive) // The installer replaces the archive at the same path.
+  return JSON.parse(extractFile(archive, 'package.json')).version
+}
 
 async function windowsState(installRoot) {
   const script = String.raw`

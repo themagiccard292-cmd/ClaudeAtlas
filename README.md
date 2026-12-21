@@ -37,17 +37,14 @@ Existing installations use the same update channel and data directory. DZA Vecto
 
 ➡️ **[All versions and what changed → Releases page](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases)**
 
-**First launch:** the app helps you install Claude Code and/or Codex (ChatGPT) if needed, then you sign in with your own account in your browser. Connect one AI or both.
-**Windows warning?** The app is not code-signed yet. On the blue SmartScreen screen choose **More info → Run anyway**.
-If *Smart App Control* blocks it (Windows 11, no "Run anyway" button) you must turn Smart App Control off, or use a PC without it.
-Requires Windows 10/11 (64-bit) **or** 64-bit Linux with an X11 desktop session (Wayland: use an X11 session for screen control), and a Claude Pro (or higher) and/or ChatGPT (Plus or higher) subscription.
+On first launch, add a provider in **API Providers** or load a model in **Local Models**. To use a Claude Code or Codex subscription with OS Agent, connect it in **Settings → Accounts**.
+
+DZA Vector runs on 64-bit Windows 10 or 11 and 64-bit Linux. Linux desktop control requires an X11 session.
 [Privacy Policy](docs/PRIVACY.md) · [Terms & Conditions](docs/TERMS.md)
 
 ---
 
-A Windows desktop app (Electron + React) that looks like the Claude desktop app and lets Claude operate your PC —
-mouse, keyboard, screen, Windows UI Automation, PowerShell — **using your Claude Pro subscription, with no API key.**
-Dev speaking: IGNORE THIS AND DOWNLOAD THE EXE FILE
+The OS Agent workspace uses an Electron and React interface with a Python engine for desktop tools.
 ```
 ┌──────────────────────── Electron (React UI, Mini-HUD) ────────────────────────┐
 │  chat · action accordions · voice visualizer · approvals · settings · sign-in │
