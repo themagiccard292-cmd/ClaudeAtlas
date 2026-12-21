@@ -101,15 +101,18 @@ function UpdateControl() {
   const msg =
     u.state === 'checking' ? 'Checking for updates…'
     : u.state === 'none' ? `You’re up to date${u.version ? ` (v${u.version})` : ''}.`
+    : u.state === 'available' ? `Update ${u.version ?? ''} is available.`
     : u.state === 'downloading' ? `Downloading update${u.version ? ` ${u.version}` : ''}… ${u.percent ?? 0}%`
-    : u.state === 'ready' ? `Update ${u.version ?? ''} is ready to install.`
+    : u.state === 'ready' ? (u.message ?? `Update ${u.version ?? ''} is ready to install.`)
     : u.state === 'unsupported' ? (u.message ?? 'Updates are not available in this build.')
     : u.state === 'error' ? `Couldn’t check for updates: ${u.message ?? 'unknown error'}`
-    : 'Updates download automatically and install when you’re idle or restart.'
+    : 'Choose when to download and install an available update.'
   return (
     <div className="flex flex-wrap items-center gap-3">
-      {u.state === 'ready' ? (
-        <Button size="lg" variant="primary" className="h-12 px-8 text-base" onClick={() => void window.api?.installUpdate()}>Update now</Button>
+      {u.state === 'ready' || u.state === 'available' ? (
+        <Button size="lg" variant="primary" className="h-12 px-8 text-base" onClick={() => void (u.state === 'ready' ? window.api?.installUpdate() : window.api?.downloadUpdate())}>
+          {u.state === 'ready' ? 'Install and restart' : 'Download update'}
+        </Button>
       ) : (
         <Button size="lg" onClick={check} disabled={u.state === 'checking' || u.state === 'downloading'}>
           {u.state === 'checking' ? 'Checking…' : 'Check for updates'}

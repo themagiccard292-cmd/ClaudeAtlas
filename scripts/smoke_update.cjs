@@ -61,13 +61,20 @@ async function listen(server) {
   return server.address().port
 }
 
-async function feed() {
+async function feed(advertisedVersion) {
   const served = new Set([manifest, asset, `${asset}.blockmap`])
+  let downloads = 0
   const server = createServer(async (request, response) => {
     const requested = new URL(request.url, 'http://127.0.0.1').pathname.slice(1)
     if (!served.has(requested)) { response.writeHead(404).end(); return }
     const file = resolve('release', requested)
     try {
+      if (advertisedVersion && requested === manifest) {
+        const metadata = await readFile(file, 'utf8')
+        response.writeHead(200).end(metadata.replace(/^version:.*$/m, `version: ${advertisedVersion}`))
+        return
+      }
+      if (requested === asset && request.method === 'GET') downloads++
       const size = (await stat(file)).size
       const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '')
       const start = range ? Number(range[1]) : 0
@@ -81,7 +88,7 @@ async function feed() {
       else await pipeline(createReadStream(file, { start, end }), response)
     } catch { if (!response.headersSent) response.writeHead(404).end() }
   })
-  return { server, port: await listen(server) }
+  return { server, port: await listen(server), downloads: () => downloads }
 }
 
 async function debug(exe, env) {
@@ -201,6 +208,46 @@ async function assertLegacy(dataRoot) {
   assert.equal(await readFile(join(dataRoot, 'chats', 'upgradefixture.json'), 'utf8'), legacyChat)
 }
 
+async function verifyUpdatePrompt(exe, env, version) {
+  const [major, minor, patch] = version.split('-')[0].split('.').map(Number)
+  const next = `${major}.${minor}.${patch + 1}`
+  const testFeed = await feed(next)
+  const resources = join(dirname(exe), 'resources', 'app-update.yml')
+  const configuration = `provider: generic\nurl: http://127.0.0.1:${testFeed.port}\nuseMultipleRangeRequest: false\nupdaterCacheDirName: vector-prompt-smoke\n`
+  let session
+  try {
+    await writeFile(resources, configuration)
+    session = await debug(exe, env)
+    const banner = `document.querySelector('[aria-label="App update"]')`
+    await until('the optional update prompt', () => session.evaluate(`${banner}?.textContent.includes('is available')`))
+    assert.equal(testFeed.downloads(), 0, 'An available update must wait for approval before downloading.')
+    assert.equal(await session.evaluate(`(() => {
+      const later = [...${banner}.querySelectorAll('button')].find(button => button.textContent.trim() === 'Later');
+      later?.click();
+      return Boolean(later);
+    })()`), true)
+    await until('the update prompt to dismiss', () => session.evaluate(`!${banner}`))
+    assert.equal(testFeed.downloads(), 0)
+    await session.evaluate('void window.api.downloadUpdate(); true')
+    await until('the explicit install prompt', () => session.evaluate(`${banner}?.textContent.includes('Install and restart')`))
+    assert.ok(testFeed.downloads())
+    await stopWindows(exe)
+    assert.equal(session.app.exitCode, 0)
+    await delay(3000)
+    assert.equal(await readFile(resources, 'utf8'), configuration, 'Closing the app must not install a downloaded update.')
+    assert.equal(installedVersion(dirname(exe)), version)
+    console.log('The update prompt could be dismissed, downloaded only after approval, and did not install on close.')
+  } catch (error) {
+    if (session) console.error(session.output())
+    throw error
+  } finally {
+    session?.socket.close()
+    session?.app.kill()
+    testFeed.server.closeAllConnections()
+    testFeed.server.close()
+  }
+}
+
 async function main() {
   assert.equal(process.env.GITHUB_ACTIONS, 'true', 'Run installer smoke tests only on a disposable GitHub Actions runner.')
   assert.ok(process.env.RUNNER_TEMP)
@@ -281,6 +328,7 @@ async function main() {
 
     if (win) {
       await stopWindows(oldExe)
+      await verifyUpdatePrompt(oldExe, env, version)
       console.log('The test installation has exited. Restoring v4.0.0 in place.')
       try {
         await install(previous, installRoot)

@@ -5,6 +5,7 @@ import { autoUpdater } from 'electron-updater'
 import { AgentBrowsers } from './agentBrowser'
 import { BackendManager } from './backend'
 import { registerVector, VectorWorkspace } from './vectorWorkspace'
+import type { UpdateStatus } from './vectorTypes'
 
 // The Windows taskbar groups and icons windows by this id; it must equal the installer's shortcut id (electron-builder uses appId).
 // Set it before anything else so the very first window already belongs to the right taskbar button.
@@ -82,6 +83,7 @@ let mainWin: BrowserWindow | null = null
 let hudWin: BrowserWindow | null = null
 let overlayWin: BrowserWindow | null = null
 let minimizedByUs = false
+let desktopRunActive = false
 let autoMinimizeArmed = false // 'auto' mode: armed for the current run, fires once if the window turns out to be in the way
 let backend: BackendManager | null = null
 const agentBrowsers = new AgentBrowsers((args, signal, cmd) => cmd === 'desktop.step' ?
@@ -238,6 +240,7 @@ interface RunUi { active: boolean; hud: boolean; overlay: boolean; minimize: 'au
 
 /** One call from the renderer whenever the agent starts/stops or the related settings change. */
 function setRunUi(o: RunUi): void {
+  desktopRunActive = o.active
   hudAtTop = o.hudPosition === 'top'
   if (hudWin && hudWin.isVisible()) place(hudWin, 'hud') // moved in Settings while Claude is working
   const want = (on: boolean, kind: 'hud' | 'overlay') => {
@@ -308,47 +311,63 @@ function applyTitleBarTheme(): void {
 
 /** Auto-update from GitHub Releases (installed build only; the portable exe cannot self-update). */
 function setupUpdater(): void {
-  const send = (st: Record<string, unknown>) => mainWin?.webContents.send('update:status', st)
+  let status: UpdateStatus = { state: 'idle' }
+  let installing = false
+  const send = (next: UpdateStatus) => {
+    status = next
+    mainWin?.webContents.send('update:status', next)
+  }
+  const reportError = (error: unknown) =>
+    send({ state: 'error', message: (error instanceof Error ? error.message : String(error)).split('\n')[0] })
   // Windows: the installed (NSIS) build. Linux: only the AppImage can replace itself; a .deb is updated by installing the new .deb.
   const supported = app.isPackaged && (process.platform === 'linux' ? !!process.env.APPIMAGE : !process.env.PORTABLE_EXECUTABLE_DIR)
   const reason = !app.isPackaged
     ? 'Updates only work in the installed app, not in development.'
     : process.platform === 'linux'
-      ? 'This Linux install cannot update itself. Use the AppImage for automatic updates, or download the newest .deb from the Releases page.'
-      : 'The portable version cannot update itself. Install the Setup version to get automatic updates.'
+      ? 'Download the newest .deb from the Releases page, or use the AppImage for in-app update prompts.'
+      : 'Download the newest portable build from the Releases page, or use the Setup version for in-app update prompts.'
 
-  // Handlers are ALWAYS registered so the button never throws; unsupported builds say why.
-  ipcMain.handle('update:check', async () => {
+  const check = async () => {
     if (!supported) return send({ state: 'unsupported', message: reason })
+    if (status.state === 'checking' || status.state === 'downloading' || status.state === 'ready') return send(status)
     send({ state: 'checking' })
+    let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error('The update server did not answer in time.')), 30_000))
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('The update server did not answer in time.')), 30_000)
+      })
       await Promise.race([autoUpdater.checkForUpdates(), timeout])
-    } catch (e) {
-      send({ state: 'error', message: e instanceof Error ? e.message.split('\n')[0] : String(e) })
-    }
+    } catch (error) { reportError(error) }
+    finally { clearTimeout(timer) }
+  }
+  ipcMain.handle('update:check', check)
+  ipcMain.handle('update:download', async (event) => {
+    if (event.sender !== mainWin?.webContents || !supported || status.state !== 'available') return
+    send({ state: 'downloading', version: status.version, percent: 0 })
+    try { await autoUpdater.downloadUpdate() } catch (error) { reportError(error) }
   })
-  ipcMain.handle('update:install', () => {
-    if (!supported) return
-    if (vector.busy) return
+  ipcMain.handle('update:install', (event) => {
+    if (event.sender !== mainWin?.webContents || !supported || status.state !== 'ready' || installing) return
+    if (desktopRunActive || vector.busy) return send({ ...status, message: 'Wait for the current task to finish before restarting.' })
+    installing = true
     backend?.stop() // free backend.exe so the installer can replace it
     autoUpdater.quitAndInstall(true, true)
-    setTimeout(() => void backend?.start(), 20_000) // never reached if the app really quits; revives the engine if the install didn't start
+    setTimeout(() => {
+      installing = false
+      void backend?.start()
+    }, 20_000)
   })
   if (!supported) return
 
-  autoUpdater.autoDownload = true
-  autoUpdater.autoInstallOnAppQuit = true // also installs silently the next time the app is closed
-  let version = ''
-  autoUpdater.on('checking-for-update', () => send({ state: 'checking' }))
-  autoUpdater.on('update-available', (i) => { version = i.version; send({ state: 'downloading', version, percent: 0 }) })
+  autoUpdater.autoDownload = false
+  autoUpdater.autoInstallOnAppQuit = false
+  autoUpdater.on('update-available', (i) => send({ state: 'available', version: i.version }))
   autoUpdater.on('update-not-available', () => send({ state: 'none', version: app.getVersion() }))
-  autoUpdater.on('download-progress', (p) => send({ state: 'downloading', version, percent: Math.round(p.percent) }))
+  autoUpdater.on('download-progress', (p) => send({ ...status, state: 'downloading', percent: Math.round(p.percent) }))
   autoUpdater.on('update-downloaded', (i) => send({ state: 'ready', version: i.version }))
-  autoUpdater.on('error', (e) => send({ state: 'error', message: String(e.message).split('\n')[0] }))
-  const check = () => void autoUpdater.checkForUpdates().catch(() => undefined)
-  setTimeout(check, 8000)
-  setInterval(check, 30 * 60_000) // every 30 min
+  autoUpdater.on('error', reportError)
+  setTimeout(() => void check(), 8000)
+  setInterval(() => void check(), 30 * 60_000)
 }
 
 /** Click-free approvals: Ctrl+Alt+Y / N are registered ONLY while an approval waits (AltGr layouts type characters with Ctrl+Alt). */

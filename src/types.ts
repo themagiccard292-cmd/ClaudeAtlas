@@ -1,4 +1,5 @@
 import type { ModelRef } from '../electron/vectorTypes'
+export type { UpdateStatus } from '../electron/vectorTypes'
 
 export type Provider = 'claude' | 'chatgpt'
 export type Role = 'user' | 'assistant' | 'action' | 'system'
@@ -162,13 +163,6 @@ export interface Toast {
   id: number
   text: string
   kind: 'info' | 'error' | 'warn'
-}
-
-export interface UpdateStatus {
-  state: 'idle' | 'checking' | 'none' | 'downloading' | 'ready' | 'error' | 'unsupported'
-  version?: string
-  percent?: number
-  message?: string
 }
 
 export interface AgentInfo {

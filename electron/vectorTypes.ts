@@ -1,5 +1,12 @@
 export type ProviderKind = 'openai' | 'anthropic' | 'gemini' | 'xai' | 'openrouter' | 'meta' | 'compatible' | 'ollama' | 'llama'
 
+export interface UpdateStatus {
+  state: 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'error' | 'unsupported'
+  version?: string
+  percent?: number
+  message?: string
+}
+
 export interface VectorModel {
   id: string
   name: string

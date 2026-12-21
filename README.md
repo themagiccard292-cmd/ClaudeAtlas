@@ -14,13 +14,13 @@
 </p>
 
 ### 🪟 [**Download the Installer — DZA-OS-Agent-Setup.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Setup.exe)
-Recommended. Installs normally, adds a shortcut, and **updates itself automatically** — you never download again.
+Installs normally, adds a shortcut, and offers in-app update prompts.
 
 ### 💼 [**Download Portable — DZA-OS-Agent-Portable.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Portable.exe)
 No install: double-click and run (USB stick, locked-down PC). Does **not** auto-update.
 
 ### 🐧 [**Download for Linux — DZA-OS-Agent-Linux.AppImage**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Linux.AppImage)
-Runs on most 64-bit distributions and **updates itself**: `chmod +x DZA-OS-Agent-Linux.AppImage && ./DZA-OS-Agent-Linux.AppImage`.
+Runs on most 64-bit distributions and offers in-app update prompts. Make the AppImage executable before opening it.
 Debian / Ubuntu: [**DZA-OS-Agent-Linux.deb**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Linux.deb) (`sudo apt install ./DZA-OS-Agent-Linux.deb`, no self-update).
 
 ## DZA Vector workspaces
@@ -34,6 +34,8 @@ Debian / Ubuntu: [**DZA-OS-Agent-Linux.deb**](https://github.com/themagiccard292
 The Meta Muse Model API provider supports eligible Muse models for chat and agents. Meta's separate [Muse Connector Platform](https://platform.muse.ai/docs) reviews services that the consumer Muse agent connects to. DZA Vector currently has no approved consumer Muse connector or consumer-session API.
 
 Existing installations use the same update channel and data directory. DZA Vector stores its new workspaces in a separate database inside that profile. The release downloads retain their legacy filenames for update compatibility.
+
+To opt into a beta, choose its prerelease from the Releases page. The installed Windows and AppImage beta builds ask before downloading an update and restart only when you choose **Install and restart**.
 
 ➡️ **[All versions and what changed → Releases page](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases)**
 

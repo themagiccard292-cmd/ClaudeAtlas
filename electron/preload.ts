@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('api', {
   onApprovalKey: (cb: (approve: boolean) => void) => on('approval:key', cb),
   onUpdateStatus: (cb: (s: unknown) => void) => on('update:status', cb),
   checkForUpdates: () => ipcRenderer.invoke('update:check'),
+  downloadUpdate: () => ipcRenderer.invoke('update:download'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   windowState: () => ipcRenderer.invoke('app:windows'),
   getAutoLaunch: () => ipcRenderer.invoke('login:get'),

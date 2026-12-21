@@ -1,5 +1,5 @@
 import { AlertTriangle, Download, Info, LoaderCircle, Monitor, PanelLeft, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { ApprovalModal, respond } from './components/ApprovalModal'
 import { ChatView } from './components/ChatView'
@@ -131,25 +131,6 @@ function useThemeAndHud(): void {
     if (isMain()) void window.api?.setApprovalKeys(approvalCount > 0)
   }, [approvalCount])
 
-  // A downloaded update installs by itself, but only when you are really away: no run, nothing open, no input for 2 minutes
-  const updateState = useStore((s) => s.update.state)
-  const lastInput = useRef(Date.now())
-  useEffect(() => {
-    const bump = () => { lastInput.current = Date.now() }
-    for (const ev of ['keydown', 'pointerdown', 'mousemove']) window.addEventListener(ev, bump, { passive: true })
-    return () => { for (const ev of ['keydown', 'pointerdown', 'mousemove']) window.removeEventListener(ev, bump) }
-  }, [])
-  useEffect(() => {
-    if (!isMain() || updateState !== 'ready') return
-    const t = setInterval(() => {
-      const ui = useStore.getState().ui
-      const busy = useStore.getState().agentState !== 'idle' || ui.settingsOpen || ui.workflowDraft || useStore.getState().approvals.length > 0 ||
-        useVector.getState().chat?.messages.some((message) => message.status === 'generating')
-      if (!busy && Date.now() - lastInput.current > 120_000) void window.api?.installUpdate()
-    }, 15_000)
-    return () => clearInterval(t)
-  }, [updateState])
-
   // While Claude acts: Mini-HUD pill, floating live view and Claude's on-screen cursor (the main window steps aside)
   const liveMode = useStore((s) => s.settings.live_view)
   const agentCursor = useStore((s) => s.settings.agent_cursor || s.settings.screen_glow)
@@ -191,18 +172,28 @@ function Splash({ error, action }: { text?: string; error?: string; action?: () 
 
 function UpdateBanner() {
   const u = useStore((s) => s.update)
-  if (u.state !== 'ready' && u.state !== 'downloading') return null
+  const [dismissed, dismiss] = useState('')
+  const prompt = `${u.state}:${u.version ?? ''}`
+  const ready = u.state === 'ready'
+  if (!ready && u.state !== 'available' && u.state !== 'downloading') return null
+  if (prompt === dismissed) return null
   return (
-    <div className="rise fixed left-1/2 top-12 z-[65] w-[min(520px,calc(100vw-32px))] -translate-x-1/2 rounded-2xl border border-accent/40 bg-card p-4 shadow-2xl">
+    <div aria-label="App update" role="region" className="rise fixed left-1/2 top-12 z-[65] w-[min(520px,calc(100vw-32px))] -translate-x-1/2 rounded-2xl border border-accent/40 bg-card p-4 shadow-2xl">
       {u.state === 'downloading' ? (
         <>
           <div className="flex items-center gap-2 text-[14px] font-medium"><LoaderCircle size={17} className="spin text-accent" /> Downloading update{u.version ? ` ${u.version}` : ''}… {u.percent ?? 0}%</div>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-hover"><div className="h-full rounded-full bg-accent transition-all" style={{ width: `${u.percent ?? 0}%` }} /></div>
         </>
       ) : (
-        <div className="flex items-center gap-4">
-          <div className="min-w-0 flex-1"><div className="text-[15px] font-semibold">Update {u.version} is ready</div><div className="text-[12.5px] text-muted">Restart to finish — it takes a few seconds.</div></div>
-          <button onClick={() => void window.api?.installUpdate()} className="flex h-12 shrink-0 items-center gap-2 rounded-xl bg-accent px-6 text-[15px] font-semibold text-accent-fg shadow-md transition hover:bg-accent-hover active:scale-[.98]"><Download size={18} /> Update now</button>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1 basis-full sm:basis-auto">
+            <div role="status" className="text-[15px] font-semibold">Update {u.version} {ready ? 'is ready' : 'is available'}</div>
+            <div className="text-[12.5px] text-muted">{u.message ?? (ready ? 'Restart when you’re ready to install.' : 'You can update later from Settings.')}</div>
+          </div>
+          <button onClick={() => dismiss(prompt)} className="rounded-xl px-3 py-2 text-[14px] hover:bg-hover">Later</button>
+          <button onClick={() => void (ready ? window.api?.installUpdate() : window.api?.downloadUpdate())} className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-accent px-3 text-[14px] font-semibold text-accent-fg shadow-md transition hover:bg-accent-hover">
+            <Download size={16} /> {ready ? 'Install and restart' : 'Download update'}
+          </button>
         </div>
       )}
     </div>

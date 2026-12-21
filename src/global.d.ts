@@ -33,6 +33,7 @@ declare global {
       onApprovalKey(cb: (approve: boolean) => void): Unsub
       onUpdateStatus(cb: (s: UpdateStatus) => void): Unsub
       checkForUpdates(): Promise<void>
+      downloadUpdate(): Promise<void>
       installUpdate(): Promise<void>
       windowState(): Promise<WindowState>
       getAutoLaunch(): Promise<boolean>

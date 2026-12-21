@@ -102,7 +102,7 @@ export function Sidebar() {
         <div className="px-3 pb-2">
           {update.state === 'ready' ? (
             <button onClick={() => void window.api?.installUpdate()} className="no-drag flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent text-[15px] font-semibold text-accent-fg shadow-md transition hover:bg-accent-hover active:scale-[.98]">
-              <Download size={18} /> Update to v{update.version}
+              <Download size={18} /> Install and restart
             </button>
           ) : (
             <div className="rounded-xl border border-line bg-card px-3 py-2 text-[12.5px]">Downloading update… {update.percent ?? 0}%<div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-hover"><div className="h-full bg-accent" style={{ width: `${update.percent ?? 0}%` }} /></div></div>
