@@ -129,9 +129,36 @@ async function debug(exe, env) {
 }
 
 async function stopWindows(exe) {
-  await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-    'Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq $env:VECTOR_UPGRADE_EXE } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }'],
-  { windowsHide: true, env: { ...process.env, VECTOR_UPGRADE_EXE: exe }, timeout: 15_000 })
+  const script = String.raw`
+    $root = [IO.Path]::GetDirectoryName($env:VECTOR_UPGRADE_EXE) + [IO.Path]::DirectorySeparatorChar
+    function InstalledProcesses {
+      Get-CimInstance Win32_Process | Where-Object {
+        $_.ExecutablePath -and $_.ExecutablePath.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)
+      }
+    }
+    foreach ($entry in @(InstalledProcesses | Where-Object { $_.ExecutablePath -eq $env:VECTOR_UPGRADE_EXE })) {
+      $app = Get-Process -Id $entry.ProcessId -ErrorAction SilentlyContinue
+      if ($app -and $app.MainWindowHandle -ne 0) { $null = $app.CloseMainWindow() }
+    }
+    $deadline = [DateTime]::UtcNow.AddSeconds(6)
+    do {
+      $remaining = @(InstalledProcesses)
+      if ($remaining.Count -eq 0) { exit 0 }
+      Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $deadline)
+
+    # A backend can outlive Electron briefly. Release its installed files before rollback.
+    foreach ($entry in $remaining) {
+      $app = Get-Process -Id $entry.ProcessId -ErrorAction SilentlyContinue
+      if ($app -and $app.Path -eq $entry.ExecutablePath) {
+        Stop-Process -InputObject $app -Force -ErrorAction SilentlyContinue
+        $null = $app.WaitForExit(3000)
+      }
+    }
+    if (@(InstalledProcesses).Count) { throw 'The test installation still has running processes.' }
+  `
+  await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
+    { windowsHide: true, env: { ...process.env, VECTOR_UPGRADE_EXE: exe }, timeout: 30_000 })
 }
 
 async function install(file, dir) {
@@ -254,7 +281,13 @@ async function main() {
 
     if (win) {
       await stopWindows(oldExe)
-      await install(previous, installRoot)
+      console.log('The test installation has exited. Restoring v4.0.0 in place.')
+      try {
+        await install(previous, installRoot)
+      } catch (error) {
+        console.error(`Windows rollback state: ${await windowsState(installRoot).catch(String)}`)
+        throw error
+      }
       assert.equal(installedVersion(installRoot), previousVersion)
       await stopWindows(oldExe)
     } else {
