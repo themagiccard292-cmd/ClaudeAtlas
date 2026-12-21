@@ -52,6 +52,12 @@ class Run:
     desktop_images: bool = False
     generation_task: asyncio.Task | None = None
 
+    @property
+    def model_name(self) -> str | None:
+        if not self.model_ref:
+            return None
+        return self.chat.get("desktop_model_name") or self.model_ref["modelId"]
+
 
 def write_private(path: Path, text: str) -> None:
     """Write a small file readable only by the current user (0600 where the OS supports it)."""
@@ -193,8 +199,16 @@ class AgentRunner:
     # ------------------------------------------------------------------ state / transcript helpers
     def _set_state(self, state: str, **extra: Any) -> None:
         self.state = state
-        chat_id = self.run.chat["id"] if self.run else None
-        self.hub.emit("state", state=state, chat_id=chat_id, provider=self.run.provider if self.run else None, **extra)
+        self.hub.emit("state", **self.state_snapshot(), **extra)
+
+    def state_snapshot(self) -> dict:
+        run = self.run
+        return {
+            "state": self.state,
+            "chat_id": run.chat["id"] if run else None,
+            "provider": run.provider if run else None,
+            "model_name": run.model_name if run else None,
+        }
 
     def _add_item(self, item: dict) -> dict:
         chat = self.run.chat if self.run else None
@@ -203,7 +217,11 @@ class AgentRunner:
         item.setdefault("id", uuid.uuid4().hex[:10])
         item.setdefault("ts", time.time())
         if item.get("role") == "assistant" and self.run:
-            item.setdefault("provider", self.run.provider)
+            if self.run.model_ref:
+                item["model_ref"] = self.run.model_ref
+                item["model_name"] = self.run.model_name
+            else:
+                item.setdefault("provider", self.run.provider)
         chat["items"].append(item)
         self.hub.emit("item", chat_id=chat["id"], item=item)
         self._save()
@@ -306,7 +324,7 @@ class AgentRunner:
                     else:
                         def emit_text(value: str) -> None:
                             run.final_text = value
-                            self._add_item({"role": "assistant", "text": value, "model_ref": run.model_ref})
+                            self._add_item({"role": "assistant", "text": value})
                         await desktop_run(run, prompt, self.tools, self.desktop_step, emit_text)
                     if run.failed and not run.pending_interrupt:
                         self._note(run.failed, "error")
@@ -357,7 +375,8 @@ class AgentRunner:
             self.run = None
             self.kill.reset()
             self._set_state("idle")
-            self.hub.emit("run.finished", chat_id=chat["id"], status=status)
+            self.hub.emit("run.finished", chat_id=chat["id"], status=status, provider=run.provider,
+                          model_name=run.model_name)
             self.hub.emit("chats", chats=self.chats.list())
             if self.on_finished:
                 try:

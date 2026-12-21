@@ -70,6 +70,7 @@ interface State {
   login: Record<Provider, LoginFlow>
   install: Record<Provider, { active: boolean; lines: string[]; error: string }>
   runProvider: Provider | null
+  runModelName: string | null
   context: Partial<Record<Provider, ContextInfo>>
   agents: AgentInfo[]
   account: AccountState | null
@@ -168,6 +169,7 @@ export const useStore = create<State>((set, get) => ({
   login: { claude: { active: false, url: '', error: '' }, chatgpt: { active: false, url: '', error: '' } },
   install: { claude: { active: false, lines: [], error: '' }, chatgpt: { active: false, lines: [], error: '' } },
   runProvider: null,
+  runModelName: null,
   context: {},
   agents: [],
   account: null,
@@ -334,7 +336,13 @@ export const useStore = create<State>((set, get) => ({
         s.toast(`${e.agent as string}: ${e.title as string}`, 'info')
         break
       case 'state':
-        set({ agentState: e.state as AgentState, runningChatId: (e.chat_id as string | null) ?? null, runProvider: e.state === 'idle' ? null : (e.provider as Provider | null) ?? s.runProvider, ...(e.state === 'idle' ? { hud: { status: '', steps: 0 } } : {}) })
+        set({
+          agentState: e.state as AgentState,
+          runningChatId: (e.chat_id as string | null) ?? null,
+          runProvider: e.state === 'idle' ? null : (e.provider as Provider | null) ?? s.runProvider,
+          runModelName: e.state !== 'idle' && typeof e.model_name === 'string' ? e.model_name : null,
+          ...(e.state === 'idle' ? { hud: { status: '', steps: 0 } } : {}),
+        })
         break
       case 'item': {
         const item = e.item as Item

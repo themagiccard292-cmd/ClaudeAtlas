@@ -25,7 +25,7 @@ import { AgentDialog } from './components/AgentDialog'
 import { ComputersDialog } from './components/ComputersDialog'
 import { AccountDialog } from './components/AccountDialog'
 import { RemoteBanner } from './components/RemoteBanner'
-import { agentName, useProvider } from './lib/providers'
+import { agentName, useAgentName, useProvider } from './lib/providers'
 import { voice } from './lib/voice'
 import { useStore, workspaceLabels } from './store'
 import type { BackendInfo } from './types'
@@ -231,7 +231,7 @@ function exportChat(title: string, items: import('./types').Item[]): void {
   const lines = [`# ${title}`, '']
   for (const it of items) {
     if (it.role === 'user') lines.push(`**You:** ${it.text ?? ''}`, '')
-    else if (it.role === 'assistant') lines.push(`**${agentName(it.provider)}:** ${it.text ?? ''}`, '')
+    else if (it.role === 'assistant') lines.push(`**${it.model_name ?? it.model_ref?.modelId ?? agentName(it.provider)}:** ${it.text ?? ''}`, '')
     else if (it.role === 'action') lines.push(`> ${it.summary ?? it.tool}${it.coord ? ` (${it.coord.join(', ')})` : ''}`, '')
     else if (it.role === 'system') lines.push(`_${it.text ?? ''}_`, '')
   }
@@ -254,7 +254,7 @@ function Shell({ appVersion }: { appVersion?: string }) {
   const liveMode = useStore((s) => s.settings.live_view)
   const whatsNew = useStore((s) => s.ui.whatsNew)
   const items = useStore((s) => s.items)
-  const provider = useProvider()
+  const agent = useAgentName()
   const palette = useStore((s) => s.ui.palette)
   const view = useStore((s) => s.ui.view)
   const showPanel = view === 'chats' && liveMode !== 'off' && (livePanel || (liveMode === 'panel' && agentState !== 'idle'))
@@ -332,10 +332,10 @@ function Shell({ appVersion }: { appVersion?: string }) {
         <aside className="flex w-[430px] shrink-0 flex-col border-l border-line bg-soft">
           <div className="drag flex h-10 shrink-0 items-center gap-2 px-4 text-[12px] font-medium">
             <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-danger opacity-60" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-danger" /></span>
-            LIVE <span className="font-normal text-muted">{agentName(provider)}’s screen</span>
+            LIVE <span className="font-normal text-muted">{agent}’s screen</span>
           </div>
           <div className="px-3"><LiveView /></div>
-          <p className="px-4 pt-3 text-[12px] leading-relaxed text-muted">Watch {agentName(provider)}’s cursor work on your primary monitor in real time. ({agentName(provider)} itself perceives the screen in snapshots; this view is live video for you.)</p>
+          <p className="px-4 pt-3 text-[12px] leading-relaxed text-muted">Watch the agent’s cursor on your primary monitor in real time.</p>
         </aside>
       )}
       {settingsOpen && <SettingsModal />}

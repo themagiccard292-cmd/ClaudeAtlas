@@ -13,6 +13,7 @@ export interface Item {
   level?: 'info' | 'error'
   provider?: Provider
   model_ref?: ModelRef
+  model_name?: string
   // action items
   tool?: string
   summary?: string

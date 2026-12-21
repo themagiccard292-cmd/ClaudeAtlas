@@ -5,7 +5,7 @@ import { voice } from '../lib/voice'
 import { useShallow } from 'zustand/react/shallow'
 import { useStore } from '../store'
 import { ModelMenu } from './ModelMenu'
-import { PROVIDERS, agentName, useProvider } from '../lib/providers'
+import { PROVIDERS, agentName, useAgentName, useProvider } from '../lib/providers'
 import type { Provider } from '../types'
 import { Visualizer } from './Visualizer'
 import { cx } from './ui'
@@ -22,6 +22,7 @@ export function PromptBar() {
   const area = useRef<HTMLTextAreaElement>(null)
   const busy = agentState !== 'idle'
   const provider = useProvider()
+  const runName = useAgentName()
   const profiles = useVector((s) => s.profiles)
   const defaultDesktop = useVector((s) => s.desktopDefault)
   const chosen = useStore((s) => s.desktopSelection)
@@ -32,7 +33,7 @@ export function PromptBar() {
   const models = eligibleDesktopModels(profiles, uia)
   const desktop = selectDesktopReference(chosen, activeChat, previous, defaultDesktop, !signedIn ? models[0]?.ref : undefined)
   const selected = desktop && models.find((item) => modelKey(item.ref) === modelKey(desktop))
-  const name = selected?.model.name ?? agentName(provider)
+  const name = busy ? runName : selected?.model.name ?? agentName(provider)
   const listening = v.mode === 'listening' || v.mode === 'speaking' || v.mode === 'transcribing' // (model loading no longer covers the text box)
 
   useEffect(() => {
@@ -48,7 +49,7 @@ export function PromptBar() {
     const running = useStore.getState().runningChatId
     if (busy && running && running !== activeChat) {
       // the engine would refuse this (it belongs to another chat): say so here and keep the draft instead of losing it
-      toast(`${agentName(useStore.getState().runProvider)} is still working in another chat. Stop it or wait until it finishes — your message is kept.`, 'warn')
+      toast(`${runName} is still working in another chat. Stop it or wait until it finishes — your message is kept.`, 'warn')
       return
     }
     if (!busy && desktop && !selected) {
@@ -59,7 +60,8 @@ export function PromptBar() {
       toast('Connect a subscription in Settings or select an API or local desktop model.', 'warn')
       return
     }
-    if (!client.send({ type: 'chat.send', chat_id: activeChat, text: t, provider, model_ref: selected?.ref ?? null, desktop_images: selected?.model.images })) {
+    if (!client.send({ type: 'chat.send', chat_id: activeChat, text: t, provider, model_ref: selected?.ref ?? null,
+      desktop_images: selected?.model.images, desktop_model_name: selected?.model.name })) {
       toast('Not connected to the engine yet — your message is kept.', 'error')
       return // keep the draft: a message typed during a reconnect must not vanish
     }
@@ -77,13 +79,13 @@ export function PromptBar() {
     client.send({ type: 'settings.set', patch: { approval_mode: approvalsOn ? 'never' : 'smart' } })
   }
 
-  const label = v.mode === 'transcribing' ? (v.modelState === 'loading' ? 'Preparing speech recognition (first time only)…' : 'Transcribing…') : v.mode === 'speaking' ? 'Claude is speaking — talk to interrupt' : v.mode === 'listening' ? (settings.hands_free ? (settings.wake_word_enabled ? `Listening — say “${settings.wake_word}”` : 'Listening…') : 'Listening — release to send') : ''
+  const label = v.mode === 'transcribing' ? (v.modelState === 'loading' ? 'Preparing speech recognition (first time only)…' : 'Transcribing…') : v.mode === 'speaking' ? 'Speaking — talk to interrupt' : v.mode === 'listening' ? (settings.hands_free ? (settings.wake_word_enabled ? `Listening — say “${settings.wake_word}”` : 'Listening…') : 'Listening — release to send') : ''
 
   return (
     <div className="mx-auto w-full max-w-[760px] px-6 pb-5">
       {busy && (
         <div className="mb-2 flex items-center justify-between px-1 text-[12px] text-muted">
-          <span>{agentState === 'paused' ? 'Paused — waiting for your instruction' : `${agentName(useStore.getState().runProvider ?? provider)} is working — send a message to redirect it, or press Stop.`}</span>
+          <span>{agentState === 'paused' ? 'Paused — waiting for your instruction' : `${runName} is working — send a message to redirect it, or press Stop.`}</span>
           <span className="font-mono">Esc Esc · Ctrl+Shift+Esc = emergency stop</span>
         </div>
       )}

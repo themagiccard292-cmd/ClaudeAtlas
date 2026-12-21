@@ -21,6 +21,11 @@ export function useProvider(): Provider {
   })
 }
 
+export function useAgentName(): string {
+  const provider = useProvider()
+  return useStore((s) => s.runModelName) ?? agentName(provider)
+}
+
 export interface GptModel {
   id: string
   name: string

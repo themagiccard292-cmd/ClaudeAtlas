@@ -344,7 +344,7 @@ class VoiceEngine {
     }
     state.setVoice({ mode: 'transcribing' })
     this.client?.send({ type: 'voice.utterance', mode, audio_b64: toBase64(wav), chat_id: state.activeChatId,
-      model_ref: desktop?.ref ?? null, desktop_images: desktop?.model.images })
+      model_ref: desktop?.ref ?? null, desktop_images: desktop?.model.images, desktop_model_name: desktop?.model.name })
   }
 
   // ---------------------------------------------------------------- UI plumbing

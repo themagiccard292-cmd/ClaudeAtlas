@@ -423,7 +423,7 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
             hub.send_to(client, "account", **svc.cloud.status())
             if svc.remote and svc.cloud.signed_in:
                 hub.send_to(client, "account.agents", agents=svc.remote.agent_view())
-        hub.send_to(client, "state", state=runner.state, chat_id=runner.run.chat["id"] if runner.run else None)
+        hub.send_to(client, "state", **runner.state_snapshot())
         for p in svc.approvals.pending():
             hub.send_to(client, "approval.request", **p)
         asyncio.create_task(refresh_auth(svc))
@@ -510,7 +510,7 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
             if msg.get("chat_id") != running:
                 # Typing in a new/other chat must never silently steer a run that belongs to another conversation.
                 title = (svc.chats.get(running) or {}).get("title", "another chat")
-                hub.send_to(client, "error", message=f"Claude is still working in “{title}”. Open that chat to steer it, press Stop, or wait until it finishes before starting a new chat.")
+                hub.send_to(client, "error", message=f"OS Agent is still working in “{title}”. Open that chat to steer it, press Stop, or wait until it finishes before starting a new chat.")
                 return
             await runner.send(None, text)
             return
@@ -777,7 +777,9 @@ def prepare_os_chat(svc: Services, msg: dict, provider: str | None = None) -> di
         return chat
     previous = chat.get("model_ref")
     images = msg.get("desktop_images") is True
-    if previous == ref and (not ref or images == chat.get("desktop_images")):
+    name = msg.get("desktop_model_name")
+    name = " ".join(name.split())[:120] if isinstance(name, str) else ""
+    if previous == ref and (not ref or (images == chat.get("desktop_images") and name == chat.get("desktop_model_name", ""))):
         return chat
     if previous != ref:
         chat["session_id"] = None
@@ -785,9 +787,11 @@ def prepare_os_chat(svc: Services, msg: dict, provider: str | None = None) -> di
     if ref:
         chat["model_ref"] = ref
         chat["desktop_images"] = images
+        chat["desktop_model_name"] = name
     else:
         chat.pop("model_ref", None)
         chat.pop("desktop_images", None)
+        chat.pop("desktop_model_name", None)
     svc.chats.save(chat)
     return chat
 

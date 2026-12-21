@@ -5,7 +5,7 @@ const { spawn, execFile } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const { createServer } = require('node:http')
 const { createReadStream, createWriteStream } = require('node:fs')
-const { chmod, copyFile, mkdir, mkdtemp, readFile, rename, stat, writeFile } = require('node:fs/promises')
+const { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rename, stat, writeFile } = require('node:fs/promises')
 const { dirname, join, resolve } = require('node:path')
 const { Readable } = require('node:stream')
 const { pipeline } = require('node:stream/promises')
@@ -88,13 +88,21 @@ async function debug(exe, env) {
   const reserve = createServer()
   const port = await listen(reserve)
   await new Promise((done) => reserve.close(done))
-  const process = spawn(exe, [`--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1'],
-    { env, windowsHide: true, stdio: 'ignore' })
-  process.on('error', () => undefined)
+  const app = spawn(exe, [`--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1'],
+    { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  let output = ''
+  const record = (chunk) => { output = (output + String(chunk)).slice(-14000) }
+  app.stdout.on('data', record)
+  app.stderr.on('data', record)
+  app.on('error', record)
   const target = await until('the app renderer', async () => {
     const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1500) })
     return (await response.json()).find((item) => item.type === 'page' && item.url.includes('index.html') && !item.url.includes('#/'))
-  }).catch((error) => { process.kill(); throw error })
+  }).catch((error) => {
+    console.error(output)
+    app.kill()
+    throw error
+  })
   const socket = new WebSocket(target.webSocketDebuggerUrl)
   await new Promise((done, reject) => {
     socket.addEventListener('open', done, { once: true })
@@ -117,7 +125,7 @@ async function debug(exe, env) {
       socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }))
     })
   }
-  return { process, socket, evaluate }
+  return { app, socket, evaluate, output: () => output }
 }
 
 async function stopWindows(exe) {
@@ -128,6 +136,26 @@ async function stopWindows(exe) {
 
 async function install(file, dir) {
   await exec(file, ['/S', `/D=${dir}`], { windowsHide: true, windowsVerbatimArguments: true, timeout: 120_000 })
+}
+
+const installedVersion = (dir) => JSON.parse(extractFile(join(dir, 'resources', 'app.asar'), 'package.json')).version
+
+async function windowsState(installRoot) {
+  const script = String.raw`
+    $location = $env:VECTOR_INSTALL_ROOT
+    $apps = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+      'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+      Where-Object { $_.DisplayName -like 'DZA*' } |
+      Select-Object DisplayName, DisplayVersion, UninstallString
+    $processes = Get-CimInstance Win32_Process |
+      Where-Object { $_.Name -like '*DZA*' -or $_.Name -eq 'old-uninstaller.exe' -or ($_.ExecutablePath -and
+        $_.ExecutablePath.StartsWith($location, [StringComparison]::OrdinalIgnoreCase)) } |
+      Select-Object Name, ProcessId, ParentProcessId, ExecutablePath
+    [pscustomobject]@{ apps = @($apps); processes = @($processes) } | ConvertTo-Json -Depth 4 -Compress
+  `
+  const result = await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
+    { windowsHide: true, env: { ...process.env, VECTOR_INSTALL_ROOT: installRoot }, timeout: 15_000 })
+  return result.stdout.trim()
 }
 
 async function imageExtract(file, dir) {
@@ -161,6 +189,7 @@ async function main() {
       await install(previous, installRoot)
       oldExe = join(installRoot, executables)
       await stopWindows(oldExe)
+      console.log(`Previous Windows installation: ${await windowsState(installRoot)}`)
     } else {
       env.XDG_CONFIG_HOME = join(work, 'config')
       env.APPIMAGE = stage
@@ -173,7 +202,7 @@ async function main() {
       await copyFile(previous, stage)
       oldExe = await imageExtract(stage, dirname(stage))
     }
-    assert.equal(JSON.parse(extractFile(join(dirname(oldExe), 'resources', 'app.asar'), 'package.json')).version, previousVersion)
+    assert.equal(installedVersion(dirname(oldExe)), previousVersion)
     const dataRoot = join(win ? env.APPDATA : env.XDG_CONFIG_HOME, 'Claude OS Agent')
     await mkdir(join(dataRoot, 'chats'), { recursive: true })
     await writeFile(join(dataRoot, 'settings.json'), settings, { flag: 'wx' })
@@ -194,13 +223,20 @@ async function main() {
     })`)
     assert.equal(status.state, 'ready', status.message ?? 'The previous updater did not download the candidate.')
     assert.equal(status.version, version)
-    await running.evaluate('setTimeout(() => window.api.installUpdate(), 100); true')
-    running.socket.close()
-    running = undefined
+    console.log(`v${previousVersion} downloaded v${version}. Starting the installer.`)
+    await running.evaluate('void window.api.installUpdate(); true')
 
     if (win) {
-      await until('the upgraded executable in the original install directory', async () =>
-        JSON.parse(extractFile(join(installRoot, 'resources', 'app.asar'), 'package.json')).version === version)
+      try {
+        await until('the previous Windows application to exit', async () => running.app.exitCode !== null, 30_000)
+        console.log(`Previous application exited with code ${running.app.exitCode}.`)
+        await until('the upgraded executable in the original install directory', async () =>
+          installedVersion(installRoot) === version, 180_000)
+      } catch (error) {
+        console.error(`Windows state: ${await windowsState(installRoot).catch(String)}`)
+        console.error(`Install directory: ${await readdir(installRoot).catch(String)}`)
+        throw error
+      }
     } else {
       const expectedSize = (await stat(candidate)).size
       await until('the upgraded AppImage at its previous path', async () => (await stat(stage)).size === expectedSize)
@@ -215,7 +251,7 @@ async function main() {
     if (win) {
       await stopWindows(oldExe)
       await install(previous, installRoot)
-      assert.equal(JSON.parse(extractFile(join(installRoot, 'resources', 'app.asar'), 'package.json')).version, previousVersion)
+      assert.equal(installedVersion(installRoot), previousVersion)
       await stopWindows(oldExe)
     } else {
       await copyFile(previous, stage + '.rollback')
@@ -225,9 +261,12 @@ async function main() {
     }
     await assertLegacy(dataRoot)
     console.log('The previous package and legacy data remained recoverable.')
+  } catch (error) {
+    if (running) console.error(running.output())
+    throw error
   } finally {
     running?.socket.close()
-    running?.process.kill()
+    running?.app.kill()
     xvfb?.kill()
     server.closeAllConnections()
     server.close()

@@ -3,7 +3,7 @@ import { client } from '../lib/backend'
 import { liveBus, type Ripple } from '../lib/live'
 import { useStore } from '../store'
 import { cx } from './ui'
-import { agentName, useProvider } from '../lib/providers'
+import { useAgentName, useProvider } from '../lib/providers'
 import type { Provider } from '../types'
 
 /** Claude's cursor: terracotta arrow with a name tag. `size` is the arrow height in px. */
@@ -41,6 +41,7 @@ function RippleDot({ r, w, h, onDone, provider }: { r: Ripple; w: number; h: num
 export function CursorLayer({ w, h, cursorSize = 22, className }: { w: number; h: number; cursorSize?: number; className?: string }) {
   const el = useRef<HTMLDivElement>(null)
   const provider = useProvider()
+  const name = useAgentName()
   const [badge, setBadge] = useState('')
   const [pressed, setPressed] = useState(false)
   const [ripples, setRipples] = useState<Ripple[]>([])
@@ -82,7 +83,7 @@ export function CursorLayer({ w, h, cursorSize = 22, className }: { w: number; h
         <RippleDot key={r.id} r={r} w={w} h={h} provider={provider} onDone={() => setRipples((l) => l.filter((x) => x.id !== r.id))} />
       ))}
       <div ref={el} className="absolute left-0 top-0 will-change-transform" style={{ opacity: 0 }}>
-        <AgentCursor size={cursorSize} badge={badge} pressed={pressed} provider={provider} label={agentName(provider)} />
+        <AgentCursor size={cursorSize} badge={badge} pressed={pressed} provider={provider} label={name} />
       </div>
     </div>
   )
@@ -127,7 +128,7 @@ export function LiveView({ className }: { className?: string }) {
   const sh = ready?.screen.height ?? liveBus.screen?.height ?? 9
   return (
     <div ref={box} className={cx('relative w-full overflow-hidden rounded-xl bg-black', className)} style={{ aspectRatio: `${sw} / ${sh}` }}>
-      <img ref={img} alt="Live view of the screen Claude is controlling" className={cx('block h-full w-full select-none object-fill', !hasFrame && 'hidden')} draggable={false} />
+      <img ref={img} alt="Live view of the screen OS Agent is controlling" className={cx('block h-full w-full select-none object-fill', !hasFrame && 'hidden')} draggable={false} />
       {!hasFrame && <div className="absolute inset-0 flex items-center justify-center px-4 text-center text-[12.5px] text-white/60">{error || 'Connecting to the live view…'}</div>}
       <CursorLayer w={size.w} h={size.h} cursorSize={Math.max(16, Math.round(size.w / 34))} />
     </div>
