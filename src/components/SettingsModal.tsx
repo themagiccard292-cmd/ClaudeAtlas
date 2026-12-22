@@ -60,7 +60,7 @@ function UpdateControl() {
   const check = () => {
     setUpdate({ state: 'checking' })
     // if the main process never answers (e.g. a stale build without the handler) don't spin forever
-    const t = setTimeout(() => useStore.getState().update.state === 'checking' && setUpdate({ state: 'error', message: 'No answer from the updater.' }), 40_000)
+    const t = setTimeout(() => useStore.getState().update.state === 'checking' && setUpdate({ state: 'error', message: 'No answer from the updater.' }), 75_000) // it may try two ways, 30 s each
     void Promise.resolve(window.api?.checkForUpdates()).catch((e: unknown) => setUpdate({ state: 'error', message: e instanceof Error ? e.message : 'Update check failed.' })).finally(() => clearTimeout(t))
   }
   const msg =
@@ -81,6 +81,7 @@ function UpdateControl() {
         </Button>
       )}
       <span className={cx('text-[12.5px]', u.state === 'error' ? 'text-danger' : u.state === 'none' ? 'text-ok' : 'text-muted')} role="status">{msg}</span>
+      {(u.state === 'error' || u.state === 'unsupported') && <Button onClick={() => void window.api?.openExternal('https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest')}>Open the download page</Button>}
     </div>
   )
 }

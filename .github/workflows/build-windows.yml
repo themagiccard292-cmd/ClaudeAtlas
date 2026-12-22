@@ -22,6 +22,18 @@ permissions:
   contents: write   # needed to create the release
 
 jobs:
+  feed:   # what installed apps get from GitHub right now; information only
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - shell: bash
+        run: |
+          base=https://github.com/${{ github.repository }}/releases
+          curl -sSL -o feed.xml -w 'releases.atom: %{http_code} %{content_type}\n' "$base.atom"
+          echo "entries: $(grep -c '<entry>' feed.xml)"; grep -o 'href="[^"]*/tag/[^"]*"' feed.xml | head; head -c 600 feed.xml; echo
+          curl -sSL -H 'Accept: application/json' -o /dev/null -w 'releases/latest: %{http_code} %{content_type}\n' "$base/latest"
+          for f in latest.yml latest-linux.yml; do curl -sSL "$base/latest/download/$f" | head -1; done
+
   windows:
     runs-on: windows-latest
     steps:

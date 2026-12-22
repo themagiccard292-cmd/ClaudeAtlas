@@ -305,6 +305,8 @@ function applyTitleBarTheme(): void {
   }
 }
 
+const DIRECT_FEED = 'https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download'
+
 /** Auto-update from GitHub Releases (installed build only; the portable exe cannot self-update). */
 function setupUpdater(): void {
   const send = (st: Record<string, unknown>) => mainWin?.webContents.send('update:status', st)
@@ -316,17 +318,38 @@ function setupUpdater(): void {
       ? 'This Linux install cannot update itself. Use the AppImage for automatic updates, or download the newest .deb from the Releases page.'
       : 'The portable version cannot update itself. Install the Setup version to get automatic updates.'
 
-  // Handlers are ALWAYS registered so the button never throws; unsupported builds say why.
-  ipcMain.handle('update:check', async () => {
-    if (!supported) return send({ state: 'unsupported', message: reason })
+  // The normal way asks GitHub's release feed, which sometimes comes back empty or blocked ("No published versions on GitHub") although
+  // the release is there. Then read the newest release's update file directly; the download is still checked against its SHA-512.
+  let direct = false
+  let checking = false
+  const ask = async () => {
+    let timer: NodeJS.Timeout | undefined
+    try {
+      const timeout = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error('The update server did not answer in time.')), 30_000) })
+      await Promise.race([autoUpdater.checkForUpdates(), timeout])
+    } finally { clearTimeout(timer) }
+  }
+  const check = async () => {
+    if (checking) return
+    checking = true
     send({ state: 'checking' })
     try {
-      const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error('The update server did not answer in time.')), 30_000))
-      await Promise.race([autoUpdater.checkForUpdates(), timeout])
+      try { await ask() } catch (e) {
+        if (direct) throw e
+        console.warn('[update] release feed failed, asking the newest release directly:', e instanceof Error ? e.message.split('\n')[0] : e)
+        direct = true
+        autoUpdater.disableDifferentialDownload = true // file names carry no version, so there is no old block map to compare with here
+        autoUpdater.setFeedURL({ provider: 'generic', url: DIRECT_FEED, channel: 'latest', useMultipleRangeRequest: false })
+        await ask()
+      }
     } catch (e) {
-      send({ state: 'error', message: e instanceof Error ? e.message.split('\n')[0] : String(e) })
-    }
-  })
+      const text = e instanceof Error ? e.message.split('\n')[0] : String(e)
+      send({ state: 'error', message: /ERR_(INTERNET|NAME|CONNECTION|NETWORK|ADDRESS|PROXY)|ENOTFOUND|ECONN/.test(text) ? 'GitHub can’t be reached. Check your internet connection.' : text })
+    } finally { checking = false }
+  }
+
+  // Handlers are ALWAYS registered so the button never throws; unsupported builds say why.
+  ipcMain.handle('update:check', () => (supported ? check() : send({ state: 'unsupported', message: reason })))
   ipcMain.handle('update:install', () => {
     if (!supported) return
     backend?.stop() // free backend.exe so the installer can replace it
@@ -338,15 +361,15 @@ function setupUpdater(): void {
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = true // also installs silently the next time the app is closed
   let version = ''
+  let downloaded = false
   autoUpdater.on('checking-for-update', () => send({ state: 'checking' }))
   autoUpdater.on('update-available', (i) => { version = i.version; send({ state: 'downloading', version, percent: 0 }) })
   autoUpdater.on('update-not-available', () => send({ state: 'none', version: app.getVersion() }))
   autoUpdater.on('download-progress', (p) => send({ state: 'downloading', version, percent: Math.round(p.percent) }))
-  autoUpdater.on('update-downloaded', (i) => send({ state: 'ready', version: i.version }))
-  autoUpdater.on('error', (e) => send({ state: 'error', message: String(e.message).split('\n')[0] }))
-  const check = () => void autoUpdater.checkForUpdates().catch(() => undefined)
-  setTimeout(check, 8000)
-  setInterval(check, 30 * 60_000) // every 30 min
+  autoUpdater.on('update-downloaded', (i) => { downloaded = true; send({ state: 'ready', version: i.version }) })
+  autoUpdater.on('error', (e) => !checking && send({ state: 'error', message: String(e.message).split('\n')[0] }))
+  setTimeout(() => void check(), 8000)
+  setInterval(() => { if (!downloaded) void check() }, 30 * 60_000) // every 30 min
 }
 
 /** Click-free approvals: Ctrl+Alt+Y / N are registered ONLY while an approval waits (AltGr layouts type characters with Ctrl+Alt). */

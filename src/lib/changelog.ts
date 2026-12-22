@@ -16,6 +16,7 @@ export const RELEASES: Release[] = [
       'API Providers: add your own keys. They are locked by your computer’s password store and never written to logs.',
       'Agents and OS Agent can now work with any of these models that can use tools, besides Claude and ChatGPT. Approvals, Privacy Guard and the stop shortcuts work the same.',
       'Customize (the palette icon in the sidebar): change the colours, text, shapes, layout, motion and more, and save your own themes. Pick “Warm” to get the old colours back.',
+      'Fixed “Couldn’t check for updates: No published versions on GitHub”. If GitHub’s release list fails, the app now asks the newest release directly.',
       'Before an update changes anything, the app now keeps a safety copy of your data.',
       'Bug fixes and reliability improvements.',
     ],

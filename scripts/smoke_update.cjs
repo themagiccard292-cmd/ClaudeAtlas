@@ -299,6 +299,23 @@ async function main() {
     assert.equal(info.version, version)
     assert.equal(info.backupFailed, false)
     await until('the engine and the first screen', () => running.evaluate(`document.body.innerText.includes('Continue without signing in')`))
+    // The real update check, with GitHub's release feed unusable (a repository that does not exist): it must still get an answer.
+    const live = win ? join(installRoot, 'resources', 'app-update.yml') : null
+    if (live) {
+      const shipped = await readFile(live, 'utf8')
+      assert.match(shipped, /repo: ClaudeAtlas/)
+      running.socket.close()
+      running.app.kill()
+      await stopRelaunched(oldExe)
+      await writeFile(live, shipped.replace('repo: ClaudeAtlas', 'repo: ClaudeAtlas-no-such-repository'))
+      running = await debug(oldExe, env)
+    }
+    const answer = await running.evaluate(`new Promise(resolve => {
+      const off = window.api.onUpdateStatus(s => { if (s.state !== 'checking' && s.state !== 'idle') { off(); resolve(s) } });
+      void window.api.checkForUpdates();
+    })`)
+    console.log(`Live update check${live ? ' without the feed' : ''}: ${JSON.stringify(answer)}`)
+    assert.notEqual(answer.state, 'error', answer.message)
     console.log(`${version} runs on the old data. Installed: ${win ? await windowsState(installRoot) : stage}`)
     running.socket.close()
     running.app.kill()
