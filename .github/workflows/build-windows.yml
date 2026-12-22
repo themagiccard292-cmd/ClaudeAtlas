@@ -40,6 +40,9 @@ jobs:
         env:
           PY_CMD: python   # the 3.12 installed above, not the newest on the runner
         run: call build.bat
+      - name: Update a real v4.0.0 to this build, start it, and go back
+        timeout-minutes: 10
+        run: node scripts/smoke_update.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: DZA-OS-Agent-Windows
@@ -67,6 +70,11 @@ jobs:
         env:
           PY_CMD: python
         run: ./build.sh
+      - name: Update a real v4.0.0 to this build, start it, and go back
+        timeout-minutes: 10
+        run: |
+          command -v Xvfb >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb)
+          node scripts/smoke_update.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: DZA-OS-Agent-Linux

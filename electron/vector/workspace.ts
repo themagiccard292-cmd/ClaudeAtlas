@@ -195,6 +195,19 @@ export class VectorWorkspace {
     if (!hit) throw new VectorError('That model isn’t available any more. Choose another one.')
     return hit
   }
+  /** For Agents and OS Agent. An account agent may have been made on another computer, where the same provider has another id
+   *  (and a model file another one): use this computer's own copy of that model when there is exactly one. */
+  private resolveWork(ref: ModelRef & { name?: string }): { profile: ProviderProfile; model: VectorModel } {
+    const hit = ref && typeof ref === 'object' ? this.find(ref) : undefined
+    if (hit) return hit
+    const same = this.profiles().flatMap((profile) => profile.models
+      .filter((m) => usesTools(m) && (ref?.providerId === LLAMA_ID ? profile.kind === 'llama' && !!ref.name && m.name === ref.name : profile.kind !== 'llama' && m.id === ref?.modelId))
+      .map((model) => ({ profile, model })))
+    if (same.length === 1) return same[0]
+    const name = String(ref?.name || ref?.modelId || 'its model').slice(0, 120)
+    throw new VectorError(same.length ? `“${name}” is in more than one place on this computer. Open the agent here and choose which one to use.`
+      : `“${name}” isn’t on this computer, or “Can use tools” is off for it. Add it under ${ref?.providerId === LLAMA_ID ? 'Local Models' : 'API Providers'} on the computer that runs this, or choose another model.`)
+  }
 
   /** Runs `fn` against the right server: a cloud provider with its key, or the local engine (started when needed). */
   private async infer<T>(profile: ProviderProfile, model: VectorModel, signal: AbortSignal, fn: (at: ProviderProfile, m: VectorModel, key?: string) => Promise<T>): Promise<T> {
@@ -205,8 +218,8 @@ export class VectorWorkspace {
   }
 
   // ---------------------------------------------------------------- one step for the Python tool loop (Agents, OS Agent)
-  async step(input: { ref: ModelRef; instructions: string; tools: ToolSpec[]; turns: Turn[]; maxOutput?: number }, signal: AbortSignal, onDelta?: (t: string) => void): Promise<StepResult & { context?: number; model: string }> {
-    const { profile, model } = this.resolve(input.ref)
+  async step(input: { ref: ModelRef & { name?: string }; instructions: string; tools: ToolSpec[]; turns: Turn[]; maxOutput?: number }, signal: AbortSignal, onDelta?: (t: string) => void): Promise<StepResult & { context?: number; model: string }> {
+    const { profile, model } = this.resolveWork(input.ref)
     if (!usesTools(model) && input.tools?.length) throw new VectorError(`${model.name} can’t use tools. Choose a model that can.`)
     const turns = model.images ? input.turns : input.turns.map((t) => (t.role === 'tool' && t.image ? { ...t, image: undefined, text: `${t.text}\n(A picture was returned, but this model can’t see pictures.)` } : t))
     this.steps++
@@ -219,8 +232,8 @@ export class VectorWorkspace {
       throw new VectorError(signal.aborted ? 'Stopped.' : 'The model’s answer was interrupted. Check the connection and try again.')
     } finally { this.steps-- }
   }
-  describe(ref: ModelRef): { name: string; provider: string; images: boolean; tools: boolean; context?: number; local: boolean } {
-    const { profile, model } = this.resolve(ref)
+  describe(ref: ModelRef & { name?: string }): { name: string; provider: string; images: boolean; tools: boolean; context?: number; local: boolean } {
+    const { profile, model } = this.resolveWork(ref)
     return { name: model.name, provider: profile.name, images: model.images, tools: usesTools(model), context: model.context, local: isFree(profile) }
   }
 

@@ -4,6 +4,14 @@ const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdir
 const { join } = require('node:path')
 const { backupProfile } = require('../dist-electron/profileBackup.js')
 
+test('every file the engine keeps in the data folder is part of the copy', () => {
+  const src = ['server', 'config'].map((f) => readFileSync(join(__dirname, `../backend/app/${f}.py`), 'utf8')).join('\n')
+  const kept = readFileSync(join(__dirname, '../electron/profileBackup.ts'), 'utf8')
+  const files = [...src.matchAll(/(?:paths\.root|root) \/ "([\w.]+)"/g)].map((m) => m[1]).filter((f) => !['shots', 'runtime', 'workspace', 'models', 'logs'].includes(f))
+  assert.ok(files.length >= 7, files.join())
+  for (const f of files) assert.ok(kept.includes(`'${f}'`), f)
+})
+
 const fresh = () => mkdtempSync(join(require('node:os').tmpdir(), 'dza-backup-'))
 
 test('an update copies the data once, before anything changes it, and keeps the last two copies', async () => {

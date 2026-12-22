@@ -61,7 +61,7 @@ export function AgentDialog() {
         <div>
           <div className="mb-1 text-[13px] font-medium">Which AI runs it</div>
           <Seg<Provider> label="AI" value={f.provider ?? 'claude'} onChange={(v) => { const first = v === 'other' && !f.model_ref ? suggestTools('agents') : undefined; set({ provider: v, cli_model: '', ...(first && { model_ref: named(first) }) }) }} options={[['claude', 'Claude'], ['chatgpt', 'ChatGPT'], ['other', 'Another model']]} />
-          {f.provider === 'other' && <div className="mt-2"><ModelPicker field tools label="Model for this agent" value={f.model_ref ?? undefined} onPick={(r) => set({ model_ref: r ? named(r) : null })} />{isAccount && host !== account?.device_id && <p className="mt-1 text-[12px] text-warn">The computer that runs this agent needs the same model: keys and model files are never copied between computers.</p>}</div>}
+          {f.provider === 'other' && <div className="mt-2"><ModelPicker field tools label="Model for this agent" value={f.model_ref ?? undefined} onPick={(r) => set({ model_ref: r ? named(r) : null })} />{isAccount && host !== account?.device_id && <p className="mt-1 text-[12px] text-warn">The computer that runs this agent needs the same model, added there too: keys and model files are never copied between computers.</p>}</div>}
           {f.provider !== 'other' && (
             <select aria-label="Model for this agent" value={f.cli_model ?? ''} onChange={(e) => set({ cli_model: e.target.value })} className="no-drag mt-2 h-10 w-full rounded-xl border border-line bg-card px-3 text-[13.5px] outline-none focus:border-accent">
               <option value="">Same model as OS Agent</option>

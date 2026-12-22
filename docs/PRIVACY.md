@@ -85,7 +85,7 @@ Settings → About → **Copy diagnostics** builds a report only when you press 
 ## 8. Your choices
 
 - Choose, per chat, whether Claude or ChatGPT answers (and never connect the one you do not want to use).
-- Remove an API key, provider or local model at any time; the key is erased from this computer (also delete it at the provider if it may have been seen by someone).
+- Remove an API key, provider or local model at any time; the key is erased from the app (an encrypted copy can remain in the safety copies described in section 2 until they are replaced or you delete them; also delete it at the provider if it may have been seen by someone).
 - Turn **Privacy Guard**, **Speak replies**, **Desktop notifications** and **Start with Windows / Start at login** on or off in Settings.
 - Delete any chat, workflow or schedule.
 - Stop the AI at any moment with the STOP button or by pressing Esc twice.

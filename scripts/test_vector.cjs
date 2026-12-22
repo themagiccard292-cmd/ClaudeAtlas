@@ -315,6 +315,24 @@ test('one agent step: tools go out, calls come back, pictures are described to m
   assert.equal(ws.busy, false)
   ws.close()
 })
+test('an agent made on another computer finds the same model here', async () => {
+  const [a, b] = ['pc-a', 'pc-b'].map((d) => new VectorWorkspace(join(tmp, d), vault))
+  try {
+    const add = (ws, tools, name = 'Mine') => { const p = ws.saveProfile({ name, kind: 'compatible', baseUrl: `http://127.0.0.1:9/${name}/v1` }); ws.store.saveProfile({ ...p, models: [{ id: 'big', name: 'Big', images: false, tools }] }); return p.id }
+    const ref = { providerId: add(a, true), modelId: 'big', name: 'Big' }
+    assert.equal(a.describe(ref).name, 'Big')
+    assert.throws(() => b.describe(ref), /“Big” isn’t on this computer/)
+    const off = add(b, false)
+    assert.throws(() => b.describe(ref), /Can use tools/)
+    b.deleteProfile(off); const mine = add(b, true)
+    assert.notEqual(mine, ref.providerId)
+    assert.equal(b.describe(ref).provider, 'Mine')
+    add(b, true, 'Second')
+    assert.throws(() => b.describe(ref), /more than one place/)
+    assert.equal(b.describe({ ...ref, providerId: mine }).provider, 'Mine')
+  } finally { a.close(); b.close() }
+})
+
 test('a file from the 4.1 beta opens unchanged', () => {
   const { DatabaseSync } = require('node:sqlite')
   const at = join(tmp, 'beta')

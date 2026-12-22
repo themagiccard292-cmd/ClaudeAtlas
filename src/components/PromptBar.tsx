@@ -122,11 +122,11 @@ export function PromptBar() {
           )}
         </div>
         <div className="@container mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 whitespace-nowrap px-1.5 text-[12px] text-muted">
-          <button onClick={() => setHandsFree(!settings.hands_free)} aria-pressed={settings.hands_free} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', settings.hands_free && 'bg-accent/15 text-accent')}>
-            <AudioLines size={14} /> Hands-free {settings.hands_free ? 'on' : 'off'}
+          <button onClick={() => setHandsFree(!settings.hands_free)} aria-label={`Hands-free ${settings.hands_free ? 'on' : 'off'}`} title={`Hands-free ${settings.hands_free ? 'on' : 'off'}`} aria-pressed={settings.hands_free} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', settings.hands_free && 'bg-accent/15 text-accent')}>
+            <AudioLines size={14} /> <span className="@max-[560px]:hidden">Hands-free {settings.hands_free ? 'on' : 'off'}</span>
           </button>
-          <button onClick={toggleApprovals} aria-pressed={approvalsOn} title={approvalsOn ? `${name} asks before risky actions (click to turn off). Sign-ins always ask.` : `${name} will NOT ask before risky actions (click to turn on). Sign-ins still always ask.`} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', approvalsOn ? '' : 'bg-warn/15 text-warn')}>
-            {approvalsOn ? <ShieldCheck size={14} /> : <ShieldOff size={14} />} Approvals {approvalsOn ? 'on' : 'off'}
+          <button onClick={toggleApprovals} aria-label={`Approvals ${approvalsOn ? 'on' : 'off'}`} aria-pressed={approvalsOn} title={approvalsOn ? `${name} asks before risky actions (click to turn off). Sign-ins always ask.` : `${name} will NOT ask before risky actions (click to turn on). Sign-ins still always ask.`} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', approvalsOn ? '' : 'bg-warn/15 text-warn')}>
+            {approvalsOn ? <ShieldCheck size={14} /> : <ShieldOff size={14} />} <span className="@max-[560px]:hidden">Approvals {approvalsOn ? 'on' : 'off'}</span>
           </button>
           <span className="hidden xl:inline">Hold <kbd className="rounded border border-line px-1 font-mono text-[11px]">Alt</kbd>+<kbd className="rounded border border-line px-1 font-mono text-[11px]">Space</kbd> to talk</span>
           <span className="ml-auto" />
@@ -160,8 +160,8 @@ function ProviderSwitch() {
   return (
     <div role="radiogroup" aria-label="AI" className="no-drag mr-1 flex rounded-full border border-line bg-soft p-0.5">
       {(['claude', 'chatgpt', 'other'] as Provider[]).map((p) => (
-        <button key={p} role="radio" aria-checked={p === provider} disabled={busy} title={busy ? 'Wait until the current task has finished' : p === 'other' ? 'Use a model from API Providers or Local Models' : `Answer with ${PROVIDERS[p].name}`} onClick={() => pick(p)} className={cx('flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors disabled:cursor-not-allowed', p === provider ? (p === 'chatgpt' ? 'bg-gpt text-white' : p === 'other' ? 'bg-accent text-accent-fg' : 'bg-claude text-white') : 'text-muted hover:text-ink')}>
-          <span className={cx('h-2 w-2 rounded-full', p === provider ? 'bg-current' : p === 'other' ? 'bg-accent' : p === 'chatgpt' ? 'bg-gpt' : 'bg-claude')} /> {p === 'other' ? 'Other' : PROVIDERS[p].name}
+        <button key={p} role="radio" aria-label={p === 'other' ? 'Other' : PROVIDERS[p].name} aria-checked={p === provider} disabled={busy} title={busy ? 'Wait until the current task has finished' : p === 'other' ? 'Use a model from API Providers or Local Models' : `Answer with ${PROVIDERS[p].name}`} onClick={() => pick(p)} className={cx('flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors disabled:cursor-not-allowed', p === provider ? (p === 'chatgpt' ? 'bg-gpt text-white' : p === 'other' ? 'bg-accent text-accent-fg' : 'bg-claude text-white') : 'text-muted hover:text-ink')}>
+          <span className={cx('h-2 w-2 rounded-full', p === provider ? 'bg-current' : p === 'other' ? 'bg-accent' : p === 'chatgpt' ? 'bg-gpt' : 'bg-claude')} /> <span className={cx(p !== provider && '@max-[560px]:hidden')}>{p === 'other' ? 'Other' : PROVIDERS[p].name}</span>
         </button>
       ))}
     </div>
