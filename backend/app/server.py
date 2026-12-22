@@ -49,6 +49,7 @@ from .runner import AgentRunner
 from .safety import ApprovalManager, HotkeyLogic, HotkeyService, KillSwitch
 from .screen import ScreenCapturer, ScreenDriver
 from .uia import UiaBackend, UiaService, make_default_backend
+from .live_voice import LiveVoice, is_correction, is_stop
 from .voice import SpeechToText, strip_wake_word, stt_error_message, tts_chunks
 
 log = logging.getLogger("server")
@@ -118,6 +119,7 @@ class Services:
     remote: RemoteService | None = None
     tts_task: asyncio.Task | None = None
     voice_paused: bool = False
+    talk: LiveVoice = field(default_factory=LiveVoice)
 
 
 def create_services(data_dir: Path, *, ws_token: str, mcp_token: str, drivers: Drivers | None = None, port: int = 0) -> Services:
@@ -654,15 +656,20 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
 
     elif t == "voice.speech_start":
         _cancel_tts(svc)
-        if runner.active and runner.state == "running":
+        if svc.settings.value.live_voice:
+            runner.set_speaking(True)  # keep working while the user talks
+        elif runner.active and runner.state == "running":
             runner.pause()
             svc.voice_paused = True
     elif t == "voice.speech_cancel":
+        runner.set_speaking(False)
         if svc.voice_paused:
             svc.voice_paused = False
             runner.resume()
     elif t == "voice.prepare":
         asyncio.create_task(prepare_stt(svc))
+    elif t == "voice.partial":
+        asyncio.create_task(handle_partial(svc, msg))
     elif t == "voice.utterance":
         asyncio.create_task(handle_utterance(svc, msg))
     elif t == "tts.speak":
@@ -767,8 +774,13 @@ async def prepare_stt(svc: Services) -> None:
 async def handle_utterance(svc: Services, msg: dict) -> None:
     hub, runner = svc.hub, svc.runner
     mode = msg.get("mode", "ptt")
+    uid = str(msg.get("id") or "") if svc.settings.value.live_voice else ""
+    if uid:
+        runner.set_speaking(True)  # until the whole sentence is known
+    said = svc.talk.close(uid) if uid else None
 
     def release() -> None:
+        runner.set_speaking(False)
         if svc.voice_paused:
             svc.voice_paused = False
             runner.resume()
@@ -783,7 +795,8 @@ async def handle_utterance(svc: Services, msg: dict) -> None:
         hub.emit("voice.status", state="transcribing")
         if not svc.stt.loaded():
             hub.emit("voice.model", state="loading", message="Preparing speech recognition (the first time downloads the model)…")
-        text = await asyncio.to_thread(svc.stt.transcribe, wav)
+        async with svc.talk.lock:
+            text = await asyncio.to_thread(svc.stt.transcribe, wav)
         hub.emit("voice.model", state="ready", message="")
     except Exception as e:  # noqa: BLE001
         log.exception("transcription failed")
@@ -800,7 +813,7 @@ async def handle_utterance(svc: Services, msg: dict) -> None:
         return
 
     # 1) a spoken yes/no answers a pending approval prompt
-    if svc.approvals.pending():
+    if svc.approvals.pending() and not (said and said.said):
         decision = svc.approvals.resolve_by_voice(text, allow_approve=(mode == "ptt"))
         hub.emit("voice.transcript", text=text, approval=decision)
         if decision is not None:
@@ -826,6 +839,9 @@ async def handle_utterance(svc: Services, msg: dict) -> None:
             return
 
     hub.emit("voice.transcript", text=text, final=True)
+    if said is not None and await finish_sentence(svc, said, text):
+        return
+    runner.set_speaking(False)
     svc.voice_paused = False
     if runner.active:
         await runner.send(None, text)  # voice interruption: abort the current step and follow the new instruction
@@ -833,6 +849,86 @@ async def handle_utterance(svc: Services, msg: dict) -> None:
         chat = (svc.chats.get(msg["chat_id"]) if msg.get("chat_id") else None) or svc.chats.create(provider=svc.settings.value.provider)
         hub.emit("chat.opened", chat=chat)
         await runner.send(chat["id"], text)
+
+
+async def handle_partial(svc: Services, msg: dict) -> None:
+    """Work while I speak: the sentence so far. Starts the task, or passes the new words on, once they are certain."""
+    hub, runner, cfg, uid = svc.hub, svc.runner, svc.settings.value, str(msg.get("id") or "")
+    try:
+        if not cfg.live_voice or not uid or uid in svc.talk.done or not SpeechToText.available()[0] or not svc.stt.loaded():
+            return
+        runner.set_speaking(True)
+        async with svc.talk.lock:
+            text = await asyncio.to_thread(svc.stt.transcribe, base64.b64decode(msg.get("audio_b64", "")))
+        u = svc.talk.get(uid)
+        if not text or u is None:  # nothing yet, or the sentence ended meanwhile
+            return
+        if msg.get("mode") == "vad" and cfg.wake_word_enabled:
+            text = strip_wake_word(text, cfg.wake_word) or ""
+            if not text:
+                return
+        hub.emit("voice.heard", text=text)
+        if svc.approvals.pending():  # this may be the answer to a question: wait for all of it
+            return
+        new = u.hear(text, bool(msg.get("pause")), runner.active)
+        if not new:
+            return
+        if runner.active and is_correction(new):
+            u.holding = True
+            if runner.state == "running":
+                runner.pause()  # nothing more happens until the whole correction is known
+                svc.voice_paused = True
+            return
+        if runner.active:
+            if not await runner.add_words(uid, new, " ".join([*u.said, new])):
+                u.holding = True  # e.g. started before live voice was switched on: interrupt it when the sentence is complete
+                return
+        else:
+            chat = (svc.chats.get(msg["chat_id"]) if msg.get("chat_id") else None) or svc.chats.create(provider=cfg.provider)
+            hub.emit("chat.opened", chat=chat)
+            await runner.send(chat["id"], new, spoken=uid)
+        u.said += new.split()
+    except Exception:  # noqa: BLE001 - the complete sentence is still handled
+        log.exception("live transcription failed")
+    finally:
+        hub.emit("voice.partial_done", id=uid)
+
+
+async def finish_sentence(svc: Services, said: Any, text: str) -> bool:
+    """The whole sentence is known. Returns False if it should be handled like any other spoken message."""
+    runner = svc.runner
+    if not runner.active and not said.said:
+        return False
+    rest, changed = said.rest(text)
+
+    def carry_on() -> None:
+        runner.set_speaking(False)
+        if svc.voice_paused:
+            svc.voice_paused = False
+            runner.resume()
+
+    if runner.active and (is_stop(text) or is_stop(rest)):
+        svc.voice_paused = False
+        runner.set_speaking(False)
+        await runner.stop()
+        return True
+    if not runner.active:  # stopped by the user while they were talking: the rest of that sentence must not start it again
+        carry_on()
+        return True
+    if said.said:
+        runner.show_words(said.id, text)
+    if not rest:
+        carry_on()
+        return True
+    if changed:
+        rest = f"(some of it was misheard before; the whole sentence is:) {rest}"
+    if svc.approvals.pending() or is_correction(rest) or not await runner.add_words(said.id, rest, text):
+        svc.voice_paused = False
+        runner.set_speaking(False)
+        await runner.interrupt_with(rest, said=(said.id, text))
+        return True
+    carry_on()
+    return True
 
 
 def _cancel_tts(svc: Services) -> None:

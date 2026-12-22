@@ -12,6 +12,7 @@ export function Hud() {
   const hud = useStore((s) => s.hud)
   const approval = useStore((s) => s.approvals[0])
   const scale = useStore((s) => s.settings.look.hud_scale / 100)
+  const heard = useStore((s) => s.voice.heard)
   const provider = useProvider()
   const name = agentName(provider)
   const [voice, setVoice] = useState({ level: 0, mode: 'idle' })
@@ -24,7 +25,7 @@ export function Hud() {
 
   const paused = agentState === 'paused'
   const talking = voice.mode === 'listening' || voice.mode === 'speaking'
-  const status = approval ? approval.summary : paused ? 'Paused — listening for your instruction…' : hud.status || `${name} is working…`
+  const status = approval ? approval.summary : paused ? 'Paused — listening for your instruction…' : heard ? `“${heard.length > 60 ? `…${heard.slice(-60)}` : heard}”` : hud.status || `${name} is working…`
 
   return (
     <div className="flex items-center justify-center p-[10px]" style={{ width: 640, height: 84, zoom: scale }}>

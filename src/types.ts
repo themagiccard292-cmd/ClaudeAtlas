@@ -159,6 +159,7 @@ export interface Settings {
   tts_voice: string
   tts_rate: string
   hands_free: boolean
+  live_voice: boolean
   wake_word_enabled: boolean
   wake_word: string
 }

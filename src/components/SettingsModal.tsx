@@ -203,6 +203,9 @@ export function SettingsModal() {
               <Row title="Hands-free listening" hint="Always listening; speaking interrupts the AI immediately.">
                 <Toggle label="Hands-free" checked={settings.hands_free} onChange={(v) => { set({ hands_free: v }); void voice.setHandsFree(v) }} />
               </Row>
+              <Row title="Work while I speak" hint="Starts as soon as the first words are clear and follows along as you keep talking. Say “stop” or “no, …” to change course. Anything that can’t be undone waits until you finish the sentence. Uses more of your computer while you talk.">
+                <Toggle label="Work while I speak" checked={settings.live_voice} onChange={(v) => set({ live_voice: v })} />
+              </Row>
               <Row title="Require wake word" hint={`In hands-free mode only act on speech starting with “${settings.wake_word}”.`}>
                 <Toggle label="Wake word" checked={settings.wake_word_enabled} onChange={(v) => set({ wake_word_enabled: v })} />
               </Row>

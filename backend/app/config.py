@@ -159,6 +159,7 @@ class Settings(BaseModel):
     tts_voice: str = "en-US-AriaNeural"
     tts_rate: str = "+0%"
     hands_free: bool = False
+    live_voice: bool = False  # start working while the user is still speaking
     wake_word_enabled: bool = False
     wake_word: str = "hey claude"
 
