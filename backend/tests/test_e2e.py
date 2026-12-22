@@ -839,17 +839,17 @@ class Talk:
     """Someone speaking: each call is the sentence as transcribed so far."""
 
     def __init__(self, ws, lb, monkeypatch, uid="u1"):
-        self.ws, self.lb, self.mp, self.uid = ws, lb, monkeypatch, uid
+        self.ws, self.lb, self.mp, self.uid, self.extra = ws, lb, monkeypatch, uid, {}
 
     async def so_far(self, text, pause=False, mode="ptt"):
         fake_stt(self.mp, self.lb, text=text)
         n = len(self.ws.events)
-        await self.ws.send(type="voice.partial", id=self.uid, pause=pause, mode=mode, audio_b64=wav_b64())
+        await self.ws.send(type="voice.partial", id=self.uid, pause=pause, mode=mode, audio_b64=wav_b64(), **self.extra)
         await self.ws.wait(lambda e: e["type"] == "voice.partial_done", start=n)
 
     async def end(self, text, mode="ptt"):
         fake_stt(self.mp, self.lb, text=text)
-        await self.ws.send(type="voice.utterance", id=self.uid, mode=mode, audio_b64=wav_b64())
+        await self.ws.send(type="voice.utterance", id=self.uid, mode=mode, audio_b64=wav_b64(), **self.extra)
 
 
 async def live_on(ws, **more):
@@ -923,6 +923,34 @@ async def test_live_voice_stop_ends_the_run(client, monkeypatch):
     await t.end("Open Chrome. Stop.")
     assert (await ws.wait(lambda e: e["type"] == "run.finished"))["status"] == "stopped"
     assert not lb.svc.runner.speaking
+
+
+@pytest.mark.parametrize("so_far,full,rest", [("open the dialog and click", "Open the dialog and click cancel.", "cancel."), ("make sure there is", "Make sure there is no music playing.", "no music playing.")])
+async def test_live_voice_words_that_only_look_like_a_correction_do_not_end_the_task(client, monkeypatch, so_far, full, rest):
+    ws, lb = client
+    await live_on(ws)
+    script(monkeypatch, [{"sleep": 60, "when": "fresh"}, {"say": "ok", "when": "resumed"}])
+    t = Talk(ws, lb, monkeypatch)
+    await t.so_far(so_far, pause=True)
+    await asyncio.sleep(1.0)
+    await t.end(full)
+    fin = await ws.wait(lambda e: e["type"] == "run.finished")
+    assert fin["status"] == "done" and f"(The whole sentence was: {full})" in cli_log(lb)[-1]["prompt"] and rest in cli_log(lb)[-1]["prompt"]
+
+
+@pytest.mark.parametrize("tool,args", [("click", {"x": 10, "y": 10}), ("press_keys", {"keys": "shift+del"}), ("type_text", {"text": "hi\n"})])
+async def test_live_voice_holds_clicks_it_cannot_identify_and_keys_that_send_or_delete(client, monkeypatch, tool, args):
+    ws, lb = client
+    await live_on(ws, approval_mode="never", privacy_guard=False)
+    script(monkeypatch, [{"tool": tool, "args": args}, {"say": "ok"}])
+    t = Talk(ws, lb, monkeypatch)
+    await t.so_far("press the button", pause=True)
+    await ws.wait(lambda e: e["type"] == "item" and e["item"].get("tool") == tool)
+    await asyncio.sleep(0.5)
+    assert not tool_log(lb)
+    await t.end("Press the button")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    assert not tool_log(lb)[0]["is_error"]
 
 
 async def test_live_voice_does_not_restart_a_run_that_was_stopped_mid_sentence(client, monkeypatch):

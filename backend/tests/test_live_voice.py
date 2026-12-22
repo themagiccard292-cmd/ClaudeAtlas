@@ -31,7 +31,7 @@ def test_corrections(text, fix):
     assert is_correction(text) is fix
 
 
-@pytest.mark.parametrize("text,stop", [("Stop.", True), ("stop it", True), ("no, stop", True), ("Never mind", True), ("cancel that please", True), ("stop the music", False), ("stop and open Paint", False), ("no", False)])
+@pytest.mark.parametrize("text,stop", [("Stop.", True), ("stop it", True), ("no, stop", True), ("Never mind", True), ("cancel that please", True), ("stop the music", False), ("stop and open Paint", False), ("no", False), ("Open the dialog and click cancel.", False), ("Open Chrome. Stop.", True), ("press start, then stop", False), ("Open Chrome, no, stop it!", True)])
 def test_stop(text, stop):
     assert is_stop(text) is stop
 

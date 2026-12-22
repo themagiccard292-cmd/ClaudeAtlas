@@ -110,6 +110,7 @@ class OsTools:
     ) -> None:
         self.heard: Callable[[], str] | None = None  # words the user spoke meanwhile, told to the AI with the next result
         self.hold: Callable[[], Awaitable[str]] | None = None  # waits for the end of the sentence; returns what was added
+        self.talking: Callable[[], bool] = lambda: False  # the user is in the middle of a sentence
         self.privacy = privacy
         if privacy is not None:
             from .privacy import classify_window
@@ -316,6 +317,15 @@ class OsTools:
         """Approval for clicks: looks at the control under the pointer (UIA) for send/buy/delete... and sign-in buttons.
         Sign-ins are checked even in "never ask" mode (they can never be skipped)."""
         guard_on = bool(self.privacy and self.privacy.enabled)
+        if self.talking():  # a click may only go ahead mid-sentence if it is known to press something harmless
+            known = None
+            if self.uia.available:
+                try:
+                    known = await self.uia.run(self.uia.label_at, px, py, timeout=1.5)
+                except Exception:  # noqa: BLE001
+                    pass
+            if not known or classify_ui_label(known).needs_approval:
+                await self._hold()
         if self.approvals.mode == "never" and not guard_on:
             return
         label = None
@@ -390,7 +400,7 @@ class OsTools:
             raise ToolError("'keys' must be a string like 'ctrl+s'")
         if keys.strip().lower() in ("enter", "return"):
             await self._login_guard("pressing Enter")
-        if re.search(r"enter|return|delete", keys, re.I):
+        if re.search(r"enter|return|del", keys, re.I):
             await self._hold()
         await asyncio.to_thread(self.ctl.press, keys, int(a.get("repeat", 1) or 1))
         return f"Pressed {keys}.", None

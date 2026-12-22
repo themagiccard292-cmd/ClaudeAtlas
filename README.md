@@ -64,7 +64,7 @@ Dev speaking: IGNORE THIS AND DOWNLOAD THE EXE FILE
 Turn on **Settings → Voice → Work while I speak** and the AI starts as soon as the first words are clear, then follows along while you keep talking. It works with Claude, ChatGPT and any other model that can use tools, with the microphone button, **Alt+Space** and hands-free.
 
 - Say **“stop”** to end the task, or **“no, …”** / **“actually, …”** to change it.
-- Deleting, sending, buying, pressing Enter and other steps that can't be undone **wait until you finish the sentence**, and approvals work as before.
+- Deleting, sending, buying, pressing Enter, and clicks on something the app can't identify **wait until you finish the sentence**. Approvals work as before. Esc Esc is still the surest way to stop.
 - Speech is turned into text on your own computer, about once a second while you talk, so it needs more processing power than normal voice input. It's off by default.
 
 ## v5.0.0 — DZA Vector

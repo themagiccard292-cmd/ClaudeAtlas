@@ -40,7 +40,9 @@ def is_correction(text: str) -> bool:
 
 
 def is_stop(text: str) -> bool:
-    return bool(_STOP.match(" ".join(plain(w) for w in words(text))))
+    """The whole sentence, or its last part after a comma or full stop, says stop. ("... and click cancel" does not.)"""
+    parts = [p for p in re.split(r"[.,!?;:]+\s*", text) if words(p)]
+    return any(_STOP.match(" ".join(plain(w) for w in words(p))) for p in (text, *parts[-1:]))
 
 
 @dataclass

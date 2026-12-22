@@ -917,7 +917,7 @@ async def finish_sentence(svc: Services, said: Any, text: str) -> bool:
             svc.voice_paused = False
             runner.resume()
 
-    if runner.active and (is_stop(text) or is_stop(rest)):
+    if runner.active and is_stop(text):
         svc.voice_paused = False
         runner.set_speaking(False)
         await runner.stop()
@@ -935,6 +935,8 @@ async def finish_sentence(svc: Services, said: Any, text: str) -> bool:
     if svc.approvals.pending() or is_correction(rest) or not await runner.add_words(said.id, rest, text):
         svc.voice_paused = False
         runner.set_speaking(False)
+        if said.said and not changed:
+            rest = f"{rest}\n(The whole sentence was: {text})"  # “cancel” alone could also be the end of “... and click cancel”
         await runner.interrupt_with(rest, said=(said.id, text))
         return True
     carry_on()

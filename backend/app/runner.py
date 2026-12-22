@@ -115,7 +115,7 @@ class AgentRunner:
         self._loop: asyncio.AbstractEventLoop | None = None
         kill.on_trigger(self._on_kill_threadsafe)
         tools.on_over_budget = self._budget_stop
-        tools.heard, tools.hold = self._take_heard, self._sentence_end
+        tools.heard, tools.hold, tools.talking = self._take_heard, self._sentence_end, lambda: self.speaking
         self.live_code = uuid.uuid4().hex[:8]
         self._speaking_until = 0.0
 
@@ -539,6 +539,8 @@ class AgentRunner:
         rt = self.paths.runtime
         run.live = cfg.live_voice
         live = LIVE_NOTE.format(code=self.live_code) if run.live else ""
+        if gpt and resume and live:
+            prompt += live  # a resumed ChatGPT session may keep the instructions it started with
         if gpt:
             # The MCP URL carries no secret; the bearer token travels in a child-only environment variable (never on the command line).
             argv = build_codex_argv(info, server_name=SERVER_NAME, mcp_url=self.mcp_url(), workspace=self.paths.workspace, instructions=system_prompt("chatgpt", sys.platform) + live, model=cfg.chatgpt_model, effort=cfg.chatgpt_effort, resume_id=resume)
