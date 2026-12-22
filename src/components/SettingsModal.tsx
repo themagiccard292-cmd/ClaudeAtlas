@@ -139,10 +139,10 @@ export function SettingsModal() {
               <div className="my-4 grid gap-3">
                 <ProviderCard which="claude" settings />
                 <ProviderCard which="chatgpt" settings />
-                <p className="text-[12.5px] leading-relaxed text-muted">Everything runs on your own subscriptions through the official Claude Code and OpenAI Codex apps on this PC. No API key is used or stored, and this app never sees your passwords, cookies or tokens.</p>
+                <p className="text-[12.5px] leading-relaxed text-muted">Everything runs on your own subscriptions through the official Claude Code and OpenAI Codex apps on this PC. This app never sees your passwords, cookies or tokens. API keys for other companies are a separate thing: they live under API Providers.</p>
               </div>
               <Row title="Default AI for new chats" hint="Each chat remembers its AI. You can switch AI inside a chat from the prompt bar.">
-                <Segmented label="Default AI" value={settings.provider} onChange={(v) => set({ provider: v })} options={[['claude', 'Claude'], ['chatgpt', 'ChatGPT']]} />
+                <Segmented label="Default AI" value={settings.provider} onChange={(v) => set({ provider: v })} options={[['claude', 'Claude'], ['chatgpt', 'ChatGPT'], ['other', 'Other']]} />
               </Row>
               <Row title="Claude Code location" hint={auth?.path ? <span className="break-all font-mono text-[11.5px]">{auth.path}</span> : 'Not found'}>
                 <input aria-label="Claude Code path" defaultValue={settings.claude_path} placeholder="Auto-detect" onBlur={(e) => e.target.value !== settings.claude_path && set({ claude_path: e.target.value.trim() })} className="selectable no-drag h-9 w-[220px] rounded-xl border border-line bg-card px-3 text-[13px] outline-none focus:border-accent" />
@@ -156,8 +156,8 @@ export function SettingsModal() {
               <datalist id="chatgpt-models">{CHATGPT_MODELS.filter((m) => m.id).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</datalist>
               <Row title="Test the connection" hint="Runs a tiny task (takes a screenshot) to verify sign-in and the OS bridge end-to-end — and that the AI can really see the screen. Uses a little of your plan.">
                 <div className="flex gap-2">
-                  <Button disabled={!auth?.subscription_ok} onClick={() => { close(); client.send({ type: 'chat.send', chat_id: null, provider: 'claude', text: TEST_PROMPT }) }}>Test Claude</Button>
-                  <Button disabled={!codex?.subscription_ok} className="!border-gpt/50 !text-gpt" onClick={() => { close(); client.send({ type: 'chat.send', chat_id: null, provider: 'chatgpt', text: TEST_PROMPT }) }}>Test ChatGPT</Button>
+                  <Button disabled={!auth?.subscription_ok} onClick={() => { close(); setUi({ view: 'chats' }); client.send({ type: 'chat.send', chat_id: null, provider: 'claude', text: TEST_PROMPT }) }}>Test Claude</Button>
+                  <Button disabled={!codex?.subscription_ok} className="!border-gpt/50 !text-gpt" onClick={() => { close(); setUi({ view: 'chats' }); client.send({ type: 'chat.send', chat_id: null, provider: 'chatgpt', text: TEST_PROMPT }) }}>Test ChatGPT</Button>
                 </div>
               </Row>
               <Row title="Plan usage" hint="See how much of your Claude plan you have used.">

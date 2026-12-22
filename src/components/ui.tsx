@@ -3,8 +3,11 @@ import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react'
 
 export const cx = (...c: Array<string | false | null | undefined>): string => c.filter(Boolean).join(' ')
 
+/** A text field, as used in every form. */
+export const input = 'selectable mt-1 h-10 w-full rounded-xl border border-line bg-card px-3 text-[14px] font-normal outline-none focus:border-accent'
+
 /** The DZA Vector mark "Heading": a V whose right arm is an arrow. `provider` tints the tile with that AI's colour. */
-export function VectorMark({ size = 24, className = '', provider }: { size?: number; className?: string; provider?: 'claude' | 'chatgpt' }) {
+export function VectorMark({ size = 24, className = '', provider }: { size?: number; className?: string; provider?: 'claude' | 'chatgpt' | 'other' }) {
   const [tile, line] = provider === 'chatgpt' ? ['var(--c-gpt)', 'var(--c-gpt-fg)'] : provider === 'claude' ? ['var(--c-claude)', 'var(--c-claude-fg)'] : ['var(--c-accent)', 'var(--c-accent-fg)']
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" className={cx('shrink-0', className)} role="img" aria-label="DZA Vector">

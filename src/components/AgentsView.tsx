@@ -2,7 +2,7 @@ import { Bell, Bot, Bug, Clock, Cloud, Globe, Laptop, MessageSquare, OctagonX, P
 import { useEffect, useRef, useState } from 'react'
 import { client } from '../lib/backend'
 import { agentApi, localCopyId, useAllAgents } from '../lib/agentApi'
-import { PROVIDERS } from '../lib/providers'
+import { agentName, dotColor } from '../lib/providers'
 import { useStore } from '../store'
 import type { AgentInfo, AgentLogEntry } from '../types'
 import { Button, IconButton, VectorMark, Toggle, cx } from './ui'
@@ -35,8 +35,8 @@ export function nextText(a: AgentInfo): string {
   return a.mode === 'standby' ? 'Wakes when you message it' : a.mode === 'once' ? 'Runs once' : ''
 }
 
-export function AiBadge({ provider }: { provider: AgentInfo['provider'] }) {
-  return <span className={cx('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium', provider === 'chatgpt' ? 'bg-gpt/15 text-gpt' : 'bg-claude/15 text-claude')}><span className={cx('h-1.5 w-1.5 rounded-full', provider === 'chatgpt' ? 'bg-gpt' : 'bg-claude')} />{PROVIDERS[provider].name}</span>
+export function AiBadge({ a }: { a: AgentInfo }) {
+  return <span className={cx('inline-flex min-w-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium', a.provider === 'other' ? 'bg-accent/15 text-accent' : a.provider === 'chatgpt' ? 'bg-gpt/15 text-gpt' : 'bg-claude/15 text-claude')}><span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', dotColor(a.provider))} /><span className="truncate">{agentName(a.provider, a.model_ref?.name ?? 'Other model')}</span></span>
 }
 
 const dot = (tone: ReturnType<typeof agentStatus>['tone']) => ({ accent: 'bg-accent pulse-ring', warn: 'bg-warn', danger: 'bg-danger', muted: 'bg-line', ok: 'bg-ok' }[tone])
@@ -57,7 +57,7 @@ function AgentCard({ a }: { a: AgentInfo }) {
       <button className="no-drag flex w-full items-start gap-3 text-left" onClick={() => setUi({ agentId: a.id })} aria-label={`Open ${a.name}`}>
         <VectorMark size={34} provider={a.provider} />
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2"><span className="truncate text-[15px] font-semibold">{a.name}</span><AiBadge provider={a.provider} /></span>
+          <span className="flex items-center gap-2"><span className="truncate text-[15px] font-semibold">{a.name}</span><AiBadge a={a} /></span>
           <span className={cx('mt-0.5 flex items-center gap-1.5 text-[12.5px]', toneText(st.tone))}><span className={cx('h-2 w-2 shrink-0 rounded-full', dot(st.tone))} />{st.label}</span>
           <span className="mt-1 line-clamp-2 block text-[12.5px] text-muted">{a.role}</span>
         </span>
@@ -171,7 +171,7 @@ function Detail({ a }: { a: AgentInfo }) {
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <VectorMark size={40} provider={a.provider} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2"><h1 className="truncate font-serif text-[24px] font-medium leading-tight">{a.name}</h1><AiBadge provider={a.provider} /></div>
+          <div className="flex items-center gap-2"><h1 className="truncate font-serif text-[24px] font-medium leading-tight">{a.name}</h1><AiBadge a={a} /></div>
           <div className={cx('flex items-center gap-1.5 text-[13px]', toneText(st.tone))}><span className={cx('h-2 w-2 rounded-full', dot(st.tone))} />{st.label}<span className="text-muted">· {nextText(a) || 'off'} · last run {ago(a.last_run)}</span></div>
           {acct && <div className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-muted"><Cloud size={13} /> Account agent — runs on <b className="text-ink">{acct.mine ? 'this computer' : acct.host_name}</b>{!acct.mine && !acct.host_online && <span className="text-warn">· that computer is offline, so it can’t work or answer right now</span>}</div>}
           {acct?.warning && <div className="mt-1 rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12.5px] text-warn" data-testid="agent-warning">The last change was <b>not applied</b> on {acct.mine ? 'this computer' : acct.host_name}: {acct.warning}. It keeps working as you last approved it. Open the account menu to approve that computer, or edit the agent again from a computer you approved.</div>}

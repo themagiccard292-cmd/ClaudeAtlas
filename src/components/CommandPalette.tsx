@@ -6,6 +6,8 @@ import { ACCENTS, PALETTES } from '../lib/theme'
 import { agentName, useProvider } from '../lib/providers'
 import { useStore } from '../store'
 import type { Settings } from '../types'
+import { openChat, useVector } from '../lib/vector'
+import { createNew, sectionName } from './Sidebar'
 import { cx } from './ui'
 
 interface Cmd {
@@ -22,6 +24,7 @@ export function CommandPalette() {
   const setUi = useStore((s) => s.setUi)
   const settings = useStore((s) => s.settings)
   const chats = useStore((s) => s.chats)
+  const vectorChats = useVector((s) => s.chats)
   const workflows = useStore((s) => s.workflows)
   const agentState = useStore((s) => s.agentState)
   const provider = useProvider()
@@ -37,17 +40,21 @@ export function CommandPalette() {
     const tab = (id: string, label: string): Cmd => ({ id: `tab-${id}`, group: 'Go to', label: `Settings: ${label}`, run: () => setUi({ settingsOpen: true, settingsTab: id }) })
     const out: Cmd[] = [
       { id: 'use-claude', group: 'AI', label: 'Use Claude for the next message', disabled: busyNow, run: () => { useStore.getState().setUi({ composeProvider: 'claude' }); set({ provider: 'claude' }) } },
+      { id: 'use-other', group: 'AI', label: 'Use another model for the next message', disabled: busyNow, run: () => { useStore.getState().setUi({ composeProvider: 'other', view: 'chats' }); set({ provider: 'other' }) } },
       { id: 'use-chatgpt', group: 'AI', label: 'Use ChatGPT for the next message', disabled: busyNow, run: () => { useStore.getState().setUi({ composeProvider: 'chatgpt' }); set({ provider: 'chatgpt' }) } },
-      { id: 'go-agents', group: 'Go to', label: 'Agents', run: () => setUi({ view: 'agents' }) },
+      ...(['chat', 'agents', 'chats', 'local', 'api'] as const).map((v): Cmd => ({ id: `go-${v}`, group: 'Go to', label: sectionName(v), run: () => setUi({ view: v }) })),
+      { id: 'add-provider', group: 'Models', label: 'Add an API provider', run: () => { setUi({ view: 'api' }); createNew('api') } },
+      { id: 'find-model', group: 'Models', label: 'Find a model to run on this computer', run: () => { setUi({ view: 'local' }); createNew('local') } },
       { id: 'go-chats', group: 'Go to', label: 'Chats', run: () => setUi({ view: 'chats' }) },
       { id: 'new-agent', group: 'Agents', label: 'New agent', run: () => setUi({ view: 'agents', agentDraft: {} }) },
       { id: 'account', group: 'Go to', label: 'DZA account & linked computers', run: () => setUi({ accountOpen: true }) },
       { id: 'computers', group: 'Agents', label: 'Computers', run: () => setUi({ view: 'agents', computersOpen: true }) },
       { id: 'stop-agents', group: 'Agents', label: 'Stop all agents', run: () => client.send({ type: 'agents.stop_all' }) },
-      { id: 'new', group: 'Chat', label: 'New chat', hint: 'Ctrl+N', run: () => useStore.getState().newChat() },
+      { id: 'new', group: 'Chat', label: 'New chat in AI Chat', run: () => { setUi({ view: 'chat' }); createNew('chat') } },
+      { id: 'new-os', group: 'Chat', label: 'New chat in OS Agent', run: () => { setUi({ view: 'chats' }); createNew('chats') } },
       { id: 'stop', group: 'AI', label: `Stop ${agentName(provider)}`, hint: 'Esc Esc', disabled: !busy, run: () => client.send({ type: 'agent.stop' }) },
       { id: 'sidebar', group: 'View', label: 'Toggle sidebar', hint: 'Ctrl+B', run: () => setUi({ sidebarOpen: !useStore.getState().ui.sidebarOpen }) },
-      { id: 'search', group: 'Chat', label: 'Search chats', hint: 'Ctrl+K', run: () => { setUi({ sidebarOpen: true }); setTimeout(() => document.getElementById('chat-search')?.focus(), 80) } },
+      { id: 'search', group: 'Chat', label: 'Search chats', hint: 'Ctrl+K', run: () => { setUi({ sidebarOpen: true, view: useStore.getState().ui.view === 'chats' ? 'chats' : 'chat' }); setTimeout(() => document.getElementById('chat-search')?.focus(), 80) } },
       { id: 'new-workflow', group: 'Workflows', label: 'New workflow', run: () => setUi({ workflowDraft: { name: '', prompt: '' } }) },
       tab('general', 'General'), tab('appearance', 'Appearance'), tab('account', 'Accounts'), tab('safety', 'Safety & control'), tab('voice', 'Voice'), tab('about', 'About'),
       { id: 'privacy', group: 'Go to', label: 'Privacy Policy', run: () => setUi({ legal: 'privacy' }) },
@@ -68,12 +75,13 @@ export function CommandPalette() {
       { id: 'glow', group: 'AI', label: `${settings.screen_glow ? 'Turn off' : 'Turn on'} screen glow`, run: () => set({ screen_glow: !settings.screen_glow }) },
       { id: 'notif', group: 'AI', label: `${settings.notifications ? 'Turn off' : 'Turn on'} desktop notifications`, run: () => set({ notifications: !settings.notifications }) },
       { id: 'speak', group: 'Voice', label: `${settings.speak_responses ? 'Stop' : 'Start'} speaking replies`, run: () => set({ speak_responses: !settings.speak_responses }) },
-      ...workflows.map((w): Cmd => ({ id: `wf-${w.id}`, group: 'Workflows', label: `Run workflow: ${w.name}`, disabled: busy, run: () => client.send({ type: 'workflows.run', id: w.id }) })),
+      ...workflows.map((w): Cmd => ({ id: `wf-${w.id}`, group: 'Workflows', label: `Run workflow: ${w.name}`, disabled: busy, run: () => { setUi({ view: 'chats' }); client.send({ type: 'workflows.run', id: w.id }) } })),
       ...workflows.map((w): Cmd => ({ id: `wfs-${w.id}`, group: 'Workflows', label: `Schedule workflow: ${w.name}`, run: () => setUi({ scheduleFor: w.id }) })),
-      ...chats.slice(0, 30).map((c): Cmd => ({ id: `chat-${c.id}`, group: 'Chats', label: `Open chat: ${c.title}`, run: () => client.send({ type: 'chat.load', id: c.id }) })),
+      ...chats.slice(0, 30).map((c): Cmd => ({ id: `chat-${c.id}`, group: 'OS Agent', label: `Open chat: ${c.title}`, run: () => { setUi({ view: 'chats' }); client.send({ type: 'chat.load', id: c.id }) } })),
+      ...vectorChats.slice(0, 30).map((c): Cmd => ({ id: `vchat-${c.id}`, group: 'AI Chat', label: `Open chat: ${c.title}`, run: () => { setUi({ view: 'chat' }); void openChat(c.id) } })),
     ]
     return out
-  }, [settings, chats, workflows, agentState, setUi])
+  }, [settings, chats, vectorChats, workflows, agentState, setUi])
 
   const shown = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)

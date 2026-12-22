@@ -1,4 +1,9 @@
-export type Provider = 'claude' | 'chatgpt'
+/** 'other' = a model from API Providers or Local Models; which one is in `other_model` / `model_ref`. */
+export type Provider = 'claude' | 'chatgpt' | 'other'
+/** The two that work through their own app and a subscription. */
+export type Subscription = Exclude<Provider, 'other'>
+/** Also carries the name, so it can be shown on computers that don't have the model. */
+export interface OtherModel { providerId: string; modelId: string; name: string }
 export type Role = 'user' | 'assistant' | 'action' | 'system'
 export type ActionKind = 'mouse' | 'keyboard' | 'terminal' | 'screen' | 'uia' | 'web' | 'approval' | 'other'
 
@@ -10,6 +15,7 @@ export interface Item {
   streaming?: boolean
   level?: 'info' | 'error'
   provider?: Provider
+  model?: string // the model's name, when provider is 'other'
   // action items
   tool?: string
   summary?: string
@@ -29,6 +35,7 @@ export interface ChatMeta {
   updated: number
   created: number
   provider?: Provider
+  model?: string // the model's name, when provider is 'other'
 }
 export interface ContextInfo {
   used: number
@@ -114,6 +121,7 @@ export interface SavedTheme extends Pick<Settings, 'theme' | 'accent' | 'density
 export interface Settings {
   theme: 'light' | 'dark' | 'system'
   provider: Provider
+  other_model: OtherModel | null
   codex_path: string
   chatgpt_model: string
   chatgpt_effort: '' | 'low' | 'medium' | 'high'
@@ -203,6 +211,7 @@ export interface AgentInfo {
   name: string
   role: string
   provider: Provider
+  model_ref?: OtherModel | null
   mode: 'schedule' | 'standby' | 'once'
   interval_min: number
   enabled: boolean

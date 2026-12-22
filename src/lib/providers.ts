@@ -1,7 +1,7 @@
 import { useStore } from '../store'
-import type { Provider } from '../types'
+import type { Provider, Subscription } from '../types'
 
-export const PROVIDERS: Record<Provider, { name: string; product: string; plan: string; tone: 'claude' | 'gpt' }> = {
+export const PROVIDERS: Record<Subscription, { name: string; product: string; plan: string; tone: 'claude' | 'gpt' }> = {
   claude: { name: 'Claude', product: 'Claude Code', plan: 'Claude Pro', tone: 'claude' },
   chatgpt: { name: 'ChatGPT', product: 'Codex', plan: 'ChatGPT plan', tone: 'gpt' },
 }
@@ -9,7 +9,10 @@ export const PROVIDERS: Record<Provider, { name: string; product: string; plan: 
 export const CHATGPT_BLUE = '#2F6FEB'
 export const CHATGPT_GLOW = '#3B8BFF'
 
-export const agentName = (p: Provider | null | undefined): string => PROVIDERS[p ?? 'claude'].name
+/** `model`: the name of the model, for 'other'. */
+export const agentName = (p: Provider | null | undefined, model?: string): string => (p === 'other' ? model || useStore.getState().settings.other_model?.name || 'The model' : PROVIDERS[p ?? 'claude'].name)
+/** The colour that stands for an AI: Claude's terracotta, ChatGPT's blue, the app's own accent for every other model. */
+export const dotColor = (p: Provider | null | undefined): string => (p === 'other' ? 'bg-accent' : p === 'chatgpt' ? 'bg-gpt' : 'bg-claude')
 
 /** The AI the UI is "about" right now: the one running, else the one chosen for the next message, else the open chat's, else the default. */
 export function useProvider(): Provider {

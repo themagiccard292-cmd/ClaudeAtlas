@@ -112,3 +112,12 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
   box-shadow: inset 0 0 calc(26px * var(--glow-w, 1)) calc(5px * var(--glow-w, 1)) var(--glow-in1, rgba(255, 122, 51, .85)), inset 0 0 calc(70px * var(--glow-w, 1)) calc(12px * var(--glow-w, 1)) var(--glow-in2, rgba(255, 106, 30, .4));
   animation: glow-pulse 2.6s ease-in-out infinite; transition: opacity .4s; }
 @keyframes glow-pulse { 0%, 100% { filter: brightness(.85) } 50% { filter: brightness(1.25) } }
+
+/* Code colours in AI Chat: built from the theme's own colours, so they follow Customize. */
+.md .hljs-comment, .md .hljs-quote { color: var(--c-muted); font-style: italic; }
+.md .hljs-keyword, .md .hljs-selector-tag, .md .hljs-literal, .md .hljs-section, .md .hljs-doctag { color: color-mix(in srgb, var(--c-gpt) 82%, var(--c-ink)); }
+.md .hljs-string, .md .hljs-regexp, .md .hljs-addition, .md .hljs-attribute { color: color-mix(in srgb, var(--c-ok) 82%, var(--c-ink)); }
+.md .hljs-number, .md .hljs-symbol, .md .hljs-bullet, .md .hljs-variable, .md .hljs-template-variable { color: color-mix(in srgb, var(--c-warn) 82%, var(--c-ink)); }
+.md .hljs-title, .md .hljs-name, .md .hljs-type, .md .hljs-built_in, .md .hljs-attr, .md .hljs-meta, .md .hljs-selector-class { color: color-mix(in srgb, var(--c-claude) 80%, var(--c-ink)); }
+.md .hljs-deletion { color: var(--c-danger); }
+.md .hljs-strong { font-weight: 600; } .md .hljs-emphasis { font-style: italic; }

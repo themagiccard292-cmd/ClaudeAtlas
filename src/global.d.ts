@@ -39,6 +39,10 @@ declare global {
       appInfo(): Promise<{ version: string; dataDir: string; packaged: boolean }>
       sendVoiceLevel(level: number, mode: string): void
       onVoiceLevel(cb: (v: { level: number; mode: string }) => void): Unsub
+      vector(op: string, arg?: unknown): Promise<{ value?: unknown; error?: string }>
+      onVectorChat(cb: (e: import('../electron/vector/types').VectorChatEvent) => void): Unsub
+      onVectorLocal(cb: (e: import('../electron/vector/types').LocalModelEvent) => void): Unsub
+      filePath(file: File): string
       onPttToggle(cb: () => void): Unsub
     }
   }

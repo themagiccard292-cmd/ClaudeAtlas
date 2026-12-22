@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { client } from '../lib/backend'
 import { PROVIDERS } from '../lib/providers'
 import { useStore } from '../store'
-import type { Provider } from '../types'
+import type { Subscription } from '../types'
 import { Badge, Button, VectorMark, cx } from './ui'
 
 function CopyBox({ text }: { text: string }) {
@@ -18,7 +18,7 @@ function CopyBox({ text }: { text: string }) {
   )
 }
 
-const COPY: Record<Provider, { install: string; signIn: string; installing: string; how: string; installNote: string; blurb: string }> = {
+const COPY: Record<Subscription, { install: string; signIn: string; installing: string; how: string; installNote: string; blurb: string }> = {
   claude: {
     install: 'Install Claude Code', signIn: 'Sign in with Claude Pro', installing: 'Installing Claude Code…',
     how: 'You’ll finish signing in on claude.ai in your browser.', installNote: 'Runs Anthropic’s official installer (no Node.js or Python needed). Takes about a minute.',
@@ -32,7 +32,7 @@ const COPY: Record<Provider, { install: string; signIn: string; installing: stri
 }
 
 /** One AI account: install → sign in → connected. Shared by the first-run screen and Settings → Accounts. */
-export function ProviderCard({ which, settings = false }: { which: Provider; settings?: boolean }) {
+export function ProviderCard({ which, settings = false }: { which: Subscription; settings?: boolean }) {
   const meta = PROVIDERS[which]
   const copy = COPY[which]
   const status = useStore((s) => (which === 'chatgpt' ? s.codex : s.auth))

@@ -1,20 +1,23 @@
-import { AudioLines, Bot, Cloud, Clock, Download, MessageSquarePlus, Play, Plus, Search, Settings as Cog, Trash2, Volume2, Zap } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { AudioLines, Bot, Cloud, Clock, Download, HardDrive, LoaderCircle, MessageSquarePlus, MessagesSquare, MonitorCog, Palette, Play, Plug, Plus, Search, Settings as Cog, Trash2, Volume2, Zap } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { client } from '../lib/backend'
 import { voice } from '../lib/voice'
-import { useStore } from '../store'
-import type { ChatMeta } from '../types'
+import { useStore, type View } from '../store'
+import type { Subscription } from '../types'
+import { BRAND } from '../lib/changelog'
+import { attempt, bytes, call, openChat, refreshChats, useVector } from '../lib/vector'
+import { confirmThen } from './Confirm'
 import { describeSchedule, missedLabel } from './ScheduleDialog'
-import { PROVIDERS, useProvider } from '../lib/providers'
+import { PROVIDERS, agentName, dotColor, useProvider } from '../lib/providers'
 import { agentStatus } from './AgentsView'
 import { useAllAgents } from '../lib/agentApi'
-import { Badge, Button, IconButton, Modal, Toggle, cx } from './ui'
+import { Badge, Button, IconButton, Modal, Toggle, VectorMark, cx } from './ui'
 
-function group(chats: ChatMeta[]): Array<[string, ChatMeta[]]> {
+function group<T extends { updated: number }>(chats: T[]): Array<[string, T[]]> {
   const now = new Date()
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000
-  const buckets: Record<string, ChatMeta[]> = { Today: [], Yesterday: [], 'Previous 7 days': [], Older: [] }
+  const buckets: Record<string, T[]> = { Today: [], Yesterday: [], 'Previous 7 days': [], Older: [] }
   for (const c of chats) {
     const age = start - c.updated
     if (age < 0) buckets.Today.push(c)
@@ -63,14 +66,12 @@ export function Sidebar() {
   const { chats, workflows, schedules, activeChatId, auth, settings, conn, agentState } = useStore(useShallow((s) => ({ chats: s.chats, workflows: s.workflows, schedules: s.schedules, activeChatId: s.activeChatId, auth: s.auth, settings: s.settings, conn: s.conn, agentState: s.agentState })))
   const setUi = useStore((s) => s.setUi)
   const [query, setQuery] = useState('')
-  const [renaming, setRenaming] = useState<string | null>(null)
   const update = useStore((s) => s.update)
-  const filtered = useMemo(() => chats.filter((c) => c.title.toLowerCase().includes(query.trim().toLowerCase())), [chats, query])
-  const grouped = useMemo(() => group(filtered), [filtered])
   const busy = agentState !== 'idle'
   const view = useStore((s) => s.ui.view)
-  const provider = useProvider()
+  const current = useProvider()
   const codex = useStore((s) => s.codex)
+  const provider: Subscription = current === 'chatgpt' || (current === 'other' && !auth?.subscription_ok && !!codex?.subscription_ok) ? 'chatgpt' : 'claude' // the account shown at the bottom
   const acct = provider === 'chatgpt' ? codex : auth
   const initial = (acct?.email || PROVIDERS[provider].name)[0].toUpperCase()
   const signedIn = useStore((s) => !!s.account?.signed_in)
@@ -79,22 +80,13 @@ export function Sidebar() {
   return (
     <aside className="flex h-full w-(--sidebar-w) shrink-0 flex-col border-r border-line bg-soft">
       <div className="drag h-10 shrink-0" />
-      <ModeSwitch />
+      <div className="drag flex items-center gap-2.5 px-5 pb-3"><VectorMark size={24} /><span className="truncate font-serif text-[18px] font-medium tracking-tight">{BRAND}</span></div>
+      <Nav />
+      <div className="mx-6 mb-2 border-t border-line" />
       <div className="px-3 pb-2">
-        {view === 'agents' ? (
-          <button onClick={() => setUi({ agentDraft: {}, agentId: null })} className="no-drag flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[14px] font-medium text-accent transition-colors hover:bg-hover">
-            <Plus size={18} /> New agent
-          </button>
-        ) : (
-          <button
-            onClick={() => {
-              useStore.getState().newChat()
-            }}
-            className="no-drag flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[14px] font-medium text-accent transition-colors hover:bg-hover"
-          >
-            <MessageSquarePlus size={18} /> New chat
-          </button>
-        )}
+        <button onClick={() => createNew()} className="no-drag flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[14px] font-medium text-accent transition-colors hover:bg-hover">
+          {view === 'chats' || view === 'chat' ? <MessageSquarePlus size={18} /> : <Plus size={18} />} {NEW[view]}
+        </button>
       </div>
 
       {(update.state === 'ready' || update.state === 'downloading') && (
@@ -108,7 +100,7 @@ export function Sidebar() {
           )}
         </div>
       )}
-      {view === 'agents' ? <AgentSideList /> : (
+      {view === 'agents' ? <AgentSideList /> : view === 'chat' ? <VectorHistory /> : view === 'api' ? <ProviderList /> : view === 'local' ? <LocalList /> : (
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         <div className="mb-1 mt-2 flex items-center justify-between px-3">
           <span className="text-[11.5px] font-semibold uppercase tracking-wide text-muted">Workflows</span>
@@ -148,41 +140,13 @@ export function Sidebar() {
           )
         })}
 
-        <div className="mb-1 mt-5 px-3 text-[11.5px] font-semibold uppercase tracking-wide text-muted">Recents</div>
-        {chats.length > 3 && (
-          <label className="mx-1 mb-2 flex items-center gap-2 rounded-xl border border-line bg-card px-2.5 py-1.5 text-[13px]">
-            <Search size={14} className="text-muted" />
-            <input id="chat-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search chats (Ctrl+K)" aria-label="Search chats" className="selectable min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted" />
-          </label>
-        )}
-        {grouped.length === 0 && <p className="px-3 py-1 text-[12.5px] text-muted">Your conversations will appear here.</p>}
-        {grouped.map(([label, list]) => (
-          <div key={label} className="mb-2">
-            <div className="px-3 py-1 text-[11.5px] text-muted">{label}</div>
-            {list.map((c) => (
-              <div key={c.id} className={cx('group flex items-center rounded-xl pr-1.5 hover:bg-hover', c.id === activeChatId && 'bg-hover')}>
-                {renaming === c.id ? (
-                  <input autoFocus defaultValue={c.title} aria-label="Rename chat" onBlur={() => setRenaming(null)} onKeyDown={(e) => {
-                    if (e.key === 'Escape') setRenaming(null)
-                    if (e.key === 'Enter') { client.send({ type: 'chat.rename', id: c.id, title: (e.target as HTMLInputElement).value }); setRenaming(null) }
-                  }} className="selectable mx-1 my-0.5 min-w-0 flex-1 rounded-lg border border-accent bg-card px-2 py-1 text-[13.5px] outline-none" />
-                ) : (
-                  <button onClick={() => client.send({ type: 'chat.load', id: c.id })} onDoubleClick={() => setRenaming(c.id)} className="flex min-w-0 flex-1 items-center gap-2 truncate px-3 py-1.5 text-left text-[13.5px]" title={`${c.title} — ${PROVIDERS[c.provider ?? 'claude'].name} (double-click to rename)`}>
-                    <span aria-label={PROVIDERS[c.provider ?? 'claude'].name} className={cx('h-2 w-2 shrink-0 rounded-full', c.provider === 'chatgpt' ? 'bg-gpt' : 'bg-claude')} />
-                    <span className="truncate">{c.title}</span>
-                  </button>
-                )}
-                <IconButton label="Delete chat" className="h-6 w-6 opacity-0 group-hover:opacity-100" onClick={() => client.send({ type: 'chat.delete', id: c.id })}>
-                  <Trash2 size={13} />
-                </IconButton>
-              </div>
-            ))}
-          </div>
-        ))}
+        <History className="mt-5" list={chats} active={activeChatId} empty="Your conversations will appear here." query={query} onQuery={setQuery} search={chats.length > 3}
+          hint={(c) => agentName(c.provider, c.model)} dot={(c) => dotColor(c.provider)}
+          onOpen={(id) => client.send({ type: 'chat.load', id })} onRename={(id, title) => client.send({ type: 'chat.rename', id, title })} onDelete={(id) => client.send({ type: 'chat.delete', id })} />
       </div>
       )}
 
-      <div className="space-y-1 border-t border-line px-3 py-2.5">
+      {settings.look.voice_controls && <div className="space-y-1 border-t border-line px-3 py-2.5">
         <div className="px-2 pb-0.5 text-[11.5px] font-semibold uppercase tracking-wide text-muted">Voice</div>
         <label className="flex items-center gap-2.5 px-2 py-1 text-[13px]">
           <AudioLines size={15} className="text-muted" />
@@ -194,7 +158,7 @@ export function Sidebar() {
           <span className="flex-1">Speak replies</span>
           <Toggle label="Speak replies" checked={settings.speak_responses} onChange={(v) => patch({ speak_responses: v })} />
         </label>
-      </div>
+      </div>}
 
       <div className="flex items-center gap-1.5 border-t border-line p-3">
         <button onClick={() => setUi({ settingsOpen: true, settingsTab: 'account' })} className="no-drag flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 text-left transition-colors hover:bg-hover" title="Account & usage">
@@ -203,10 +167,13 @@ export function Sidebar() {
             <span className={cx('absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-soft', conn === 'open' ? 'bg-ok' : 'bg-warn')} />
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-[13px] font-medium">{acct?.email || `${PROVIDERS[provider].name} account`}</span>
-            <Badge tone="accent" className="mt-0.5">{PROVIDERS[provider].name} {acct?.plan || 'subscription'}</Badge>
+            <span className="block truncate text-[13px] font-medium">{acct?.email || (acct?.subscription_ok ? `${PROVIDERS[provider].name} account` : 'Accounts')}</span>
+            <Badge tone="accent" className="mt-0.5">{acct?.subscription_ok ? `${PROVIDERS[provider].name} ${acct.plan || 'subscription'}` : 'Not connected'}</Badge>
           </span>
         </button>
+        <IconButton label="Customize the look" onClick={() => setUi({ customize: true })}>
+          <Palette size={18} />
+        </IconButton>
         <IconButton label="DZA account & linked computers" onClick={() => setUi({ accountOpen: true })}>
           <Cloud size={18} className={signedIn ? 'text-accent' : undefined} />
         </IconButton>
@@ -218,21 +185,125 @@ export function Sidebar() {
   )
 }
 
-/** Chats | Agents */
-function ModeSwitch() {
+const SECTIONS: Array<{ id: View; label: string; icon: typeof Bot }> = [
+  { id: 'chat', label: 'AI Chat', icon: MessagesSquare }, { id: 'agents', label: 'Agents', icon: Bot }, { id: 'chats', label: 'OS Agent', icon: MonitorCog }, { id: 'local', label: 'Local Models', icon: HardDrive }, { id: 'api', label: 'API Providers', icon: Plug },
+]
+export const sectionName = (v: View): string => SECTIONS.find((s) => s.id === v)?.label ?? ''
+const NEW: Record<View, string> = { chat: 'New chat', agents: 'New agent', chats: 'New chat', local: 'Add model', api: 'Add provider' }
+
+/** The accent button under the sections, and Ctrl+N. */
+export function createNew(view: View = useStore.getState().ui.view): void {
+  const st = useStore.getState()
+  if (view === 'chat') void openChat(null)
+  else if (view === 'agents') st.setUi({ agentDraft: {}, agentId: null })
+  else if (view === 'local') useVector.setState({ localTab: 'find' })
+  else if (view === 'api') useVector.setState({ dialog: { kind: 'provider' } })
+  else st.newChat()
+}
+
+function Nav() {
   const view = useStore((s) => s.ui.view)
   const working = useStore((s) => s.agents.filter((a) => a.running && !a.cloud_id).length + s.accountAgents.filter((a) => a.running).length)
+  const busy = useStore((s) => s.agentState !== 'idle')
+  const writing = useVector((s) => s.running.length > 0)
+  const getting = useVector((s) => Object.keys(s.jobs).length > 0)
   const setUi = useStore((s) => s.setUi)
+  const dot = (id: View) => (id === 'chats' && busy) || (id === 'chat' && writing) || (id === 'local' && getting)
   return (
-    <div role="tablist" aria-label="Section" className="no-drag mx-3 mb-2 flex rounded-xl bg-hover p-0.5">
-      <button role="tab" aria-selected={view === 'chats'} onClick={() => setUi({ view: 'chats' })} className={cx('flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[calc(10px*var(--round))] text-[13px] font-medium transition-colors', view === 'chats' ? 'bg-card shadow-sm' : 'text-muted hover:text-ink')}>
-        <MessageSquarePlus size={14} /> Chats
-      </button>
-      <button role="tab" aria-selected={view === 'agents'} onClick={() => setUi({ view: 'agents' })} className={cx('flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[calc(10px*var(--round))] text-[13px] font-medium transition-colors', view === 'agents' ? 'bg-card shadow-sm' : 'text-muted hover:text-ink')}>
-        <Bot size={14} /> Agents{working > 0 && <span className="rounded-full bg-accent px-1.5 text-[10.5px] leading-4 text-accent-fg">{working}</span>}
-      </button>
+    <nav aria-label="Sections" className="no-drag space-y-0.5 px-3 pb-3">
+      {SECTIONS.map(({ id, label, icon: Icon }) => (
+        <button key={id} aria-current={view === id ? 'page' : undefined} onClick={() => setUi({ view: id })} className={cx('flex h-9 w-full items-center gap-2.5 rounded-xl px-3 text-[14px] transition-colors', view === id ? 'bg-card font-medium shadow-sm' : 'text-muted hover:bg-hover hover:text-ink')}>
+          <Icon size={17} className="shrink-0" /><span className="truncate">{label}</span>
+          {id === 'agents' && working > 0 && <span className="ml-auto rounded-full bg-accent px-1.5 text-[10.5px] leading-4 text-accent-fg">{working}</span>}
+          {dot(id) && <LoaderCircle size={13} className="spin ml-auto text-muted" aria-label="Working" />}
+        </button>
+      ))}
+    </nav>
+  )
+}
+
+/** Chats by date: click to open, double-click to rename. */
+function History<T extends { id: string; title: string; updated: number }>({ list, active, empty, query, onQuery, search, hint, dot, onOpen, onRename, onDelete, className }: {
+  list: T[]; active: string | null; empty: string; query: string; onQuery: (q: string) => void; search: boolean; hint?: (c: T) => string; dot: (c: T) => string; onOpen: (id: string) => void; onRename: (id: string, title: string) => void; onDelete: (id: string) => void; className?: string
+}) {
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const grouped = useMemo(() => group(list.filter((c) => !hint || c.title.toLowerCase().includes(query.trim().toLowerCase()))), [list, query]) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <div className={cx('mb-1 px-3 text-[11.5px] font-semibold uppercase tracking-wide text-muted', className)}>Recents</div>
+      {(search || query) && (
+        <label className="mx-1 mb-2 flex items-center gap-2 rounded-xl border border-line bg-card px-2.5 py-1.5 text-[13px]">
+          <Search size={14} className="text-muted" />
+          <input id="chat-search" value={query} onChange={(e) => onQuery(e.target.value)} placeholder="Search chats (Ctrl+K)" aria-label="Search chats" className="selectable min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted" />
+        </label>
+      )}
+      {grouped.length === 0 && <p className="px-3 py-1 text-[12.5px] text-muted">{query ? 'Nothing found.' : empty}</p>}
+      {grouped.map(([label, chats]) => (
+        <div key={label} className="mb-2">
+          <div className="px-3 py-1 text-[11.5px] text-muted">{label}</div>
+          {chats.map((c) => (
+            <div key={c.id} className={cx('group flex items-center rounded-xl pr-1.5 hover:bg-hover', c.id === active && 'bg-hover')}>
+              {renaming === c.id ? (
+                <input autoFocus defaultValue={c.title} aria-label="Rename chat" onBlur={() => setRenaming(null)} onKeyDown={(e) => {
+                  if (e.key === 'Escape') setRenaming(null)
+                  if (e.key === 'Enter') { onRename(c.id, (e.target as HTMLInputElement).value); setRenaming(null) }
+                }} className="selectable mx-1 my-0.5 min-w-0 flex-1 rounded-lg border border-accent bg-card px-2 py-1 text-[13.5px] outline-none" />
+              ) : (
+                <button onClick={() => onOpen(c.id)} onDoubleClick={() => setRenaming(c.id)} className="flex min-w-0 flex-1 items-center gap-2 truncate px-3 py-1.5 text-left text-[13.5px]" title={`${c.title}${hint ? ` — ${hint(c)}` : ''} (double-click to rename)`}>
+                  {dot(c) && <span aria-label={hint?.(c)} className={cx('h-2 w-2 shrink-0 rounded-full', dot(c))} />}
+                  <span className="truncate">{c.title}</span>
+                </button>
+              )}
+              <IconButton label="Delete chat" className="h-6 w-6 opacity-0 focus-visible:opacity-100 group-hover:opacity-100" onClick={() => onDelete(c.id)}>
+                <Trash2 size={13} />
+              </IconButton>
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
+  )
+}
+
+/** AI Chat: the search also looks inside the messages. */
+function VectorHistory() {
+  const chats = useVector((s) => s.chats)
+  const active = useVector((s) => s.chat?.id ?? null)
+  const running = useVector((s) => s.running)
+  const query = useVector((s) => s.query)
+  const list = useMemo(() => chats.map((c) => ({ ...c, updated: c.updated / 1000 })), [chats])
+  useEffect(() => { const t = setTimeout(() => void refreshChats().catch(() => undefined), query ? 200 : 0); return () => clearTimeout(t) }, [query])
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <History className="mt-2" list={list} active={active} empty="Your chats will appear here." query={query} onQuery={(q) => useVector.setState({ query: q })} search={chats.length > 3} dot={(c) => (running.includes(c.id) ? 'bg-accent pulse-ring' : '')} onOpen={(id) => void openChat(id)}
+        onRename={(id, title) => void attempt(call('chat.rename', { id, title }).then(refreshChats)).then(() => { if (useVector.getState().chat?.id === id) void openChat(id) })}
+        onDelete={(id) => confirmThen({ title: 'Delete this chat?', text: 'The chat, its attachments and its earlier versions are erased from this computer.', action: 'Delete', run: () => void attempt(call('chat.delete', id).then(refreshChats)).then(() => { if (useVector.getState().chat?.id === id) void openChat(null) }) })} />
     </div>
   )
+}
+
+function SideList({ title, empty, rows }: { title: string; empty: string; rows: Array<{ id: string; name: string; detail: string; dot: string; on: boolean; open: () => void }> }) {
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <div className="mb-1 mt-2 px-3 text-[11.5px] font-semibold uppercase tracking-wide text-muted">{title}</div>
+      {rows.length === 0 && <p className="px-3 py-1 text-[12.5px] text-muted">{empty}</p>}
+      {rows.map((r) => (
+        <button key={r.id} onClick={r.open} className={cx('no-drag flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-hover', r.on && 'bg-hover')} title={r.name}>
+          <span className={cx('h-2 w-2 shrink-0 rounded-full', r.dot)} />
+          <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px]">{r.name}</span><span className="block truncate text-[11.5px] text-muted">{r.detail}</span></span>
+        </button>
+      ))}
+    </div>
+  )
+}
+function ProviderList() {
+  const profiles = useVector((s) => s.profiles)
+  const id = useVector((s) => s.providerId)
+  return <SideList title="Your providers" empty="None yet. Add one to get started." rows={profiles.filter((p) => p.kind !== 'llama').map((p) => ({ id: p.id, name: p.name, detail: p.models.length ? `${p.models.length} model${p.models.length === 1 ? '' : 's'}` : 'No models yet', dot: p.models.length ? 'bg-ok' : 'bg-warn', on: p.id === id, open: () => useVector.setState({ providerId: p.id }) }))} />
+}
+function LocalList() {
+  const models = useVector((s) => s.local)
+  return <SideList title="Your models" empty="None yet. Add one to get started." rows={models.map((m) => ({ id: m.runtime + m.id, name: m.name, detail: m.missing ? 'File not found' : m.loaded ? 'Loaded' : `${bytes(m.bytes)}${m.quantization ? ` · ${m.quantization}` : ''}`, dot: m.missing ? 'bg-danger' : m.loaded ? 'bg-ok' : 'bg-line', on: false, open: () => { useVector.setState({ localTab: 'mine' }); setTimeout(() => document.querySelector(`[data-local-model="${CSS.escape(m.id)}"]`)?.scrollIntoView({ block: 'center' }), 50) } }))} />
 }
 
 function AgentSideList() {
@@ -250,7 +321,7 @@ function AgentSideList() {
             <span className={cx('h-2 w-2 shrink-0 rounded-full', { accent: 'bg-accent pulse-ring', warn: 'bg-warn', danger: 'bg-danger', muted: 'bg-line', ok: 'bg-ok' }[st.tone])} />
             <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px]">{a.name}</span><span className="block truncate text-[11.5px] text-muted">{st.label}{a.account && !a.account.mine ? ` · ${a.account.host_name}` : ''}</span></span>
             {a.account && <Cloud size={12} className="shrink-0 text-muted" aria-label="Account agent" />}
-            <span className={cx('h-2 w-2 shrink-0 rounded-full', a.provider === 'chatgpt' ? 'bg-gpt' : 'bg-claude')} aria-label={PROVIDERS[a.provider].name} />
+            <span className={cx('h-2 w-2 shrink-0 rounded-full', dotColor(a.provider))} aria-label={agentName(a.provider, a.model_ref?.name)} />
           </button>
         )
       })}

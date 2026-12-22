@@ -11,7 +11,12 @@ import { Overlay } from './components/Overlay'
 import { PromptBar } from './components/PromptBar'
 import { SettingsModal } from './components/SettingsModal'
 import { SignIn } from './components/SignIn'
-import { Sidebar, WorkflowDialog } from './components/Sidebar'
+import { Sidebar, WorkflowDialog, createNew, sectionName } from './components/Sidebar'
+import { ApiProviders } from './components/ApiProviders'
+import { ConfirmDialog } from './components/Confirm'
+import { LocalModels } from './components/LocalModels'
+import { ChatHeaderButtons, VectorChatView, chatMarkdown } from './components/VectorChat'
+import { startVector, useVector, vectorBusy } from './lib/vector'
 import { IconButton, VectorMark, cx } from './components/ui'
 import { client } from './lib/backend'
 import { liveBus } from './lib/live'
@@ -139,7 +144,7 @@ function useThemeAndHud(): void {
     if (!isMain() || updateState !== 'ready') return
     const t = setInterval(() => {
       const ui = useStore.getState().ui
-      const busy = useStore.getState().agentState !== 'idle' || ui.settingsOpen || ui.workflowDraft || useStore.getState().approvals.length > 0
+      const busy = useStore.getState().agentState !== 'idle' || ui.settingsOpen || ui.workflowDraft || useStore.getState().approvals.length > 0 || vectorBusy() || useStore.getState().agents.some((a) => a.running)
       if (!busy && Date.now() - lastInput.current > 120_000) void window.api?.installUpdate()
     }, 15_000)
     return () => clearInterval(t)
@@ -229,27 +234,31 @@ function exportChat(title: string, items: import('./types').Item[]): void {
   const lines = [`# ${title}`, '']
   for (const it of items) {
     if (it.role === 'user') lines.push(`**You:** ${it.text ?? ''}`, '')
-    else if (it.role === 'assistant') lines.push(`**${agentName(it.provider)}:** ${it.text ?? ''}`, '')
+    else if (it.role === 'assistant') lines.push(`**${agentName(it.provider, it.model)}:** ${it.text ?? ''}`, '')
     else if (it.role === 'action') lines.push(`> ${it.summary ?? it.tool}${it.coord ? ` (${it.coord.join(', ')})` : ''}`, '')
     else if (it.role === 'system') lines.push(`_${it.text ?? ''}_`, '')
   }
-  saveText(`${title.replace(/[^\w .-]+/g, '_').slice(0, 60) || 'chat'}.md`, lines.join('\n'))
+  saveText(fileName(title), lines.join('\n'))
 }
+const fileName = (title: string) => `${title.replace(/[^\p{L}\p{N} ._-]+/gu, '_').slice(0, 60) || 'chat'}.md`
 
 function Shell() {
   const { sidebarOpen, settingsOpen, workflowDraft } = useStore(useShallow((s) => ({ sidebarOpen: s.ui.sidebarOpen, settingsOpen: s.ui.settingsOpen, workflowDraft: s.ui.workflowDraft })))
-  const title = useStore((s) => s.chats.find((c) => c.id === s.activeChatId)?.title ?? '')
+  const osTitle = useStore((s) => s.chats.find((c) => c.id === s.activeChatId)?.title ?? '')
+  const vectorTitle = useVector((s) => s.chat?.title ?? '')
   const setUi = useStore((s) => s.setUi)
   const agentState = useStore((s) => s.agentState)
   const ready = useStore((s) => s.ready)
   const livePanel = useStore((s) => s.ui.livePanel)
   const liveMode = useStore((s) => s.settings.live_view)
-  const showPanel = liveMode !== 'off' && (livePanel || (liveMode === 'panel' && agentState !== 'idle'))
+  const showPanel = useStore((s) => s.ui.view === 'chats') && liveMode !== 'off' && (livePanel || (liveMode === 'panel' && agentState !== 'idle'))
   const whatsNew = useStore((s) => s.ui.whatsNew)
   const items = useStore((s) => s.items)
   const provider = useProvider()
   const palette = useStore((s) => s.ui.palette)
   const view = useStore((s) => s.ui.view)
+  const title = view === 'chats' ? osTitle : view === 'chat' ? vectorTitle : sectionName(view)
+  const canRun = useStore((s) => !!(s.auth?.subscription_ok || s.codex?.subscription_ok || s.settings.other_model || s.items.length)) || useVector((s) => !!s.defaults.desktop)
   const agentDraft = useStore((s) => s.ui.agentDraft)
   const computersOpen = useStore((s) => s.ui.computersOpen)
   const customize = useStore((s) => s.ui.customize)
@@ -277,10 +286,10 @@ function Shell() {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
       const k = e.key.toLowerCase()
       if (k === 'p' && e.shiftKey) { e.preventDefault(); setUi({ palette: !useStore.getState().ui.palette }) }
-      else if (k === 'n') { e.preventDefault(); useStore.getState().newChat() }
+      else if (k === 'n') { e.preventDefault(); createNew() }
       else if (k === 'b') { e.preventDefault(); setUi({ sidebarOpen: !useStore.getState().ui.sidebarOpen }) }
       else if (k === ',') { e.preventDefault(); setUi({ settingsOpen: true, settingsTab: 'general' }) }
-      else if (k === 'k') { e.preventDefault(); setUi({ sidebarOpen: true }); setTimeout(() => document.getElementById('chat-search')?.focus(), 50) }
+      else if (k === 'k') { e.preventDefault(); const v = useStore.getState().ui.view; setUi({ sidebarOpen: true, ...(v === 'chat' || v === 'chats' ? {} : { view: 'chat' as const }) }); setTimeout(() => document.getElementById('chat-search')?.focus(), 50) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -294,13 +303,14 @@ function Shell() {
           <IconButton label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'} onClick={() => setUi({ sidebarOpen: !sidebarOpen })}>
             <PanelLeft size={18} />
           </IconButton>
-          <span className="min-w-0 flex-1 truncate text-center text-[13px] text-muted">{view === 'agents' ? 'Agents' : title}</span>
-          {items.length > 0 && (
-            <IconButton label="Export chat (Markdown)" onClick={() => exportChat(title || 'chat', items)}>
+          <span className="min-w-0 flex-1 truncate text-center text-[13px] text-muted">{title}</span>
+          {view === 'chat' && <ChatHeaderButtons />}
+          {((view === 'chats' && items.length > 0) || (view === 'chat' && vectorTitle)) && (
+            <IconButton label="Export chat (Markdown)" onClick={() => { if (view === 'chats') return exportChat(title || 'chat', items); const c = chatMarkdown(); if (c) saveText(fileName(c.title), c.text) }}>
               <Download size={18} />
             </IconButton>
           )}
-          {liveMode !== 'off' && (
+          {liveMode !== 'off' && view === 'chats' && (
             <IconButton label={showPanel ? 'Hide live view' : 'Show live view'} onClick={() => setUi({ livePanel: !livePanel })} className={showPanel ? 'text-accent' : ''}>
               <Monitor size={18} />
             </IconButton>
@@ -314,6 +324,14 @@ function Shell() {
         {ready && ready.os_errors.length > 0 && <div className="mx-6 mb-2 rounded-xl bg-danger/10 px-3 py-2 text-[12.5px] text-danger">{ready.os_errors.join(' · ')}</div>}
         {view === 'agents' ? (
           <div className="min-h-0 flex-1"><AgentsView /></div>
+        ) : view === 'chat' ? (
+          <div className="min-h-0 flex-1"><VectorChatView /></div>
+        ) : view === 'local' ? (
+          <div className="min-h-0 flex-1"><LocalModels /></div>
+        ) : view === 'api' ? (
+          <div className="min-h-0 flex-1"><ApiProviders /></div>
+        ) : !canRun ? (
+          <div className="min-h-0 flex-1"><SignIn inApp canContinue={false} onContinue={() => undefined} /></div>
         ) : (
           <>
             <div className="min-h-0 flex-1">
@@ -342,6 +360,7 @@ function Shell() {
       {agentDraft && <AgentDialog key={agentDraft.id ?? 'new'} />}
       {computersOpen && <ComputersDialog />}
       {accountOpen && <AccountDialog />}
+      <ConfirmDialog />
       <RemoteBanner />
       <ApprovalModal />
       <UpdateBanner />
@@ -357,6 +376,10 @@ export default function App() {
   const [stay, setStay] = useState(false) // keep the Connect screen up after the first sign-in so you can add the other AI too
   const anyReady = !!(auth?.subscription_ok || codex?.subscription_ok)
   useEffect(() => { if (auth && codex && !anyReady) setStay(true) }, [auth, codex, anyReady])
+  useEffect(() => (isMain() ? startVector() : undefined), [])
+  // AI Chat, Local Models and API Providers need no subscription, so the Connect screen can be skipped (and stays skipped)
+  const [skipped, setSkipped] = useState(() => { try { return localStorage.getItem('skipConnect') === '1' } catch { return false } })
+  const skip = () => { try { localStorage.setItem('skipConnect', '1') } catch { /* asked again next time */ } setSkipped(true); useStore.getState().setUi({ view: 'chat' }) }
 
   const r = route()
   if (r === 'hud') return <Hud />
@@ -366,7 +389,7 @@ export default function App() {
   if (!auth || !codex) return <Splash />
   return (
     <>
-      {anyReady && !stay ? <Shell /> : <SignIn canContinue={anyReady} onContinue={() => setStay(false)} />}
+      {skipped || (anyReady && !stay) ? <Shell /> : <SignIn canContinue={anyReady} onContinue={() => setStay(false)} onSkip={skip} />}
       <LegalModal />
     </>
   )

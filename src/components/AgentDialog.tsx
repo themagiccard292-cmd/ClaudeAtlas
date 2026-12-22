@@ -3,6 +3,8 @@ import { useShallow } from 'zustand/react/shallow'
 import { client } from '../lib/backend'
 import { useStore } from '../store'
 import type { AgentInfo, Provider } from '../types'
+import { named, suggestTools } from '../lib/vector'
+import { ModelPicker } from './ModelPicker'
 import { Button, Modal, Toggle, cx } from './ui'
 import { LOGIN_LABEL } from '../lib/platform'
 
@@ -10,7 +12,7 @@ function Seg<T extends string>({ value, onChange, options, label }: { value: T; 
   return (
     <div role="radiogroup" aria-label={label} className="no-drag flex rounded-xl border border-line bg-card p-0.5">
       {options.map(([v, l]) => (
-        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={cx('h-8 flex-1 rounded-[calc(10px*var(--round))] px-3 text-[13px] transition-colors', value === v ? (v === 'chatgpt' ? 'bg-gpt text-white' : v === 'claude' ? 'bg-claude text-white' : 'bg-accent text-accent-fg') : 'hover:bg-hover')}>{l}</button>
+        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={cx('h-8 flex-1 rounded-[calc(10px*var(--round))] px-3 text-[13px] transition-colors', value === v ? (v === 'chatgpt' ? 'bg-gpt text-white' : v === 'other' ? 'bg-accent text-accent-fg' : v === 'claude' ? 'bg-claude text-white' : 'bg-accent text-accent-fg') : 'hover:bg-hover')}>{l}</button>
       ))}
     </div>
   )
@@ -36,10 +38,10 @@ export function AgentDialog() {
   const close = () => setUi({ agentDraft: null })
   const set = (p: Partial<AgentInfo>) => setF((cur) => ({ ...cur, ...p }))
   const toggleComputer = (id: string) => set({ computers: (f.computers ?? []).includes(id) ? (f.computers ?? []).filter((c) => c !== id) : [...(f.computers ?? []), id] })
-  const valid = !!f.name?.trim() && !!f.role?.trim()
+  const valid = !!f.name?.trim() && !!f.role?.trim() && (f.provider !== 'other' || !!f.model_ref)
   const save = () => {
     if (!valid) return
-    const body = { name: f.name?.trim(), role: f.role?.trim(), provider: f.provider, mode: f.mode, interval_min: Number(f.interval_min) || 30, enabled: f.enabled, browser: f.browser, computers: f.computers, autonomy: f.autonomy }
+    const body = { name: f.name?.trim(), role: f.role?.trim(), provider: f.provider, model_ref: f.provider === 'other' ? f.model_ref : null, mode: f.mode, interval_min: Number(f.interval_min) || 30, enabled: f.enabled, browser: f.browser, computers: f.computers, autonomy: f.autonomy }
     if (isAccount) client.send({ type: 'cloud.agents.save', id: draft.account?.row, host, ...body, computers: (f.computers ?? []).filter((c) => c.startsWith('dev:')) })
     else client.send({ type: 'agents.save', id: draft.id, ...body })
     close()
@@ -56,8 +58,9 @@ export function AgentDialog() {
         </label>
         <div>
           <div className="mb-1 text-[13px] font-medium">Which AI runs it</div>
-          <Seg<Provider> label="AI" value={f.provider ?? 'claude'} onChange={(v) => set({ provider: v })} options={[['claude', 'Claude'], ['chatgpt', 'ChatGPT']]} />
-          {!ready[f.provider ?? 'claude'] && <p className="mt-1 text-[12px] text-warn">That AI isn’t connected yet — connect it in Settings → Accounts or the agent can’t run.</p>}
+          <Seg<Provider> label="AI" value={f.provider ?? 'claude'} onChange={(v) => { const first = v === 'other' && !f.model_ref ? suggestTools('agents') : undefined; set({ provider: v, ...(first && { model_ref: named(first) }) }) }} options={[['claude', 'Claude'], ['chatgpt', 'ChatGPT'], ['other', 'Another model']]} />
+          {f.provider === 'other' && <div className="mt-2"><ModelPicker field tools label="Model for this agent" value={f.model_ref ?? undefined} onPick={(r) => set({ model_ref: r ? named(r) : null })} />{isAccount && host !== account?.device_id && <p className="mt-1 text-[12px] text-warn">The computer that runs this agent needs the same model: keys and model files are never copied between computers.</p>}</div>}
+          {f.provider !== 'other' && !ready[f.provider ?? 'claude'] && <p className="mt-1 text-[12px] text-warn">That AI isn’t connected yet — connect it in Settings → Accounts or the agent can’t run.</p>}
         </div>
         <div>
           <div className="mb-1 text-[13px] font-medium">When does it work?</div>

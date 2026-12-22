@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 type Unsub = () => void
 const on = <T>(channel: string, cb: (payload: T) => void): Unsub => {
@@ -29,5 +29,9 @@ contextBridge.exposeInMainWorld('api', {
   appInfo: () => ipcRenderer.invoke('app:info'),
   sendVoiceLevel: (level: number, mode: string) => ipcRenderer.send('voice:level', { level, mode }),
   onVoiceLevel: (cb: (v: { level: number; mode: string }) => void) => on('voice:level', cb),
+  vector: (op: string, arg?: unknown) => ipcRenderer.invoke('vector:request', op, arg),
+  onVectorChat: (cb: (e: unknown) => void) => on('vector:chat', cb),
+  onVectorLocal: (cb: (e: unknown) => void) => on('vector:local', cb),
+  filePath: (file: File) => webUtils.getPathForFile(file),
   onPttToggle: (cb: () => void) => on('ptt:toggle', cb),
 })

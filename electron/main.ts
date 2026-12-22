@@ -4,6 +4,8 @@ import * as path from 'path'
 import { autoUpdater } from 'electron-updater'
 import { AgentBrowsers } from './agentBrowser'
 import { BackendManager } from './backend'
+import { registerVector, systemVault } from './vector/ipc'
+import { VectorWorkspace } from './vector/workspace'
 
 // The Windows taskbar groups and icons windows by this id; it must equal the installer's shortcut id (electron-builder uses appId).
 // Set it before anything else so the very first window already belongs to the right taskbar button.
@@ -77,6 +79,7 @@ let minimizedByUs = false
 let autoMinimizeArmed = false // 'auto' mode: armed for the current run, fires once if the window turns out to be in the way
 let backend: BackendManager | null = null
 const agentBrowsers = new AgentBrowsers()
+let vector: VectorWorkspace | null = null // API providers, AI Chat and local models
 let quitting = false
 
 const palette = {
@@ -435,6 +438,10 @@ app.whenReady().then(async () => {
     for (const w of [mainWin, hudWin, overlayWin]) w?.webContents.send('backend:status', info)
     agentBrowsers.connect(info) // the always-on agents' browsers live in this process
   })
+  const workspace = vector = new VectorWorkspace(path.join(app.getPath('userData'), 'vector'), systemVault, (e) => mainWin?.webContents.send('vector:local', e))
+  registerVector(workspace, (e) => !!mainWin && e.sender === mainWin.webContents && e.senderFrame === mainWin.webContents.mainFrame)
+  agentBrowsers.models = workspace // agents and the OS Agent can think with any of these models too
+  setTimeout(() => void workspace.local.server.resume().catch(() => undefined), 3000)
   void backend.start() // renderer shows "starting engine…" until the sidecar reports ready
 
   createMainWindow()
@@ -456,6 +463,7 @@ app.whenReady().then(async () => {
 app.on('before-quit', () => {
   quitting = true
   agentBrowsers.shutdown()
+  vector?.close() // stops the local engine and marks unfinished answers
   globalShortcut.unregisterAll()
   backend?.stop() // kills backend.exe and its whole process tree (PowerShell, claude CLI)
 })

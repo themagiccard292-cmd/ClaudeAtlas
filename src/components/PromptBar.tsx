@@ -6,6 +6,8 @@ import { useShallow } from 'zustand/react/shallow'
 import { useStore } from '../store'
 import { ModelMenu } from './ModelMenu'
 import { PROVIDERS, agentName, useProvider } from '../lib/providers'
+import { findModel, setOther, suggestTools, useVector } from '../lib/vector'
+import { ModelPicker } from './ModelPicker'
 import type { Provider } from '../types'
 import { Visualizer } from './Visualizer'
 import { cx } from './ui'
@@ -39,6 +41,10 @@ export function PromptBar() {
       toast(`${agentName(useStore.getState().runProvider)} is still working in another chat. Stop it or wait until it finishes — your message is kept.`, 'warn')
       return
     }
+    if (provider === 'other' && !findModel(useVector.getState().profiles, useStore.getState().settings.other_model ?? undefined)) {
+      toast('Choose a model first (at the bottom right). Your message is kept.', 'warn')
+      return
+    }
     if (!client.send({ type: 'chat.send', chat_id: activeChat, text: t, provider })) {
       toast('Not connected to the engine yet — your message is kept.', 'error')
       return // keep the draft: a message typed during a reconnect must not vanish
@@ -57,7 +63,7 @@ export function PromptBar() {
     client.send({ type: 'settings.set', patch: { approval_mode: approvalsOn ? 'never' : 'smart' } })
   }
 
-  const label = v.mode === 'transcribing' ? (v.modelState === 'loading' ? 'Preparing speech recognition (first time only)…' : 'Transcribing…') : v.mode === 'speaking' ? 'Claude is speaking — talk to interrupt' : v.mode === 'listening' ? (settings.hands_free ? (settings.wake_word_enabled ? `Listening — say “${settings.wake_word}”` : 'Listening…') : 'Listening — release to send') : ''
+  const label = v.mode === 'transcribing' ? (v.modelState === 'loading' ? 'Preparing speech recognition (first time only)…' : 'Transcribing…') : v.mode === 'speaking' ? `${name} is speaking — talk to interrupt` : v.mode === 'listening' ? (settings.hands_free ? (settings.wake_word_enabled ? `Listening — say “${settings.wake_word}”` : 'Listening…') : 'Listening — release to send') : ''
 
   return (
     <div className="mx-auto w-full max-w-(--chat-w) px-6 pb-5">
@@ -115,7 +121,7 @@ export function PromptBar() {
             </button>
           )}
         </div>
-        <div className="mt-1.5 flex items-center gap-1.5 whitespace-nowrap px-1.5 text-[12px] text-muted">
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 whitespace-nowrap px-1.5 text-[12px] text-muted">
           <button onClick={() => setHandsFree(!settings.hands_free)} aria-pressed={settings.hands_free} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', settings.hands_free && 'bg-accent/15 text-accent')}>
             <AudioLines size={14} /> Hands-free {settings.hands_free ? 'on' : 'off'}
           </button>
@@ -126,7 +132,7 @@ export function PromptBar() {
           <span className="ml-auto" />
           <ContextMeter />
           <ProviderSwitch />
-          <ModelMenu />
+          {provider === 'other' ? <OtherModelMenu /> : <ModelMenu />}
         </div>
       </div>
     </div>
@@ -142,7 +148,8 @@ function ProviderSwitch() {
   const toast = useStore((s) => s.toast)
   const pick = (p: Provider) => {
     if (p === provider) return
-    if (!ready[p]) {
+    if (p === 'other') { const st = useStore.getState(); if (!st.settings.other_model) { const first = suggestTools('desktop'); if (first) setOther(first) } }
+    else if (!ready[p]) {
       toast(`${PROVIDERS[p].name} isn’t connected yet — connect it in Settings → Accounts.`, 'warn')
       setUi({ settingsOpen: true, settingsTab: 'account' })
       return
@@ -152,13 +159,19 @@ function ProviderSwitch() {
   }
   return (
     <div role="radiogroup" aria-label="AI" className="no-drag mr-1 flex rounded-full border border-line bg-soft p-0.5">
-      {(['claude', 'chatgpt'] as Provider[]).map((p) => (
-        <button key={p} role="radio" aria-checked={p === provider} disabled={busy} title={busy ? 'Wait until the current task has finished' : `Answer with ${PROVIDERS[p].name}`} onClick={() => pick(p)} className={cx('flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors disabled:cursor-not-allowed', p === provider ? (p === 'chatgpt' ? 'bg-gpt text-white' : 'bg-claude text-white') : 'text-muted hover:text-ink')}>
-          <span className={cx('h-2 w-2 rounded-full', p === 'chatgpt' ? 'bg-gpt' : 'bg-claude', p === provider && '!bg-white')} /> {PROVIDERS[p].name}
+      {(['claude', 'chatgpt', 'other'] as Provider[]).map((p) => (
+        <button key={p} role="radio" aria-checked={p === provider} disabled={busy} title={busy ? 'Wait until the current task has finished' : p === 'other' ? 'Use a model from API Providers or Local Models' : `Answer with ${PROVIDERS[p].name}`} onClick={() => pick(p)} className={cx('flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors disabled:cursor-not-allowed', p === provider ? (p === 'chatgpt' ? 'bg-gpt text-white' : p === 'other' ? 'bg-accent text-accent-fg' : 'bg-claude text-white') : 'text-muted hover:text-ink')}>
+          <span className={cx('h-2 w-2 rounded-full', p === provider ? 'bg-current' : p === 'other' ? 'bg-accent' : p === 'chatgpt' ? 'bg-gpt' : 'bg-claude')} /> {p === 'other' ? 'Other' : PROVIDERS[p].name}
         </button>
       ))}
     </div>
   )
+}
+
+function OtherModelMenu() {
+  const ref = useStore((s) => s.settings.other_model) ?? undefined
+  const busy = useStore((s) => s.agentState !== 'idle')
+  return <ModelPicker tools value={ref} disabled={busy} onPick={(r) => r && setOther(r)} label="Model for OS Agent" />
 }
 
 const fmtTokens = (n: number): string => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n))
