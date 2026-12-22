@@ -35,6 +35,7 @@ from .codex_cli import TOKEN_ENV, build_codex_argv, parse_codex_line, sanitized_
 from .computers import ComputerStore, classify_command, refuse_reason, run_local, run_ssh
 from .config import Paths, SettingsStore
 from .events import Hub
+from .model_loop import Loop, valid_ref
 from .osagent_tools import SERVER_NAME, ToolOutput, _schema
 from .procutil import kill_tree, popen_flags
 from .safety import ApprovalManager
@@ -60,10 +61,15 @@ def _valid(item: dict, known_computers: set[str]) -> dict:
         interval = int(item.get("interval_min") or 30)
     except (TypeError, ValueError):
         raise ValueError("interval must be a number of minutes") from None
+    provider = item.get("provider") if item.get("provider") in ("chatgpt", "other") else "claude"
+    ref = valid_ref(item.get("model_ref")) if provider == "other" else None
+    if provider == "other" and not ref:
+        raise ValueError("choose the model that runs it")
     return {
         "name": name,
         "role": role[:4000],
-        "provider": "chatgpt" if item.get("provider") == "chatgpt" else "claude",
+        "provider": provider,
+        **({"model_ref": ref} if ref else {}),
         "mode": mode,
         "interval_min": min(1440, max(1, interval)),
         "enabled": bool(item.get("enabled", True)),
@@ -104,6 +110,8 @@ class AgentStore:
             if cur:
                 was_off = not cur.get("enabled")
                 cur.update(data)
+                if "model_ref" not in data:
+                    cur.pop("model_ref", None)
                 if data["enabled"] and (was_off or cur.get("next_run") is None) and data["mode"] != "standby":
                     cur["next_run"] = now  # (re)enabled: wake it soon
                 if not data["enabled"] or data["mode"] == "standby":
@@ -189,6 +197,7 @@ class BrowserBridge:
         self.hub = hub
         self.host: Any = None
         self._pending: dict[str, asyncio.Future] = {}
+        self._deltas: dict[str, Callable[[str], None]] = {}
 
     @property
     def connected(self) -> bool:
@@ -202,21 +211,34 @@ class BrowserBridge:
             self.host = None
             for fut in self._pending.values():
                 if not fut.done():
-                    fut.set_exception(RuntimeError("the browser host disconnected"))
+                    fut.set_exception(RuntimeError("the desktop app disconnected"))
 
-    async def call(self, agent_id: str, cmd: str, args: dict | None = None, timeout: float = 45.0) -> dict:
+    async def call(self, agent_id: str, cmd: str, args: dict | None = None, timeout: float = 45.0, on_delta: Callable[[str], None] | None = None, what: str = "the browser") -> dict:
         if self.host is None:
-            raise RuntimeError("The agent browser is not available (it is part of the desktop app).")
+            raise RuntimeError("The agent browser is not available (it is part of the desktop app)." if what == "the browser" else "The desktop app is not connected yet. Try again in a moment.")
         rid = uuid.uuid4().hex[:10]
         fut: asyncio.Future = asyncio.get_running_loop().create_future()
         self._pending[rid] = fut
+        if on_delta:
+            self._deltas[rid] = on_delta
+        host = self.host
         self.hub.send_to(self.host, "browser.request", id=rid, agent=agent_id, cmd=cmd, args=args or {})
         try:
             return await asyncio.wait_for(fut, timeout)
-        except asyncio.TimeoutError:
-            raise RuntimeError(f"the browser did not answer in {int(timeout)} s") from None
+        except (asyncio.TimeoutError, asyncio.CancelledError) as e:
+            if cmd == "model.step" and self.host is host:  # nobody waits for it any more: do not let it run on (and cost money)
+                self.hub.send_to(host, "browser.cancel", id=rid)
+            if isinstance(e, asyncio.CancelledError):
+                raise
+            raise RuntimeError(f"{what} did not answer in {int(timeout)} s") from None
         finally:
             self._pending.pop(rid, None)
+            self._deltas.pop(rid, None)
+
+    def delta(self, msg: dict) -> None:
+        cb = self._deltas.get(str(msg.get("id")))
+        if cb and msg.get("text"):
+            cb(str(msg["text"]))
 
     def deliver(self, msg: dict) -> None:
         fut = self._pending.get(str(msg.get("id")))
@@ -284,6 +306,7 @@ class AgentSession:
     started: float = field(default_factory=time.time)
     stopped: threading.Event = field(default_factory=threading.Event)
     proc: subprocess.Popen | None = None
+    loop: Any = None  # the model loop, when a model from the app runs this agent
     calls: int = 0
     next_in: float | None = None  # set by the set_next_run tool
     last_page: dict = field(default_factory=dict)
@@ -544,10 +567,12 @@ class AgentTools:
 # ----------------------------------------------------------------------------------
 # Prompts
 # ----------------------------------------------------------------------------------
-def agent_system_prompt(agent: dict) -> str:
+def agent_system_prompt(agent: dict, images: bool = True) -> str:
+    other = agent.get("provider") == "other"
     parts = [
         f"You are “{agent['name']}”, an always-on assistant agent inside DZA Vector, working for the user. You wake up, do your job with your tools, then finish; you will be woken again later.",
-        "You act ONLY through the tools of the MCP server `osagent` (and, for Claude, WebSearch/WebFetch). You have no other shell, file or screen access.",
+        "You act ONLY through the tools given to you: call them, do not describe calling them. You have no other shell, file or screen access." if other
+        else "You act ONLY through the tools of the MCP server `osagent` (and, for Claude, WebSearch/WebFetch). You have no other shell, file or screen access.",
         "Your tools: " + ", ".join(tool_names_for(agent)) + ".",
         "Rules:",
         "- You work unattended. Be efficient: do the job, then end your turn with a one-or-two-sentence summary. Do not loop or poll.",
@@ -558,6 +583,8 @@ def agent_system_prompt(agent: dict) -> str:
         "- The Privacy Guard hides banking, mail, password managers and secrets from you. Never try to get around it.",
         "- If a tool says the user stopped you, stop immediately.",
     ]
+    if not images:
+        parts.append("- You cannot see pictures: screenshots reach you as text only. Work from page text and command output, and tell the user when a job needs eyes.")
     if agent.get("computers"):
         parts.append("- Commands on computers: prefer read-only commands; risky ones are sent to the user for approval automatically.")
     if any(str(c).startswith(DEV) for c in agent.get("computers") or []):
@@ -773,6 +800,8 @@ class AgentManager:
 
     # ------------------------------------------------------------------ one run
     def _kill_proc(self, s: AgentSession) -> None:
+        if s.loop:
+            s.loop.stop()
         if s.proc and s.proc.poll() is None:
             threading.Thread(target=kill_tree, args=(s.proc.pid,), daemon=True).start()
 
@@ -830,9 +859,49 @@ class AgentManager:
         self.log(aid, "end" if ok else "error", ("Finished." if ok else f"Stopped: {status}"))
         self.publish(force=True)
 
+    async def _execute_model(self, s: AgentSession, prompt: str) -> str:
+        """The same run on a model from API Providers / Local Models. Returns an error text, or '' on success."""
+        a, tools = s.agent, s.handler.tools
+        ref = valid_ref(a.get("model_ref"))
+        if not ref:
+            return "no model is chosen for this agent (edit it to pick one)"
+
+        def said(text: str) -> None:
+            s.last_text = text
+            self.log(a["id"], "say", text)
+
+        loop = Loop(self.bridge, ref, tools, s.handler.specs, "", on_text=said, over=s.stopped.is_set)
+        minutes = int(getattr(self.settings.value, "agent_run_minutes", 15))
+
+        def too_long() -> None:
+            s.failed = s.failed or f"time limit of {minutes} minutes reached"
+            s.stopped.set()
+            loop.stop()
+
+        timer = None
+        try:
+            info = await loop.describe()
+            if not info.get("tools", True):
+                return f"{info.get('name') or ref['name']} can’t use tools, so it can’t run an agent. Choose another model."
+            loop.instructions = agent_system_prompt(a, images=bool(info.get("images")))
+            s.loop = loop
+            if s.stopped.is_set():
+                return s.failed or "stopped"
+            timer = asyncio.get_running_loop().call_later(minutes * 60, too_long)
+            err = await loop.run(prompt)
+        except RuntimeError as e:
+            err = str(e)
+        finally:
+            s.loop = None
+            if timer:
+                timer.cancel()
+        return (s.failed or err)[:300]
+
     async def _execute(self, s: AgentSession, prompt: str) -> str:
         """Spawn the CLI for this agent and stream it. Returns an error text, or '' on success."""
         a = s.agent
+        if a["provider"] == "other":
+            return await self._execute_model(s, prompt)
         gpt = a["provider"] == "chatgpt"
         mgr = self.codex if gpt else self.cli
         if mgr is None:

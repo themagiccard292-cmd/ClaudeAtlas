@@ -16,7 +16,7 @@ import { ApiProviders } from './components/ApiProviders'
 import { ConfirmDialog } from './components/Confirm'
 import { LocalModels } from './components/LocalModels'
 import { ChatHeaderButtons, VectorChatView, chatMarkdown } from './components/VectorChat'
-import { startVector, useVector, vectorBusy } from './lib/vector'
+import { canUseTools, setOther, startVector, suggestTools, useVector, vectorBusy } from './lib/vector'
 import { IconButton, VectorMark, cx } from './components/ui'
 import { client } from './lib/backend'
 import { liveBus } from './lib/live'
@@ -258,7 +258,16 @@ function Shell() {
   const palette = useStore((s) => s.ui.palette)
   const view = useStore((s) => s.ui.view)
   const title = view === 'chats' ? osTitle : view === 'chat' ? vectorTitle : sectionName(view)
-  const canRun = useStore((s) => !!(s.auth?.subscription_ok || s.codex?.subscription_ok || s.settings.other_model || s.items.length)) || useVector((s) => !!s.defaults.desktop)
+  const hasModel = useVector((s) => s.profiles.some((p) => p.models.some(canUseTools)))
+  const canRun = useStore((s) => !!(s.auth?.subscription_ok || s.codex?.subscription_ok || s.settings.other_model || s.items.length)) || hasModel
+  // No subscription, but there is a model that can do the work: start with that one instead of with a sign-in message.
+  const connected = useStore((s) => (s.auth && s.codex ? !!(s.auth.subscription_ok || s.codex.subscription_ok) : null))
+  useEffect(() => {
+    const st = useStore.getState()
+    if (view !== 'chats' || connected !== false || !hasModel || st.ui.composeProvider || st.agentState !== 'idle') return
+    if (!st.settings.other_model) { const first = suggestTools('desktop'); if (first) setOther(first) }
+    st.setUi({ composeProvider: 'other' })
+  }, [view, connected, hasModel])
   const agentDraft = useStore((s) => s.ui.agentDraft)
   const computersOpen = useStore((s) => s.ui.computersOpen)
   const customize = useStore((s) => s.ui.customize)

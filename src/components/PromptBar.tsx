@@ -121,7 +121,7 @@ export function PromptBar() {
             </button>
           )}
         </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 whitespace-nowrap px-1.5 text-[12px] text-muted">
+        <div className="@container mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 whitespace-nowrap px-1.5 text-[12px] text-muted">
           <button onClick={() => setHandsFree(!settings.hands_free)} aria-pressed={settings.hands_free} className={cx('no-drag flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-hover', settings.hands_free && 'bg-accent/15 text-accent')}>
             <AudioLines size={14} /> Hands-free {settings.hands_free ? 'on' : 'off'}
           </button>
@@ -188,8 +188,8 @@ function ContextMeter() {
     : 'Nothing used yet. This shows how full the AI’s memory for this chat is.'
   return (
     <div role="meter" aria-label="Context used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} title={`Context ${info?.approx ? '~' : ''}${pct}% full — ${detail}`} className={cx('no-drag mr-1 hidden items-center gap-1.5 rounded-full px-2 py-1 text-[12px] sm:flex', tone)}>
-      <span className="h-1.5 w-12 overflow-hidden rounded-full bg-hover"><span className={cx('block h-full rounded-full transition-all', bar)} style={{ width: `${pct}%` }} /></span>
-      <span className="tabular-nums">Context {info?.approx ? '~' : ''}{pct}%</span>
+      <span className="hidden h-1.5 w-12 overflow-hidden @min-[680px]:block rounded-full bg-hover"><span className={cx('block h-full rounded-full transition-all', bar)} style={{ width: `${pct}%` }} /></span>
+      <span className="tabular-nums"><span className="hidden @min-[680px]:inline">Context </span>{info?.approx ? '~' : ''}{pct}%</span>
     </div>
   )
 }

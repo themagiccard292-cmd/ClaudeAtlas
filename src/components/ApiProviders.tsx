@@ -260,7 +260,7 @@ function ProviderDialog({ id }: { id?: string }) {
       reached = true
       const n = !old || url.trim() !== old.baseUrl ? await call<number>('discover', p.id) : undefined
       await refreshProviders()
-      if (n !== undefined) say(n ? `${p.name} is connected. ${n} models found.` : `${p.name} answered, but doesn’t list its models. Add the ones you use by hand.`)
+      if (n !== undefined) say(n ? `${p.name} is connected. ${n} ${n === 1 ? 'model' : 'models'} found.` : `${p.name} answered, but doesn’t list its models. Add the ones you use by hand.`)
       finish(p.id)
     } catch (e) {
       void refreshProviders().catch(() => undefined)

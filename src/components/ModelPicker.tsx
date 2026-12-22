@@ -57,7 +57,7 @@ export function ModelPicker({ value, onPick, tools = false, empty, placeholder =
   const row = (r: ModelRef | undefined, name: string, detail: string) => {
     const on = r ? value?.providerId === r.providerId && value.modelId === r.modelId : !value
     return (
-      <button key={r?.modelId ?? ''} role="menuitemradio" aria-checked={on} onClick={() => pick(r)} className="no-drag flex w-full items-start gap-2 rounded-xl px-3 py-1.5 text-left hover:bg-hover">
+      <button type="button" key={r?.modelId ?? ''} role="menuitemradio" aria-checked={on} onClick={() => pick(r)} className="no-drag flex w-full items-start gap-2 rounded-xl px-3 py-1.5 text-left hover:bg-hover">
         <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-medium" title={r?.modelId}>{name}</span>{detail && <span className="block truncate text-[12px] text-muted">{detail}</span>}</span>
         {on && <Check size={16} className="mt-0.5 shrink-0 text-accent" />}
       </button>
@@ -89,11 +89,11 @@ export function ModelPicker({ value, onPick, tools = false, empty, placeholder =
                 ].filter(Boolean).join(' · ')))}
               </div>
             ))}
-            {groups.length === 0 && <p className="px-3 py-3 text-[13px] text-muted">{q ? 'No model matches that.' : tools && total ? 'None of your models can use tools, which this needs. Add one that can.' : 'You haven’t added any models yet.'}</p>}
+            {groups.length === 0 && <p className="px-3 py-3 text-[13px] text-muted">{q ? 'No model matches that.' : tools && total ? 'None of your models can use tools, which this needs. If one can, switch on “Can use tools” for it in API Providers.' : 'You haven’t added any models yet.'}</p>}
           </div>
           <div className="flex gap-1 border-t border-line p-1.5">
-            <button onClick={() => go('api')} className="no-drag flex flex-1 items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12.5px] text-muted hover:bg-hover hover:text-ink"><Plus size={14} /> API provider</button>
-            <button onClick={() => go('local')} className="no-drag flex flex-1 items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12.5px] text-muted hover:bg-hover hover:text-ink"><Plus size={14} /> Local model</button>
+            <button type="button" onClick={() => go('api')} className="no-drag flex flex-1 items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12.5px] text-muted hover:bg-hover hover:text-ink"><Plus size={14} /> API provider</button>
+            <button type="button" onClick={() => go('local')} className="no-drag flex flex-1 items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12.5px] text-muted hover:bg-hover hover:text-ink"><Plus size={14} /> Local model</button>
           </div>
         </div>, document.body)}
     </>

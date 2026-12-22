@@ -27,12 +27,12 @@ export function Button({ variant = 'secondary', size = 'md', className, ...p }: 
     ghost: 'hover:bg-hover',
     danger: 'bg-danger text-white hover:brightness-110',
   }
-  return <button className={cx(base, sizes[size], variants[variant], className)} {...p} />
+  return <button type="button" className={cx(base, sizes[size], variants[variant], className)} {...p} />
 }
 
 export function IconButton({ className, children, label, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
-    <button aria-label={label} title={label} className={cx('no-drag inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink disabled:opacity-40', className)} {...p}>
+    <button type="button" aria-label={label} title={label} className={cx('no-drag inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink disabled:opacity-40', className)} {...p}>
       {children}
     </button>
   )
@@ -40,7 +40,7 @@ export function IconButton({ className, children, label, ...p }: ButtonHTMLAttri
 
 export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
-    <button role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)} className={cx('no-drag relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors disabled:opacity-50', checked ? 'bg-accent' : 'bg-line')}>
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)} className={cx('no-drag relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors disabled:opacity-50', checked ? 'bg-accent' : 'bg-line')}>
       <span className={cx('absolute top-[3px] h-4 w-4 rounded-full bg-white shadow transition-all', checked ? 'left-[19px]' : 'left-[3px]')} />
     </button>
   )
@@ -50,7 +50,7 @@ export function Segmented<T extends string>({ value, onChange, options, label }:
   return (
     <div role="radiogroup" aria-label={label} className="no-drag flex w-fit rounded-xl border border-line bg-card p-0.5">
       {options.map(([v, l]) => (
-        <button key={v} role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={cx('h-8 rounded-[calc(10px*var(--round))] px-3 text-[13px] transition-colors', value === v ? 'bg-accent text-accent-fg' : 'hover:bg-hover')}>
+        <button type="button" key={v} role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={cx('h-8 rounded-[calc(10px*var(--round))] px-3 text-[13px] transition-colors', value === v ? 'bg-accent text-accent-fg' : 'hover:bg-hover')}>
           {l}
         </button>
       ))}

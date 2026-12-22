@@ -134,6 +134,6 @@ export interface ToolSpec { name: string; description: string; inputSchema: Reco
 export interface ToolCall { id: string; name: string; arguments: Record<string, unknown>; invalid?: string }
 export type Turn =
   | { role: 'user'; text: string; attachments?: VectorAttachment[] }
-  | { role: 'assistant'; text: string; calls?: ToolCall[]; raw?: unknown }
+  | { role: 'assistant'; text: string; calls?: ToolCall[]; raw?: unknown; /** Earlier turns were shortened since: signatures tied to the exact conversation no longer hold. */ stale?: boolean }
   | { role: 'tool'; id: string; name: string; text: string; image?: string; error?: boolean }
 export interface StepResult { text: string; calls: ToolCall[]; usage: VectorUsage; stop: StopKind; raw?: unknown }

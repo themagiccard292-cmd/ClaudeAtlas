@@ -209,7 +209,8 @@ def create_services(data_dir: Path, *, ws_token: str, mcp_token: str, drivers: D
 
     sink = _Sink()
     tools = OsTools(controller, screen, uia, kill, approvals, lambda: settings.value, sink, cwd=str(Path.home()), open_url_fn=drivers.open_url, privacy=guard)
-    runner = AgentRunner(hub=hub, settings=settings, chats=chats, tools=tools, kill=kill, approvals=approvals, paths=paths, cli=cli, codex=codex, mcp_url=lambda: f"http://127.0.0.1:{svc_port()}/mcp", mcp_token=mcp_token)
+    bridge = BrowserBridge(hub)
+    runner = AgentRunner(hub=hub, settings=settings, chats=chats, tools=tools, kill=kill, approvals=approvals, paths=paths, cli=cli, codex=codex, bridge=bridge, mcp_url=lambda: f"http://127.0.0.1:{svc_port()}/mcp", mcp_token=mcp_token)
     sink.runner = runner
     stt = SpeechToText(paths.models, lambda: settings.value.stt_model, lambda: settings.value.stt_language)
     live = LiveStreamer(hub, screen_driver.grab, lambda: settings.value)
@@ -232,7 +233,6 @@ def create_services(data_dir: Path, *, ws_token: str, mcp_token: str, drivers: D
         return url_blocked(url, extra) or (classify_window(title, "", extra) if title else None)
 
     computers = ComputerStore(paths.root / "computers.json")
-    bridge = BrowserBridge(hub)
     agents = AgentManager(
         hub=hub, settings=settings, paths=paths, store=AgentStore(paths.root / "agents"), computers=computers, approvals=approvals, bridge=bridge, cli=cli, codex=codex,
         mcp_url=lambda aid: f"http://127.0.0.1:{svc_port()}/mcp/agent/{aid}", privacy_reason=privacy_reason,
@@ -507,11 +507,11 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
             if msg.get("chat_id") != running:
                 # Typing in a new/other chat must never silently steer a run that belongs to another conversation.
                 title = (svc.chats.get(running) or {}).get("title", "another chat")
-                hub.send_to(client, "error", message=f"Claude is still working in “{title}”. Open that chat to steer it, press Stop, or wait until it finishes before starting a new chat.")
+                hub.send_to(client, "error", message=f"The AI is still working in “{title}”. Open that chat to steer it, press Stop, or wait until it finishes before starting a new chat.")
                 return
             await runner.send(None, text)
             return
-        provider = msg.get("provider") if msg.get("provider") in ("claude", "chatgpt") else None
+        provider = msg.get("provider") if msg.get("provider") in ("claude", "chatgpt", "other") else None
         chat = (svc.chats.get(msg["chat_id"]) if msg.get("chat_id") else None) or svc.chats.create(provider=provider or svc.settings.value.provider)
         hub.emit("chat.opened", chat=chat)
         await runner.send(chat["id"], text, provider)
@@ -560,6 +560,9 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
         if svc.bridge:
             svc.bridge.attach(client)
             svc.agents.publish(force=True)
+    elif t == "browser.delta":
+        if svc.bridge:
+            svc.bridge.delta(msg)
     elif t == "browser.response":
         if svc.bridge:
             svc.bridge.deliver(msg)
@@ -591,7 +594,7 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
     elif t == "agents.save":
         known = {c["id"] for c in svc.computers.view()} | (svc.remote._known() if svc.remote else set())
         try:
-            svc.agents.store.save({k: msg.get(k) for k in ("name", "role", "provider", "mode", "interval_min", "enabled", "browser", "computers", "autonomy")}, known, msg.get("id"))
+            svc.agents.store.save({k: msg.get(k) for k in ("name", "role", "provider", "model_ref", "mode", "interval_min", "enabled", "browser", "computers", "autonomy")}, known, msg.get("id"))
         except ValueError as e:
             hub.send_to(client, "error", message=f"Agent: {e}")
             return
@@ -719,7 +722,7 @@ async def account_dispatch(svc: Services, client: Client, t: str, msg: dict) -> 
         elif t == "account.remove_device":
             await cloud.remove_device(str(msg.get("id", "")))
         elif t == "cloud.agents.save":
-            await remote.save_agent({k: msg.get(k) for k in ("name", "role", "provider", "mode", "interval_min", "enabled", "browser", "computers", "autonomy")}, msg.get("id") or None, msg.get("host") or None)
+            await remote.save_agent({k: msg.get(k) for k in ("name", "role", "provider", "model_ref", "mode", "interval_min", "enabled", "browser", "computers", "autonomy")}, msg.get("id") or None, msg.get("host") or None)
         elif t == "cloud.agents.delete":
             await remote.delete_agent(str(msg.get("id", "")))
         elif t in ("cloud.agents.run", "cloud.agents.stop", "cloud.agents.message", "cloud.agents.pause"):

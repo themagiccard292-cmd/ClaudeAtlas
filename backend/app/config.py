@@ -70,6 +70,12 @@ class SavedTheme(BaseModel):
     look: Look = Look()
 
 
+class OtherModel(BaseModel):
+    providerId: str = Field(min_length=1, max_length=80)
+    modelId: str = Field(min_length=1, max_length=300)
+    name: str = Field("", max_length=120)
+
+
 class Settings(BaseModel):
     @field_validator("accent", "glow_color", mode="before")
     @classmethod
@@ -100,7 +106,8 @@ class Settings(BaseModel):
     # --- appearance
     theme: Literal["light", "dark", "system"] = "system"
     # --- provider: which AI drives new chats (each chat remembers its own)
-    provider: Literal["claude", "chatgpt"] = "claude"
+    provider: Literal["claude", "chatgpt", "other"] = "claude"  # other = a model from API Providers / Local Models
+    other_model: OtherModel | None = None  # which one; its key (if any) stays in the desktop app
     # --- ChatGPT (OpenAI Codex CLI, signed in with a ChatGPT plan)
     codex_path: str = ""  # empty = auto-detect
     chatgpt_model: str = ""  # "" = Codex default

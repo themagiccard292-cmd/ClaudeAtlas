@@ -73,7 +73,7 @@ function anthropic(model: VectorModel, turns: Turn[], o: GenerateOptions): Adapt
         ...images.map((f) => ({ type: 'image', source: { type: 'base64', media_type: f.type, data: f.data } })),
         ...(text ? [{ type: 'text', text }] : []),
       ])
-    } else if (Array.isArray(t.raw)) push('assistant', t.raw as Rec[])
+    } else if (Array.isArray(t.raw) && !t.stale) push('assistant', t.raw as Rec[])
     else push('assistant', [...(t.text.trim() ? [{ type: 'text', text: t.text }] : []), ...(t.calls ?? []).map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: c.arguments }))])
   }
   const blocks: Rec[] = []

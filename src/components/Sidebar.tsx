@@ -168,7 +168,7 @@ export function Sidebar() {
           </span>
           <span className="min-w-0">
             <span className="block truncate text-[13px] font-medium">{acct?.email || (acct?.subscription_ok ? `${PROVIDERS[provider].name} account` : 'Accounts')}</span>
-            <Badge tone="accent" className="mt-0.5">{acct?.subscription_ok ? `${PROVIDERS[provider].name} ${acct.plan || 'subscription'}` : 'Not connected'}</Badge>
+            <Badge tone="accent" className="mt-0.5 whitespace-nowrap">{acct?.subscription_ok ? `${PROVIDERS[provider].name} ${acct.plan || 'subscription'}` : 'Not connected'}</Badge>
           </span>
         </button>
         <IconButton label="Customize the look" onClick={() => setUi({ customize: true })}>

@@ -51,6 +51,20 @@ WebSearch/WebFetch, use the matching `osagent` tools instead (`open_url` + the b
 """
 
 
+OTHER_NOTE = """\
+
+Tooling note: your tools are given to you directly (screenshot, click, type_text, press_keys, ui_snapshot, powershell, \
+request_approval, ...). Call them by those names, one step at a time; never just describe an action. They are the ONLY way you act. \
+Wherever these instructions mention `mcp__osagent__*` or WebSearch/WebFetch, use the matching tool instead (`open_url` + the \
+browser for lookups). When the task is done, answer in plain text without calling a tool.
+"""
+
+BLIND_NOTE = """\
+
+You cannot see pictures: a screenshot reaches you without its image. Do not guess coordinates. Work with `powershell`, \
+`open_url`, `press_keys`, `type_text` and (on Windows) `ui_snapshot` + `ui_click` / `ui_set_text`, and tell the user when a task needs a model that can see.
+"""
+
 LINUX_NOTE = """\
 
 Host note: this computer runs Linux (an X11 desktop), not Windows. Ignore the Windows-specific wording above: the `powershell` \
@@ -61,6 +75,6 @@ with an X11 session.
 """
 
 
-def system_prompt(provider: str, platform: str = "win32") -> str:
+def system_prompt(provider: str, platform: str = "win32", images: bool = True) -> str:
     """The OS-agent instructions for a provider (Claude keeps the original text byte for byte, apart from the product name)."""
-    return SYSTEM_PROMPT + (LINUX_NOTE if platform.startswith("linux") else "") + (CHATGPT_NOTE if provider == "chatgpt" else "")
+    return SYSTEM_PROMPT + (LINUX_NOTE if platform.startswith("linux") else "") + (CHATGPT_NOTE if provider == "chatgpt" else OTHER_NOTE if provider == "other" else "") + ("" if images else BLIND_NOTE)
