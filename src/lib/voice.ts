@@ -1,5 +1,6 @@
 import { useStore } from '../store'
 import { IS_LINUX } from './platform'
+import { providerOf } from './providers'
 import type { BackendClient, BackendEvent } from './backend'
 
 const TARGET_RATE = 16000 // what Whisper wants; we record at the device's native rate and resample ourselves
@@ -255,7 +256,7 @@ class VoiceEngine {
     this.breathSent = pause
     this.sentFrames = this.frames.length
     this.waitingSince = performance.now()
-    this.client?.send({ type: 'voice.partial', id: this.sayId, pause, mode: this.recording === 'vad' ? 'vad' : 'ptt', audio_b64: this.toWav(this.frames), chat_id: this.store().activeChatId })
+    this.client?.send({ type: 'voice.partial', id: this.sayId, pause, mode: this.recording === 'vad' ? 'vad' : 'ptt', audio_b64: this.toWav(this.frames), chat_id: this.store().activeChatId, provider: providerOf(this.store()) })
   }
 
   private toWav(frames: Float32Array[]): string {
@@ -367,7 +368,7 @@ class VoiceEngine {
       return
     }
     this.store().setVoice({ mode: 'transcribing' })
-    this.client?.send({ type: 'voice.utterance', mode, id: this.sayId, audio_b64: this.toWav(frames), chat_id: this.store().activeChatId })
+    this.client?.send({ type: 'voice.utterance', mode, id: this.sayId, audio_b64: this.toWav(frames), chat_id: this.store().activeChatId, provider: providerOf(this.store()) })
   }
 
   // ---------------------------------------------------------------- UI plumbing

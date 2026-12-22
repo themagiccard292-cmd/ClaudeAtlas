@@ -846,9 +846,14 @@ async def handle_utterance(svc: Services, msg: dict) -> None:
     if runner.active:
         await runner.send(None, text)  # voice interruption: abort the current step and follow the new instruction
     else:
-        chat = (svc.chats.get(msg["chat_id"]) if msg.get("chat_id") else None) or svc.chats.create(provider=svc.settings.value.provider)
+        chat = (svc.chats.get(msg["chat_id"]) if msg.get("chat_id") else None) or svc.chats.create(provider=_spoken_to(msg) or svc.settings.value.provider)
         hub.emit("chat.opened", chat=chat)
-        await runner.send(chat["id"], text)
+        await runner.send(chat["id"], text, _spoken_to(msg))
+
+
+def _spoken_to(msg: dict) -> str | None:
+    """The AI chosen in the window when the user spoke."""
+    return msg["provider"] if msg.get("provider") in ("claude", "chatgpt", "other") else None
 
 
 async def handle_partial(svc: Services, msg: dict) -> None:
@@ -862,6 +867,10 @@ async def handle_partial(svc: Services, msg: dict) -> None:
             text = await asyncio.to_thread(svc.stt.transcribe, base64.b64decode(msg.get("audio_b64", "")))
         u = svc.talk.get(uid)
         if not text or u is None:  # nothing yet, or the sentence ended meanwhile
+            return
+        if runner.active:
+            u.joined = True
+        elif u.joined:
             return
         if msg.get("mode") == "vad" and cfg.wake_word_enabled:
             text = strip_wake_word(text, cfg.wake_word) or ""
@@ -884,9 +893,10 @@ async def handle_partial(svc: Services, msg: dict) -> None:
                 u.holding = True  # e.g. started before live voice was switched on: interrupt it when the sentence is complete
                 return
         else:
-            chat = (svc.chats.get(msg["chat_id"]) if msg.get("chat_id") else None) or svc.chats.create(provider=cfg.provider)
+            chat = (svc.chats.get(msg["chat_id"]) if msg.get("chat_id") else None) or svc.chats.create(provider=_spoken_to(msg) or cfg.provider)
             hub.emit("chat.opened", chat=chat)
-            await runner.send(chat["id"], new, spoken=uid)
+            await runner.send(chat["id"], new, _spoken_to(msg), spoken=uid)
+            u.joined = True
         u.said += new.split()
     except Exception:  # noqa: BLE001 - the complete sentence is still handled
         log.exception("live transcription failed")
@@ -897,7 +907,7 @@ async def handle_partial(svc: Services, msg: dict) -> None:
 async def finish_sentence(svc: Services, said: Any, text: str) -> bool:
     """The whole sentence is known. Returns False if it should be handled like any other spoken message."""
     runner = svc.runner
-    if not runner.active and not said.said:
+    if not runner.active and not said.joined:
         return False
     rest, changed = said.rest(text)
 

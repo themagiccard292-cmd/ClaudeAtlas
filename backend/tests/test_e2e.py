@@ -925,6 +925,21 @@ async def test_live_voice_stop_ends_the_run(client, monkeypatch):
     assert not lb.svc.runner.speaking
 
 
+async def test_live_voice_does_not_restart_a_run_that_was_stopped_mid_sentence(client, monkeypatch):
+    ws, lb = client
+    await live_on(ws)
+    script(monkeypatch, [{"sleep": 60}])
+    t = Talk(ws, lb, monkeypatch)
+    await t.so_far("open chrome", pause=True)
+    await asyncio.sleep(0.5)
+    await ws.send(type="agent.stop")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    await t.so_far("open chrome and go to youtube", pause=True)
+    await t.end("Open Chrome and go to YouTube and play music.")
+    await asyncio.sleep(0.5)
+    assert not lb.svc.runner.active and not lb.svc.runner.speaking and len(cli_log(lb)) == 1
+
+
 async def test_live_voice_holds_what_cannot_be_undone_until_the_sentence_is_finished(client, monkeypatch):
     ws, lb = client
     await live_on(ws, approval_mode="never")
@@ -956,3 +971,16 @@ async def test_live_voice_respects_the_wake_word_and_the_switch(client, monkeypa
     await t.end("Hey Claude, open Notepad.", mode="vad")
     await ws.wait(lambda e: e["type"] == "run.finished")
     assert [i["text"] for i in items(ws, "user")] == ["open Notepad"] and len(cli_log(lb)) == 1
+
+
+@pytest.mark.parametrize("live", [False, True])
+async def test_a_spoken_message_goes_to_the_ai_shown_in_the_window(client, monkeypatch, live):
+    ws, lb = client
+    if live:
+        await live_on(ws)
+    fake_stt(monkeypatch, lb, text="open notepad")
+    if live:
+        await ws.send(type="voice.partial", id="p", pause=True, mode="ptt", provider="other", audio_b64=wav_b64())
+    await ws.send(type="voice.utterance", id="p", mode="ptt", provider="other", audio_b64=wav_b64())
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    assert not cli_log(lb) and ws.of("chat.opened")[-1]["chat"]["provider"] == "other"

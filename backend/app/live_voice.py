@@ -49,6 +49,7 @@ class Utterance:
     id: str
     said: list[str] = field(default_factory=list)  # words the AI already has
     last: list[str] = field(default_factory=list)  # the previous transcription
+    joined: bool = False  # a run was in progress during this sentence; if it ends (Stop, an error), the sentence must not start another
     holding: bool = False  # a correction was heard: the rest waits for the end of the sentence
 
     def hear(self, text: str, pause: bool, running: bool) -> str:
