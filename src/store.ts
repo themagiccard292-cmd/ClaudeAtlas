@@ -120,6 +120,7 @@ interface AccountAgentRow {
   role: string
   provider: Provider
   model_ref?: OtherModel | null
+  cli_model?: string
   mode: AgentInfo['mode']
   interval_min: number
   enabled: boolean
@@ -135,6 +136,7 @@ export const toAccountAgent = (r: AccountAgentRow): AgentInfo => ({
   role: r.role,
   provider: r.provider,
   model_ref: r.model_ref ?? null,
+  cli_model: r.cli_model ?? '',
   mode: r.mode,
   interval_min: r.interval_min,
   enabled: r.enabled && (r.status.fails ?? 0) < 3, // the definition decides; the host only overrides it after repeated failures

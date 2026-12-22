@@ -42,6 +42,13 @@ export const CHATGPT_MODELS: GptModel[] = [
   { id: 'gpt-6-luna', name: 'GPT-6 Luna', desc: 'Most efficient — focused, repeatable tasks' },
 ]
 
+export const CLAUDE_MODELS: Array<{ id: string; name: string; desc: string }> = [
+  { id: '', name: 'Default', desc: 'Whatever Claude Code picks for your plan' },
+  { id: 'opus', name: 'Opus', desc: 'Most capable, best for complex tasks' },
+  { id: 'sonnet', name: 'Sonnet', desc: 'Fast and smart for everyday tasks' },
+  { id: 'haiku', name: 'Haiku', desc: 'Fastest, lightest on your plan limit' },
+]
+
 export const gptModelName = (id: string): string => CHATGPT_MODELS.find((m) => m.id === id)?.name ?? (id || 'Default')
 
 /** Is the installed Codex ("codex-cli 0.150.0") at least `min`? null = can't tell. */

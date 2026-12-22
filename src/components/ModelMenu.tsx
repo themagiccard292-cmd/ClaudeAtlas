@@ -3,14 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { client } from '../lib/backend'
 import { useStore } from '../store'
 import { cx } from './ui'
-import { CHATGPT_MODELS, cliAtLeast, gptModelName, useProvider } from '../lib/providers'
+import { CHATGPT_MODELS, CLAUDE_MODELS, cliAtLeast, gptModelName, useProvider } from '../lib/providers'
 
-const MODELS: Array<{ id: string; name: string; desc: string }> = [
-  { id: '', name: 'Default', desc: 'Whatever Claude Code picks for your plan' },
-  { id: 'opus', name: 'Opus', desc: 'Most capable, best for complex tasks' },
-  { id: 'sonnet', name: 'Sonnet', desc: 'Fast and smart for everyday tasks' },
-  { id: 'haiku', name: 'Haiku', desc: 'Fastest, lightest on your plan limit' },
-]
 const EFFORTS: Array<{ id: string; name: string }> = [
   { id: '', name: 'Auto' },
   { id: 'low', name: 'Low' },
@@ -46,7 +40,7 @@ export function ModelMenu() {
         ...CHATGPT_MODELS.map((m) => ({ ...m, desc: m.minCli && cliAtLeast(codexVersion, m.minCli) === false ? `${m.desc} · needs Codex ${m.minCli}+ (update Codex)` : m.desc })),
         ...(model && !CHATGPT_MODELS.some((m) => m.id === model) ? [{ id: model, name: model, desc: 'Custom model (set in Settings → Accounts)' }] : []),
       ]
-    : MODELS
+    : CLAUDE_MODELS
   const current = models.find((m) => m.id === model) ?? { id: model, name: gpt ? gptModelName(model) : model, desc: '' }
   const modelKey = gpt ? 'chatgpt_model' : 'model'
   const effortKey = gpt ? 'chatgpt_effort' : 'effort'

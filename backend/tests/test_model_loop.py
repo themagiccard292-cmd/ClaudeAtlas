@@ -9,6 +9,7 @@ import pytest
 from test_agents import FakeBrowserHost, events, mk_agent, wait_idle
 from test_e2e import client, items  # noqa: F401
 
+from app.agents import AgentStore
 from app.config import Settings
 from app.model_loop import Loop, forget_raw, valid_ref
 from app.osagent_tools import ToolOutput
@@ -267,3 +268,25 @@ async def test_stop_keeps_the_conversation_usable():
     loop.stop()
     assert await asyncio.wait_for(task, 2) == ""
     assert [t["role"] for t in loop.turns] == ["user", "assistant", "tool", "tool"] and all("Stopped" in t["text"] for t in loop.turns[2:])
+
+
+def test_agents_from_the_beta_keep_their_model(tmp_path):
+    """The 4.1 beta kept provider "claude" on such an agent; reading that literally would spend the wrong account."""
+    store = AgentStore(tmp_path)
+    store.path.write_text(json.dumps([
+        {"id": "a", "name": "A", "provider": "claude", "model_ref": {"providerId": "p1", "modelId": "m/x"}},
+        {"id": "b", "name": "B", "provider": "chatgpt", "model_ref": None, "cli_model": ""}]))
+    a, b = store.list()
+    assert a["provider"] == "other" and a["model_ref"]["modelId"] == "m/x"
+    assert b["provider"] == "chatgpt"
+
+
+def test_each_agent_can_have_its_own_claude_or_chatgpt_model(tmp_path):
+    store = AgentStore(tmp_path)
+    base = {"name": "A", "role": "r", "provider": "claude"}
+    a = store.save({**base, "cli_model": "opus"}, set())
+    assert store.get(a["id"])["cli_model"] == "opus"
+    assert "cli_model" not in store.save(base, set(), a["id"])  # back to the shared one
+    for bad in ("--dangerously-skip-permissions", "a b", "x" * 90):
+        with pytest.raises(ValueError):
+            store.save({**base, "cli_model": bad}, set())

@@ -21,6 +21,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import subprocess
 import threading
 import time
@@ -65,11 +66,15 @@ def _valid(item: dict, known_computers: set[str]) -> dict:
     ref = valid_ref(item.get("model_ref")) if provider == "other" else None
     if provider == "other" and not ref:
         raise ValueError("choose the model that runs it")
+    cli_model = "" if provider == "other" else str(item.get("cli_model") or "").strip()  # '' = the one set for OS Agent
+    if cli_model and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}", cli_model):
+        raise ValueError("choose a model from the list")
     return {
         "name": name,
         "role": role[:4000],
         "provider": provider,
         **({"model_ref": ref} if ref else {}),
+        **({"cli_model": cli_model} if cli_model else {}),
         "mode": mode,
         "interval_min": min(1440, max(1, interval)),
         "enabled": bool(item.get("enabled", True)),
@@ -88,7 +93,14 @@ class AgentStore:
     def list(self) -> list[dict]:
         try:
             d = json.loads(self.path.read_text(encoding="utf-8"))
-            return [a for a in d if isinstance(a, dict) and a.get("id") and a.get("name")] if isinstance(d, list) else []
+            items = [a for a in d if isinstance(a, dict) and a.get("id") and a.get("name")] if isinstance(d, list) else []
+            for a in items:  # the 4.1 beta marked an agent on an API or local model only by its model_ref
+                if a.get("provider") != "other" and a.get("model_ref"):
+                    if ref := valid_ref(a["model_ref"]):
+                        a.update(provider="other", model_ref=ref)
+                    else:
+                        a.pop("model_ref")
+            return items
         except (FileNotFoundError, json.JSONDecodeError):
             return []
 
@@ -110,8 +122,9 @@ class AgentStore:
             if cur:
                 was_off = not cur.get("enabled")
                 cur.update(data)
-                if "model_ref" not in data:
-                    cur.pop("model_ref", None)
+                for k in ("model_ref", "cli_model"):
+                    if k not in data:
+                        cur.pop(k, None)
                 if data["enabled"] and (was_off or cur.get("next_run") is None) and data["mode"] != "standby":
                     cur["next_run"] = now  # (re)enabled: wake it soon
                 if not data["enabled"] or data["mode"] == "standby":
@@ -922,7 +935,7 @@ class AgentManager:
         rt.mkdir(parents=True, exist_ok=True)
         cfg_file: Path | None = None
         if gpt:
-            argv = build_codex_argv(info, server_name=SERVER_NAME, mcp_url=url, workspace=self.paths.workspace, instructions=sysprompt, model=cfg.chatgpt_model, effort=cfg.chatgpt_effort)
+            argv = build_codex_argv(info, server_name=SERVER_NAME, mcp_url=url, workspace=self.paths.workspace, instructions=sysprompt, model=a.get("cli_model") or cfg.chatgpt_model, effort=cfg.chatgpt_effort)
             env = codex_env({TOKEN_ENV: s.token})
             parse = parse_codex_line
         else:
@@ -932,7 +945,7 @@ class AgentManager:
             write_private(cfg_file, json.dumps({"mcpServers": {SERVER_NAME: {"type": "http", "url": url, "headers": {"Authorization": f"Bearer {s.token}"}}}}))
             sp_file = rt / f"agent-{a['id']}.prompt.txt"
             sp_file.write_text(sysprompt, encoding="utf-8")
-            argv = build_run_argv(info, mcp_config=cfg_file, allowed_tools=[f"mcp__{SERVER_NAME}__{n}" for n in names] + ["WebSearch", "WebFetch"], system_prompt=sysprompt, prompt_file=sp_file, model=cfg.model, effort=cfg.effort)
+            argv = build_run_argv(info, mcp_config=cfg_file, allowed_tools=[f"mcp__{SERVER_NAME}__{n}" for n in names] + ["WebSearch", "WebFetch"], system_prompt=sysprompt, prompt_file=sp_file, model=a.get("cli_model") or cfg.model, effort=cfg.effort)
             env = sanitized_env()
             parse = parse_stream_line
         try:

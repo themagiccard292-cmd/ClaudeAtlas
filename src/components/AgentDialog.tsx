@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { client } from '../lib/backend'
+import { CHATGPT_MODELS, CLAUDE_MODELS } from '../lib/providers'
 import { useStore } from '../store'
 import type { AgentInfo, Provider } from '../types'
 import { named, suggestTools } from '../lib/vector'
@@ -41,11 +42,12 @@ export function AgentDialog() {
   const valid = !!f.name?.trim() && !!f.role?.trim() && (f.provider !== 'other' || !!f.model_ref)
   const save = () => {
     if (!valid) return
-    const body = { name: f.name?.trim(), role: f.role?.trim(), provider: f.provider, model_ref: f.provider === 'other' ? f.model_ref : null, mode: f.mode, interval_min: Number(f.interval_min) || 30, enabled: f.enabled, browser: f.browser, computers: f.computers, autonomy: f.autonomy }
+    const body = { name: f.name?.trim(), role: f.role?.trim(), provider: f.provider, model_ref: f.provider === 'other' ? f.model_ref : null, cli_model: f.provider === 'other' ? '' : f.cli_model ?? '', mode: f.mode, interval_min: Number(f.interval_min) || 30, enabled: f.enabled, browser: f.browser, computers: f.computers, autonomy: f.autonomy }
     if (isAccount) client.send({ type: 'cloud.agents.save', id: draft.account?.row, host, ...body, computers: (f.computers ?? []).filter((c) => c.startsWith('dev:')) })
     else client.send({ type: 'agents.save', id: draft.id, ...body })
     close()
   }
+  const models = (f.provider === 'chatgpt' ? CHATGPT_MODELS : CLAUDE_MODELS).filter((m) => m.id)
   const hasLocal = (f.computers ?? []).includes('local')
   return (
     <Modal title={editing ? `Edit ${draft.name}` : 'New agent'} onClose={close} width="max-w-[640px]">
@@ -58,8 +60,15 @@ export function AgentDialog() {
         </label>
         <div>
           <div className="mb-1 text-[13px] font-medium">Which AI runs it</div>
-          <Seg<Provider> label="AI" value={f.provider ?? 'claude'} onChange={(v) => { const first = v === 'other' && !f.model_ref ? suggestTools('agents') : undefined; set({ provider: v, ...(first && { model_ref: named(first) }) }) }} options={[['claude', 'Claude'], ['chatgpt', 'ChatGPT'], ['other', 'Another model']]} />
+          <Seg<Provider> label="AI" value={f.provider ?? 'claude'} onChange={(v) => { const first = v === 'other' && !f.model_ref ? suggestTools('agents') : undefined; set({ provider: v, cli_model: '', ...(first && { model_ref: named(first) }) }) }} options={[['claude', 'Claude'], ['chatgpt', 'ChatGPT'], ['other', 'Another model']]} />
           {f.provider === 'other' && <div className="mt-2"><ModelPicker field tools label="Model for this agent" value={f.model_ref ?? undefined} onPick={(r) => set({ model_ref: r ? named(r) : null })} />{isAccount && host !== account?.device_id && <p className="mt-1 text-[12px] text-warn">The computer that runs this agent needs the same model: keys and model files are never copied between computers.</p>}</div>}
+          {f.provider !== 'other' && (
+            <select aria-label="Model for this agent" value={f.cli_model ?? ''} onChange={(e) => set({ cli_model: e.target.value })} className="no-drag mt-2 h-10 w-full rounded-xl border border-line bg-card px-3 text-[13.5px] outline-none focus:border-accent">
+              <option value="">Same model as OS Agent</option>
+              {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              {f.cli_model && !models.some((m) => m.id === f.cli_model) && <option value={f.cli_model}>{f.cli_model}</option>}
+            </select>
+          )}
           {f.provider !== 'other' && !ready[f.provider ?? 'claude'] && <p className="mt-1 text-[12px] text-warn">That AI isn’t connected yet — connect it in Settings → Accounts or the agent can’t run.</p>}
         </div>
         <div>

@@ -212,6 +212,8 @@ export interface AgentInfo {
   role: string
   provider: Provider
   model_ref?: OtherModel | null
+  /** Claude / ChatGPT model of this agent; empty = the one chosen for OS Agent. */
+  cli_model?: string
   mode: 'schedule' | 'standby' | 'once'
   interval_min: number
   enabled: boolean

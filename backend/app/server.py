@@ -594,7 +594,7 @@ async def dispatch(svc: Services, client: Client, msg: dict) -> None:
     elif t == "agents.save":
         known = {c["id"] for c in svc.computers.view()} | (svc.remote._known() if svc.remote else set())
         try:
-            svc.agents.store.save({k: msg.get(k) for k in ("name", "role", "provider", "model_ref", "mode", "interval_min", "enabled", "browser", "computers", "autonomy")}, known, msg.get("id"))
+            svc.agents.store.save({k: msg.get(k) for k in ("name", "role", "provider", "model_ref", "cli_model", "mode", "interval_min", "enabled", "browser", "computers", "autonomy")}, known, msg.get("id"))
         except ValueError as e:
             hub.send_to(client, "error", message=f"Agent: {e}")
             return
@@ -722,7 +722,7 @@ async def account_dispatch(svc: Services, client: Client, t: str, msg: dict) -> 
         elif t == "account.remove_device":
             await cloud.remove_device(str(msg.get("id", "")))
         elif t == "cloud.agents.save":
-            await remote.save_agent({k: msg.get(k) for k in ("name", "role", "provider", "model_ref", "mode", "interval_min", "enabled", "browser", "computers", "autonomy")}, msg.get("id") or None, msg.get("host") or None)
+            await remote.save_agent({k: msg.get(k) for k in ("name", "role", "provider", "model_ref", "cli_model", "mode", "interval_min", "enabled", "browser", "computers", "autonomy")}, msg.get("id") or None, msg.get("host") or None)
         elif t == "cloud.agents.delete":
             await remote.delete_agent(str(msg.get("id", "")))
         elif t in ("cloud.agents.run", "cloud.agents.stop", "cloud.agents.message", "cloud.agents.pause"):
