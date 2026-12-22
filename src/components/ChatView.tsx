@@ -4,7 +4,7 @@ import { client } from '../lib/backend'
 import { useStore } from '../store'
 import type { ActionKind, Item } from '../types'
 import { Markdown } from './Markdown'
-import { RobotMark, cx } from './ui'
+import { VectorMark, cx } from './ui'
 import { useProvider } from '../lib/providers'
 
 const KIND_ICON: Record<ActionKind, ReactNode> = {
@@ -108,10 +108,11 @@ function ActionGroup({ items, live }: { items: Item[]; live: boolean }) {
 }
 
 const UserBubble = memo(function UserBubble({ item }: { item: Item }) {
+  const bubbles = useStore((s) => s.settings.look.bubbles)
   const setUi = useStore((s) => s.setUi)
   return (
     <div className="group rise flex flex-col items-end">
-      <div className="selectable chat-text max-w-[82%] whitespace-pre-wrap rounded-2xl bg-hover px-4 py-2.5 text-[14.5px]">{item.text}</div>
+      <div className={cx('selectable chat-text max-w-[82%] whitespace-pre-wrap text-[14.5px]', bubbles ? 'rounded-2xl bg-bubble px-4 py-2.5' : 'font-medium')}>{item.text}</div>
       <button onClick={() => setUi({ workflowDraft: { name: (item.text ?? '').slice(0, 40), prompt: item.text ?? '' } })} className="mt-1 flex items-center gap-1 text-[11.5px] text-muted opacity-0 transition-opacity hover:text-ink group-hover:opacity-100">
         <Bookmark size={12} /> Save as workflow
       </button>
@@ -120,9 +121,10 @@ const UserBubble = memo(function UserBubble({ item }: { item: Item }) {
 })
 
 const AssistantMessage = memo(function AssistantMessage({ item }: { item: Item }) {
+  const marks = useStore((s) => s.settings.look.marks)
   return (
     <div className="rise flex gap-3">
-      <RobotMark size={20} provider={item.provider ?? 'claude'} className="mt-[3px]" />
+      {marks && <VectorMark size={20} provider={item.provider ?? 'claude'} className="mt-[3px]" />}
       <div className="min-w-0 flex-1 text-[14.5px] leading-[1.65]">
         <Markdown text={item.text ?? ''} streaming={item.streaming} />
       </div>
@@ -162,7 +164,7 @@ function EmptyState() {
   const greet = h < 5 ? 'Still up' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
   return (
     <div className="mx-auto flex h-full max-w-[640px] flex-col items-center justify-center px-6 pb-24 text-center">
-      <RobotMark size={44} provider={provider} />
+      <VectorMark size={44} provider={provider} />
       <h1 className="mt-5 font-serif text-[38px] font-medium leading-tight tracking-tight">{greet}.</h1>
       <p className="mt-2 font-serif text-[22px] text-muted">What should I do on your PC?</p>
       <div className="mt-8 grid w-full gap-2 sm:grid-cols-2">
@@ -205,7 +207,7 @@ export function ChatView() {
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
       }}
     >
-      <div className="chat-flow mx-auto max-w-[760px] px-6 pb-10 pt-6">
+      <div className="chat-flow mx-auto max-w-(--chat-w) px-6 pb-10 pt-6">
         {blocks.map((b, i) => {
           if (b.kind === 'actions') return <ActionGroup key={b.items[0].id} items={b.items} live={live && i === blocks.length - 1} />
           const it = b.item
@@ -215,7 +217,7 @@ export function ChatView() {
         })}
         {live && blocks[blocks.length - 1]?.kind === 'item' && blocks[blocks.length - 1].kind === 'item' && (blocks[blocks.length - 1] as { item: Item }).item.role === 'user' && (
           <div className="flex items-center gap-3 text-muted">
-            <RobotMark size={20} className="spin" /> <span className="text-[13px]">Working…</span>
+            <LoaderCircle size={18} className="spin text-accent" /> <span className="text-[13px]">Working…</span>
           </div>
         )}
       </div>

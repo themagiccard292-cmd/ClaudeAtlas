@@ -283,7 +283,7 @@ class RemoteService:
                         self.hub.emit("notify", title="An agent change was ignored", body=f"“{new['name']}”: {why}. Open the account menu to approve that computer, or edit the agent again from here.", kind="agent")
                     continue
                 self.warnings.pop(cid, None)
-                if cur and all(cur.get(k) == v for k, v in new.items()):
+                if cur and all(cur.get(k) == v for k, v in new.items()) and not any(cur.get(k) and k not in new for k in ("model_ref", "cli_model")):
                     continue
                 store.save(new, known, lid if cur else None, new_id=lid, extra={"cloud_id": cid})
                 changed = True

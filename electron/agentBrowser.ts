@@ -2,6 +2,8 @@ import { app, BrowserWindow, session } from 'electron'
 import * as dns from 'dns'
 import * as net from 'net'
 import { isPrivateHost, urlAllowed as urlAllowedBy } from './urlPolicy'
+import type { ModelRef } from './vector/types'
+import type { VectorWorkspace } from './vector/workspace'
 
 /**
  * Agent browsers: every always-on agent gets its OWN Chromium window with its OWN persistent profile (cookies, logins).
@@ -67,6 +69,9 @@ const KEYS: Record<string, { keyCode: string; char?: string }> = {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export class AgentBrowsers {
+  /** Models from API Providers / Local Models: the backend asks for one step at a time and runs the tools itself. */
+  models: VectorWorkspace | null = null
+  private steps = new Map<string, AbortController>()
   private ws: WebSocket | null = null
   private wins = new Map<string, BrowserWindow>()
   private names = new Map<string, string>()
@@ -93,8 +98,10 @@ export class AgentBrowsers {
       let msg: Req & { type?: string }
       try { msg = JSON.parse(String(ev.data)) } catch { return }
       if (msg.type === 'browser.request') void this.serve(msg)
+      else if (msg.type === 'browser.cancel') this.steps.get(msg.id)?.abort()
     }
     ws.onclose = () => {
+      for (const s of this.steps.values()) s.abort() // nobody is waiting for these answers any more
       if (this.ws !== ws || this.stopped) return
       if (this.retry) clearTimeout(this.retry)
       this.retry = setTimeout(() => this.open(), 2000) // the engine restarted: reconnect
@@ -105,11 +112,28 @@ export class AgentBrowsers {
   private async serve(r: Req): Promise<void> {
     let reply: Record<string, unknown>
     try {
-      reply = { type: 'browser.response', id: r.id, ok: true, result: await this.run(r) }
+      reply = { type: 'browser.response', id: r.id, ok: true, result: r.cmd.startsWith('model.') ? await this.model(r) : await this.run(r) }
     } catch (e) {
       reply = { type: 'browser.response', id: r.id, ok: false, error: e instanceof Error ? e.message : String(e) }
     }
     try { this.ws?.send(JSON.stringify(reply)) } catch { /* backend gone */ }
+  }
+
+  private async model(r: Req): Promise<Record<string, unknown>> {
+    if (!this.models) throw new Error('The app is still starting.')
+    const a = r.args as { ref: ModelRef }
+    if (r.cmd === 'model.describe') return this.models.describe(a.ref)
+    if (r.cmd !== 'model.step') throw new Error('Unknown request.')
+    const stop = new AbortController()
+    this.steps.set(r.id, stop)
+    let text = '', timer: ReturnType<typeof setTimeout> | undefined
+    const flush = () => { timer = undefined; try { this.ws?.send(JSON.stringify({ type: 'browser.delta', id: r.id, text })) } catch { /* backend gone */ } text = '' }
+    try {
+      return { ...await this.models.step(r.args as unknown as Parameters<VectorWorkspace['step']>[0], stop.signal, (d) => { text += d; timer ??= setTimeout(flush, 60) }) }
+    } finally {
+      if (timer) { clearTimeout(timer); flush() }
+      this.steps.delete(r.id)
+    }
   }
 
   // ---------------------------------------------------------------- windows

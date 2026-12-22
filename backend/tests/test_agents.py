@@ -142,7 +142,7 @@ def test_secret_reading_commands_are_refused_outright(cmd):
 async def test_agent_run_uses_its_own_tools_browser_memory_and_notifies(client, monkeypatch):  # noqa: F811
     ws, lb = client
     host = FakeBrowserHost(lb); await host.start()
-    a = mk_agent(lb, mode="schedule", interval_min=45)
+    a = mk_agent(lb, mode="schedule", interval_min=45, cli_model="haiku")
     script(monkeypatch, [{"say": "Checking the news."}, {"tool": "browser_open", "args": {"url": "https://news.example.com/"}}, {"tool": "browser_click", "args": {"index": 1}},
                          {"tool": "remember", "args": {"note": "top story was: sky is blue"}}, {"tool": "notify_user", "args": {"title": "Top story", "message": "The sky is blue."}}, {"tool": "set_next_run", "args": {"minutes": 10}}, {"say": "All done."}])
     assert lb.svc.agents.run_now(a["id"]) is None
@@ -164,6 +164,7 @@ async def test_agent_run_uses_its_own_tools_browser_memory_and_notifies(client, 
     assert 540 <= saved["next_run"] - saved["last_run"] <= 660                           # set_next_run(10) beat the 45-minute schedule
     call = cli_log(lb)[-1]
     assert "Check the news site" in call["prompt"] and "--allowedTools" in call["argv"]
+    assert call["argv"][call["argv"].index("--model") + 1] == "haiku"                    # its own model, not the shared one
     allowed = call["argv"][call["argv"].index("--allowedTools") + 1]
     assert "mcp__osagent__browser_open" in allowed and "mcp__osagent__screenshot" not in allowed and "mcp__osagent__click" not in allowed   # no control of THIS PC's screen
     assert events(ws, "agents")[-1]["agents"][0]["running"] is False

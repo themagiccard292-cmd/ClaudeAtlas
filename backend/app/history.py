@@ -68,7 +68,7 @@ class ChatStore:
         for p in self.dir.glob("*.json"):
             try:
                 c = json.loads(p.read_text(encoding="utf-8"))
-                out.append({"id": c["id"], "title": c.get("title", "Chat"), "updated": c.get("updated", 0), "created": c.get("created", 0), "provider": c.get("provider") or "claude"})
+                out.append({"id": c["id"], "title": c.get("title", "Chat"), "updated": c.get("updated", 0), "created": c.get("created", 0), "provider": c.get("provider") or "claude", **({"model": c["model"]} if c.get("model") and c.get("provider") == "other" else {})})
             except (json.JSONDecodeError, KeyError, OSError):
                 continue
         out.sort(key=lambda c: c["updated"], reverse=True)

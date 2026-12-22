@@ -20,7 +20,8 @@ from .codex_cli import TOKEN_ENV, build_codex_argv, codex_window, parse_codex_li
 from .config import Paths, SettingsStore
 from .events import Hub
 from .history import ChatStore
-from .osagent_tools import SERVER_NAME, OsTools, allowed_tool_names
+from .model_loop import Loop, forget_raw, valid_ref
+from .osagent_tools import SERVER_NAME, TOOL_SPECS, OsTools, allowed_tool_names
 from .procutil import kill_tree, popen_flags
 from .prompts import system_prompt
 from .safety import ApprovalManager, KillSwitch
@@ -35,6 +36,8 @@ class Run:
     provider: str = "claude"
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:10])
     proc: subprocess.Popen | None = None
+    loop: Loop | None = None  # used instead of `proc` when a model from the app does the work
+    model: str = ""  # that model's name
     session_id: str | None = None
     stop_reason: str = ""
     user_stopped: bool = False
@@ -69,6 +72,9 @@ def _clip_args(args: dict) -> dict:
     return out
 
 
+AIS = ("claude", "chatgpt", "other")
+
+
 class AgentRunner:
     def __init__(
         self,
@@ -84,11 +90,14 @@ class AgentRunner:
         mcp_url: Callable[[], str],
         mcp_token: str,
         codex: CliManager | None = None,
+        bridge: Any = None,
     ) -> None:
         self.hub, self.settings, self.chats, self.tools = hub, settings, chats, tools
         self.kill, self.approvals, self.paths, self.cli = kill, approvals, paths, cli
         self.mcp_url, self.mcp_token = mcp_url, mcp_token
         self.codex = codex
+        self.bridge = bridge
+        self._kept: dict[str, tuple[str, int, list[dict]]] = {}  # chat -> (model, transcript length, conversation) for models without a session of their own
         self.run: Run | None = None
         self.state = "idle"
         self.on_finished: Callable[[str, str, str], None] | None = None  # (chat_id, status, final_text)
@@ -177,6 +186,8 @@ class AgentRunner:
 
     def _terminate(self, why: str) -> None:
         run = self.run
+        if run and run.loop:
+            run.loop.stop()
         proc = run.proc if run else None
         if proc and proc.poll() is None:
             log.info("terminating %s process (%s)", self.run.provider if self.run else "agent", why)
@@ -196,6 +207,8 @@ class AgentRunner:
         item.setdefault("ts", time.time())
         if item.get("role") == "assistant" and self.run:
             item.setdefault("provider", self.run.provider)
+            if self.run.model:
+                item.setdefault("model", self.run.model)
         chat["items"].append(item)
         self.hub.emit("item", chat_id=chat["id"], item=item)
         self._save()
@@ -270,8 +283,8 @@ class AgentRunner:
             chat.setdefault("sessions", {})[provider] = sid
 
     async def _main(self, chat: dict, text: str, provider: str | None = None) -> None:
-        provider = provider if provider in ("claude", "chatgpt") else (chat.get("provider") or self.settings.value.provider)
-        if provider not in ("claude", "chatgpt"):
+        provider = provider if provider in AIS else (chat.get("provider") or self.settings.value.provider)
+        if provider not in AIS:
             provider = "claude"
         chat["provider"] = provider  # the chat now belongs to the AI that is answering (switching is allowed between messages)
         run = Run(chat=chat, provider=provider, original_prompt=text)
@@ -287,6 +300,8 @@ class AgentRunner:
         status = "done"
         try:
             prompt, resume = text, self._sid(chat, provider)
+            if provider == "other" and self._conversation(chat, 1):
+                resume = chat["id"]
             if resume is None and any(it.get("role") in ("user", "assistant") and it.get("text") for it in chat["items"][:-1]):
                 prompt = self._context_prompt(chat, text)  # this AI has not seen the earlier messages of this chat yet
             retried = False
@@ -354,7 +369,70 @@ class AgentRunner:
         return (f"Earlier in this conversation:\n{history}\n\n" if history else "") + f"User's new message: {new_text}"
 
     # ------------------------------------------------------------------ one CLI process
+    def _conversation(self, chat: dict, new: int = 0) -> list[dict] | None:
+        """What a model from the app remembers of this chat, unless another AI answered in between (or the app restarted).
+        `new` = messages of the user added to the transcript since."""
+        kept = self._kept.get(chat["id"])
+        if not kept or any(it.get("role") in ("user", "assistant") for it in chat["items"][kept[1]: len(chat["items"]) - new]):
+            return None
+        return kept[2]
+
+    async def _one_model(self, run: Run, prompt: str) -> None:
+        """The run on a model from API Providers / Local Models (instead of a CLI process). Same tools, approvals and limits."""
+        chat = run.chat
+        ref = valid_ref(self.settings.value.other_model.model_dump()) if self.settings.value.other_model else None
+        if not ref or self.bridge is None:
+            run.failed = "No model chosen."
+            self._note("Choose a model for the OS Agent first: pick “Other” under the message box, then a model.", "error")
+            return
+        run.model = chat["model"] = ref["name"]
+        key = f"{ref['providerId']}\n{ref['modelId']}"
+        kept = self._kept.get(chat["id"])
+        turns = self._conversation(chat, 1) or []
+        if kept and kept[0] != key:
+            turns = forget_raw(turns)
+        err = ""
+        loop = Loop(
+            self.bridge, ref, self.tools, TOOL_SPECS, "", turns=turns,
+            on_delta=lambda t: self._handle(run, {"kind": "text_delta", "text": t}),
+            on_text=lambda t: self._handle(run, {"kind": "assistant_text", "text": t}),
+            on_retry=self._restart_stream,
+            on_usage=lambda used, window: self._emit_context(run, used, window, approx=False),
+        )
+        try:
+            info = await loop.describe()
+            if not info.get("tools", True):
+                raise RuntimeError(f"{ref['name']} can’t use tools, so it can’t control the computer. Choose another model.")
+            loop.instructions = system_prompt("other", sys.platform, images=bool(info.get("images")))
+            run.loop = loop
+            if run.user_stopped or run.pending_interrupt or self.kill.halted:
+                return
+            err = await loop.run(prompt)
+        except RuntimeError as e:
+            err = str(e)
+        finally:
+            run.loop = None
+            if self._stream_item is not None:  # stopped or failed in the middle of a sentence
+                self._patch_item(self._stream_item["id"], streaming=False)
+            self._stream_item = self._closed_stream = None
+            if loop.steps:
+                self._kept.pop(chat["id"], None)
+                self._kept[chat["id"]] = (key, len(chat["items"]), loop.turns)
+                while len(self._kept) > 4:  # screenshots are big: remember only the chats used last
+                    self._kept.pop(next(iter(self._kept)))
+            run.session_id = chat["id"] if self._conversation(chat) else None
+        if err and not run.user_stopped and not run.pending_interrupt:
+            run.failed = err
+            self._note(f"{ref['name']}: {err}"[:700], "error")
+
+    def _restart_stream(self) -> None:
+        if self._stream_item is not None:
+            self._stream_item["text"] = ""
+            self._patch_item(self._stream_item["id"], text="")
+
     async def _one_process(self, run: Run, prompt: str, resume: str | None) -> None:
+        if run.provider == "other":
+            return await self._one_model(run, prompt)
         chat = run.chat
         gpt = run.provider == "chatgpt"
         mgr = self.codex if gpt else self.cli

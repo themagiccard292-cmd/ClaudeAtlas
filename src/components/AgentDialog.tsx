@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { client } from '../lib/backend'
+import { CHATGPT_MODELS, CLAUDE_MODELS } from '../lib/providers'
 import { useStore } from '../store'
 import type { AgentInfo, Provider } from '../types'
+import { named, suggestTools } from '../lib/vector'
+import { ModelPicker } from './ModelPicker'
 import { Button, Modal, Toggle, cx } from './ui'
 import { LOGIN_LABEL } from '../lib/platform'
 
@@ -10,7 +13,7 @@ function Seg<T extends string>({ value, onChange, options, label }: { value: T; 
   return (
     <div role="radiogroup" aria-label={label} className="no-drag flex rounded-xl border border-line bg-card p-0.5">
       {options.map(([v, l]) => (
-        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={cx('h-8 flex-1 rounded-[10px] px-3 text-[13px] transition-colors', value === v ? (v === 'chatgpt' ? 'bg-gpt text-white' : v === 'claude' ? 'bg-claude text-white' : 'bg-accent text-accent-fg') : 'hover:bg-hover')}>{l}</button>
+        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={cx('h-8 flex-1 rounded-[calc(10px*var(--round))] px-3 text-[13px] transition-colors', value === v ? (v === 'chatgpt' ? 'bg-gpt text-white' : v === 'other' ? 'bg-accent text-accent-fg' : v === 'claude' ? 'bg-claude text-white' : 'bg-accent text-accent-fg') : 'hover:bg-hover')}>{l}</button>
       ))}
     </div>
   )
@@ -36,14 +39,15 @@ export function AgentDialog() {
   const close = () => setUi({ agentDraft: null })
   const set = (p: Partial<AgentInfo>) => setF((cur) => ({ ...cur, ...p }))
   const toggleComputer = (id: string) => set({ computers: (f.computers ?? []).includes(id) ? (f.computers ?? []).filter((c) => c !== id) : [...(f.computers ?? []), id] })
-  const valid = !!f.name?.trim() && !!f.role?.trim()
+  const valid = !!f.name?.trim() && !!f.role?.trim() && (f.provider !== 'other' || !!f.model_ref)
   const save = () => {
     if (!valid) return
-    const body = { name: f.name?.trim(), role: f.role?.trim(), provider: f.provider, mode: f.mode, interval_min: Number(f.interval_min) || 30, enabled: f.enabled, browser: f.browser, computers: f.computers, autonomy: f.autonomy }
+    const body = { name: f.name?.trim(), role: f.role?.trim(), provider: f.provider, model_ref: f.provider === 'other' ? f.model_ref : null, cli_model: f.provider === 'other' ? '' : f.cli_model ?? '', mode: f.mode, interval_min: Number(f.interval_min) || 30, enabled: f.enabled, browser: f.browser, computers: f.computers, autonomy: f.autonomy }
     if (isAccount) client.send({ type: 'cloud.agents.save', id: draft.account?.row, host, ...body, computers: (f.computers ?? []).filter((c) => c.startsWith('dev:')) })
     else client.send({ type: 'agents.save', id: draft.id, ...body })
     close()
   }
+  const models = (f.provider === 'chatgpt' ? CHATGPT_MODELS : CLAUDE_MODELS).filter((m) => m.id)
   const hasLocal = (f.computers ?? []).includes('local')
   return (
     <Modal title={editing ? `Edit ${draft.name}` : 'New agent'} onClose={close} width="max-w-[640px]">
@@ -56,8 +60,16 @@ export function AgentDialog() {
         </label>
         <div>
           <div className="mb-1 text-[13px] font-medium">Which AI runs it</div>
-          <Seg<Provider> label="AI" value={f.provider ?? 'claude'} onChange={(v) => set({ provider: v })} options={[['claude', 'Claude'], ['chatgpt', 'ChatGPT']]} />
-          {!ready[f.provider ?? 'claude'] && <p className="mt-1 text-[12px] text-warn">That AI isn’t connected yet — connect it in Settings → Accounts or the agent can’t run.</p>}
+          <Seg<Provider> label="AI" value={f.provider ?? 'claude'} onChange={(v) => { const first = v === 'other' && !f.model_ref ? suggestTools('agents') : undefined; set({ provider: v, cli_model: '', ...(first && { model_ref: named(first) }) }) }} options={[['claude', 'Claude'], ['chatgpt', 'ChatGPT'], ['other', 'Another model']]} />
+          {f.provider === 'other' && <div className="mt-2"><ModelPicker field tools label="Model for this agent" value={f.model_ref ?? undefined} onPick={(r) => set({ model_ref: r ? named(r) : null })} />{isAccount && host !== account?.device_id && <p className="mt-1 text-[12px] text-warn">The computer that runs this agent needs the same model, added there too: keys and model files are never copied between computers.</p>}</div>}
+          {f.provider !== 'other' && (
+            <select aria-label="Model for this agent" value={f.cli_model ?? ''} onChange={(e) => set({ cli_model: e.target.value })} className="no-drag mt-2 h-10 w-full rounded-xl border border-line bg-card px-3 text-[13.5px] outline-none focus:border-accent">
+              <option value="">Same model as OS Agent</option>
+              {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              {f.cli_model && !models.some((m) => m.id === f.cli_model) && <option value={f.cli_model}>{f.cli_model}</option>}
+            </select>
+          )}
+          {f.provider !== 'other' && !ready[f.provider ?? 'claude'] && <p className="mt-1 text-[12px] text-warn">That AI isn’t connected yet — connect it in Settings → Accounts or the agent can’t run.</p>}
         </div>
         <div>
           <div className="mb-1 text-[13px] font-medium">When does it work?</div>
@@ -67,7 +79,7 @@ export function AgentDialog() {
               <input type="number" min={1} max={1440} aria-label="Minutes between runs" value={f.interval_min ?? 30} onChange={(e) => set({ interval_min: Number(e.target.value) })} className="selectable h-9 w-24 rounded-xl border border-line bg-card px-3 outline-none focus:border-accent" /> minutes
             </label>
           )}
-          <p className="mt-1.5 text-[12px] text-muted">“Always on” means it wakes by itself while DZA OS Agent is running (turn on “{LOGIN_LABEL}” in Settings to keep it going). It only uses your AI plan while it is actually working.</p>
+          <p className="mt-1.5 text-[12px] text-muted">“Always on” means it wakes by itself while DZA Vector is running (turn on “{LOGIN_LABEL}” in Settings to keep it going). It only uses your AI plan while it is actually working.</p>
         </div>
         <div className="rounded-xl border border-line p-3">
           <div className="flex items-center justify-between text-[13px] font-medium">Its own web browser <Toggle label="Own browser" checked={!!f.browser} onChange={(v) => set({ browser: v })} /></div>

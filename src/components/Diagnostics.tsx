@@ -48,14 +48,14 @@ export function DiagnosticsPanel() {
       else push({ name: 'Title bar colour', state: 'fail', detail: 'Could not read the theme colours.' })
 
       const before = await api.windowState()
-      await api.notify?.('DZA OS Agent test', 'If you can read this, desktop notifications work.', true)
+      await api.notify?.('DZA Vector test', 'If you can read this, desktop notifications work.', true)
       push({ name: 'Desktop notification', state: before.notifications === false ? 'fail' : 'check', detail: before.notifications === false ? 'The system reports notifications as unsupported for this app.' : 'A test notification was sent — look at the bottom-right corner (or the notification area).' })
 
       const position = useStore.getState().settings.hud_position
-      await api.setRunUi({ active: true, hud: true, overlay: true, minimize: 'never', hudPosition: position })
+      await api.setRunUi({ active: true, hud: true, overlay: true, minimize: 'never', hudPosition: position, hudScale: useStore.getState().settings.look.hud_scale / 100 })
       await sleep(2500)
       const w = await api.windowState()
-      await api.setRunUi({ active: false, hud: true, overlay: true, minimize: 'never', hudPosition: position })
+      await api.setRunUi({ active: false, hud: true, overlay: true, minimize: 'never', hudPosition: position, hudScale: useStore.getState().settings.look.hud_scale / 100 })
       push({ name: 'Mini-HUD window', state: w.hud ? 'pass' : 'fail', detail: w.hud ? 'The HUD pill opened.' : 'The HUD pill did not open.' })
       push({ name: 'Orange glow / cursor overlay', state: w.overlay ? 'pass' : 'fail', detail: w.overlay ? 'The full-screen overlay opened.' : 'The overlay window did not open.' })
       if (w.hudBounds && w.workArea) {

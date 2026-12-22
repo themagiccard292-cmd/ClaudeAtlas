@@ -1,6 +1,6 @@
 # Account setup (for the project owner)
 
-DZA OS Agent's optional account runs on a **Supabase** project (free tier). The URL and the *publishable* key are public by design and are built into the app (`backend/app/cloud.py`; override with `DZA_SUPABASE_URL` / `DZA_SUPABASE_KEY`). Row-level security keeps every user to their own rows.
+DZA Vector's optional account runs on a **Supabase** project (free tier). The URL and the *publishable* key are public by design and are built into the app (`backend/app/cloud.py`; override with `DZA_SUPABASE_URL` / `DZA_SUPABASE_KEY`). Row-level security keeps every user to their own rows.
 
 Project: `moqtuklvzwrxsgrljlqd` — `https://moqtuklvzwrxsgrljlqd.supabase.co`
 

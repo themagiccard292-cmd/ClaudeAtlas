@@ -561,7 +561,7 @@ class CloudService:
         if self.trust_state(row) != "trusted":
             raise CloudError(f"“{row.get('name', 'that computer')}” is not approved on this computer yet (Account → approve it).")
         if not self.is_online(row):
-            raise CloudError(f"“{row.get('name', 'that computer')}” is offline (it must be switched on with DZA OS Agent running).")
+            raise CloudError(f"“{row.get('name', 'that computer')}” is offline (it must be switched on with DZA Vector running).")
         rid = uuid.uuid4().hex
         fut: asyncio.Future = asyncio.get_running_loop().create_future()
         self._pending_calls[rid] = (fut, to)

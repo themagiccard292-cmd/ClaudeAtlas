@@ -13,7 +13,7 @@ export function useAllAgents(): AgentInfo[] {
 /** The id the host computer uses for the local copy of an account agent (matches backend local_agent_id). */
 export const localCopyId = (a: AgentInfo): string => (a.account ? 'c' + a.account.row.replace(/-/g, '').slice(0, 7) : a.id)
 
-const defOf = (a: AgentInfo) => ({ name: a.name, role: a.role, provider: a.provider, mode: a.mode, interval_min: a.interval_min, enabled: a.enabled, browser: a.browser, computers: a.computers, autonomy: a.autonomy })
+const defOf = (a: AgentInfo) => ({ name: a.name, role: a.role, provider: a.provider, model_ref: a.model_ref ?? null, mode: a.mode, interval_min: a.interval_min, enabled: a.enabled, browser: a.browser, computers: a.computers, autonomy: a.autonomy })
 
 /** One set of actions for both kinds of agent: local ones talk to this computer, account ones go through the account. */
 export const agentApi = {

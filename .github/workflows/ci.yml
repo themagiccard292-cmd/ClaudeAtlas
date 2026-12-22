@@ -36,5 +36,8 @@ jobs:
       - name: Build renderer and Electron main process
         run: npm run build:renderer && npm run build:electron
 
+      - name: API providers, AI Chat and Local Models tests
+        run: npm run test:vector
+
       - name: Backend tests
         run: npm run test:backend

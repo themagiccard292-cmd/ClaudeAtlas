@@ -8,7 +8,8 @@ import type { Provider } from '../types'
 
 /** Claude's cursor: terracotta arrow with a name tag. `size` is the arrow height in px. */
 export function AgentCursor({ size = 22, label = 'Claude', badge = '', pressed = false, provider = 'claude' }: { size?: number; label?: string; badge?: string; pressed?: boolean; provider?: Provider }) {
-  const color = provider === 'chatgpt' ? '#2F6FEB' : '#D97757'
+  const own = useStore((s) => s.settings.look.cursor_color)
+  const color = own || (provider === 'chatgpt' ? '#2F6FEB' : provider === 'other' ? '#4A4E54' : '#D97757')
   return (
     <div style={{ transform: pressed ? 'scale(.88)' : 'none', transition: 'transform .08s' }}>
       <svg width={size} height={size * 1.25} viewBox="0 0 20 25" style={{ display: 'block', filter: 'drop-shadow(0 2px 3px rgba(0,0,0,.45))' }}>
@@ -27,7 +28,7 @@ function RippleDot({ r, w, h, onDone, provider }: { r: Ripple; w: number; h: num
     const t = setTimeout(onDone, 900)
     return () => clearTimeout(t)
   }, [onDone])
-  const color = provider === 'chatgpt' ? (r.kind === 'right' ? '#ffffff' : '#3B8BFF') : r.kind === 'right' ? '#6aa9ff' : '#D97757'
+  const color = provider === 'chatgpt' ? (r.kind === 'right' ? '#ffffff' : '#3B8BFF') : r.kind === 'right' ? '#6aa9ff' : provider === 'other' ? '#9AA0A8' : '#D97757'
   return (
     <span className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: r.fx * w, top: r.fy * h }}>
       {(r.kind === 'double' ? [0, 140] : [0]).map((d) => (

@@ -1,10 +1,13 @@
 import { create } from 'zustand'
 import type { BackendEvent, ConnState } from './lib/backend'
-import type { AccountState, AgentInfo, AgentLogEntry, Computer, ContextInfo, Provider, UpdateStatus, AgentState, Approval, AuthStatus, BackendInfo, Chat, ChatMeta, Item, ReadyInfo, Schedule, Settings, Toast, VoiceMode, Workflow } from './types'
+import { pendingAppearance } from './lib/appearance'
+import { LOOK_DEFAULTS } from './lib/theme'
+import type { OtherModel, Subscription, AccountState, AgentInfo, AgentLogEntry, Computer, ContextInfo, Provider, UpdateStatus, AgentState, Approval, AuthStatus, BackendInfo, Chat, ChatMeta, Item, ReadyInfo, Schedule, Settings, Toast, VoiceMode, Workflow } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   provider: 'claude',
+  other_model: null,
   codex_path: '',
   chatgpt_model: '',
   chatgpt_effort: '',
@@ -24,9 +27,8 @@ export const DEFAULT_SETTINGS: Settings = {
   hud_enabled: true,
   minimize_mode: 'auto',
   accent: '',
-  surface: 'warm',
-  font_scale: 'medium',
-  chat_font: 'sans',
+  look: LOOK_DEFAULTS,
+  themes: [],
   density: 'comfortable',
   glow_color: '',
   hud_position: 'bottom',
@@ -47,6 +49,11 @@ export const DEFAULT_SETTINGS: Settings = {
   wake_word: 'hey claude',
 }
 
+/** The sections. 'chats' is the OS Agent (the name is older than the others). */
+export type View = 'chat' | 'agents' | 'chats' | 'local' | 'api'
+const VIEWS: View[] = ['chat', 'agents', 'chats', 'local', 'api']
+const lastView = (): View => { try { const v = localStorage.getItem('view') as View; return VIEWS.includes(v) ? v : 'chats' } catch { return 'chats' } }
+
 interface LoginFlow {
   active: boolean
   url: string
@@ -60,8 +67,8 @@ interface State {
   settings: Settings
   auth: AuthStatus | null
   codex: AuthStatus | null
-  login: Record<Provider, LoginFlow>
-  install: Record<Provider, { active: boolean; lines: string[]; error: string }>
+  login: Record<Subscription, LoginFlow>
+  install: Record<Subscription, { active: boolean; lines: string[]; error: string }>
   runProvider: Provider | null
   context: Partial<Record<Provider, ContextInfo>>
   agents: AgentInfo[]
@@ -86,7 +93,7 @@ interface State {
   voice: { mode: VoiceMode; level: number; micError: string; lastTranscript: string; modelState: 'idle' | 'loading' | 'ready' | 'error'; modelMessage: string }
   hud: { status: string; steps: number }
   toasts: Toast[]
-  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; view: 'chats' | 'agents'; agentId: string | null; agentDraft: Partial<AgentInfo> | null; computersOpen: boolean; accountOpen: boolean; palette: boolean; scheduleFor: string | null; legal: 'privacy' | 'terms' | null; composeProvider: Provider | null }
+  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; view: View; agentId: string | null; agentDraft: Partial<AgentInfo> | null; computersOpen: boolean; accountOpen: boolean; customize: boolean; palette: boolean; scheduleFor: string | null; legal: 'privacy' | 'terms' | null; composeProvider: Provider | null }
 
   setUpdate(u: UpdateStatus): void
   setConn(c: ConnState): void
@@ -112,6 +119,8 @@ interface AccountAgentRow {
   name: string
   role: string
   provider: Provider
+  model_ref?: OtherModel | null
+  cli_model?: string
   mode: AgentInfo['mode']
   interval_min: number
   enabled: boolean
@@ -126,6 +135,8 @@ export const toAccountAgent = (r: AccountAgentRow): AgentInfo => ({
   name: r.name,
   role: r.role,
   provider: r.provider,
+  model_ref: r.model_ref ?? null,
+  cli_model: r.cli_model ?? '',
   mode: r.mode,
   interval_min: r.interval_min,
   enabled: r.enabled && (r.status.fails ?? 0) < 3, // the definition decides; the host only overrides it after repeated failures
@@ -181,14 +192,17 @@ export const useStore = create<State>((set, get) => ({
   voice: { mode: 'idle', level: 0, micError: '', lastTranscript: '', modelState: 'idle', modelMessage: '' },
   hud: { status: '', steps: 0 },
   toasts: [],
-  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, view: 'chats', agentId: null, agentDraft: null, computersOpen: false, accountOpen: false, palette: false, scheduleFor: null, legal: null, composeProvider: null },
+  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, view: lastView(), agentId: null, agentDraft: null, computersOpen: false, accountOpen: false, customize: false, palette: false, scheduleFor: null, legal: null, composeProvider: null },
 
   setUpdate: (update) => set({ update }),
   setConn: (conn) => set({ conn }),
   setBackend: (backend) => set({ backend }),
   setVoice: (p) => set((s) => ({ voice: { ...s.voice, ...p } })),
   newChat: () => set((s) => ({ activeChatId: null, items: [], context: {}, ui: { ...s.ui, composeProvider: null } })),
-  setUi: (p) => set((s) => ({ ui: { ...s.ui, ...p } })),
+  setUi: (p) => {
+    if (p.view) try { localStorage.setItem('view', p.view) } catch { /* storage unavailable: start in OS Agent next time */ }
+    set((s) => ({ ui: { ...s.ui, ...p } }))
+  },
   toast: (text, kind = 'info') => {
     const id = toastSeq++
     set((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, kind }] }))
@@ -204,7 +218,7 @@ export const useStore = create<State>((set, get) => ({
         set({ ready: e as unknown as ReadyInfo, approvals: [] })
         break
       case 'settings':
-        set({ settings: { ...DEFAULT_SETTINGS, ...(e.settings as Settings) } })
+        set({ settings: { ...DEFAULT_SETTINGS, ...(e.settings as Settings), ...pendingAppearance() } }) // a slider still being dragged wins over the echo of its earlier value
         break
       case 'auth.status': {
         const { type: _t, ...auth } = e
@@ -217,32 +231,32 @@ export const useStore = create<State>((set, get) => ({
         break
       }
       case 'auth.login.started': {
-        const w: Provider = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
+        const w: Subscription = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
         set({ login: { ...s.login, [w]: { active: !!e.started, url: '', error: e.started ? '' : s.login[w].error } } })
         break
       }
       case 'auth.login.url': {
-        const w: Provider = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
+        const w: Subscription = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
         set({ login: { ...s.login, [w]: { ...s.login[w], url: e.url as string } } })
         break
       }
       case 'auth.login.done': {
-        const w: Provider = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
+        const w: Subscription = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
         set({ login: { ...s.login, [w]: { active: false, url: '', error: e.ok ? '' : (e.detail as string) || 'Sign-in did not complete.' } } })
         break
       }
       case 'auth.install.started': {
-        const w: Provider = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
+        const w: Subscription = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
         set({ install: { ...s.install, [w]: { active: !!e.started, lines: [], error: '' } } })
         break
       }
       case 'auth.install.line': {
-        const w: Provider = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
+        const w: Subscription = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
         set({ install: { ...s.install, [w]: { ...s.install[w], lines: [...s.install[w].lines.slice(-5), e.line as string] } } })
         break
       }
       case 'auth.install.done': {
-        const w: Provider = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
+        const w: Subscription = e.which === 'chatgpt' ? 'chatgpt' : 'claude'
         set({ install: { ...s.install, [w]: { active: false, lines: s.install[w].lines, error: e.ok ? '' : (e.detail as string) || 'Installation did not finish.' } } })
         break
       }

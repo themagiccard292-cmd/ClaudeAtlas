@@ -1,20 +1,24 @@
 # Terms & Conditions
 
-**DZA OS Agent** — by DZA devs · Last updated: 9 December 2026
+**DZA Vector** — by DZA devs · Last updated: 22 December 2026
 
-Please read these terms before using the app. By installing or using DZA OS Agent ("the app") you agree to them. If you do not agree, do not use the app.
+Please read these terms before using the app. By installing or using DZA Vector ("the app") you agree to them. If you do not agree, do not use the app.
 
 ## 1. What the app is
 
-DZA OS Agent lets an AI of your choice — Claude (Anthropic) or ChatGPT (OpenAI) — operate your Windows or Linux PC (mouse, keyboard, screen, Windows UI Automation and PowerShell) while you watch. It is an **independent project by DZA devs and is not made, endorsed or supported by Anthropic or OpenAI.** "Claude" is a trademark of Anthropic; "ChatGPT" and "Codex" are trademarks of OpenAI. The robot logo is our own.
+DZA Vector is an app for chatting with AI models, running models on your own computer, and letting AI do work for you. Its OS Agent lets an AI of your choice — Claude (Anthropic), ChatGPT (OpenAI) or a model you add — operate your Windows or Linux PC (mouse, keyboard, screen, Windows UI Automation and PowerShell) while you watch. It is an **independent project by DZA devs and is not made, endorsed or supported by Anthropic or OpenAI.** "Claude" is a trademark of Anthropic; "ChatGPT" and "Codex" are trademarks of OpenAI. Other product names belong to their owners. The DZA Vector logo is our own.
 
 ## 2. Your Claude and ChatGPT accounts, and their terms
 
-The app works by running your own, unmodified Claude Code and/or OpenAI Codex that you sign in to with your own Claude and/or ChatGPT account. You are responsible for having the right to use those accounts this way and for following **Anthropic's and OpenAI's terms, usage policies and rate limits**. The app does not use an API key and does not bypass, share or resell any account. If either company's rules change, parts of the app may stop working.
+The app works by running your own, unmodified Claude Code and/or OpenAI Codex that you sign in to with your own Claude and/or ChatGPT account. You are responsible for having the right to use those accounts this way and for following **Anthropic's and OpenAI's terms, usage policies and rate limits**. For these two the app does not use an API key, and it does not bypass, share or resell any account. If either company's rules change, parts of the app may stop working.
+
+### API keys and local models
+
+If you add an API key, **you pay that provider for what you and your agents use**. Costs shown in the app are estimates; the provider's bill counts, so set a spending limit with the provider. Only use keys you are allowed to use, and follow each provider's terms. Models you download come from their publishers, not from us, and have their own licences, which you must follow; how well a model works, and what it says, is not under our control.
 
 ## 3. You are in control — and responsible
 
-Claude and ChatGPT are AIs and **can make mistakes.** When they control your PC it can open, change, move, delete or send things, and some actions cannot be undone. You are responsible for everything the app does on your PC at your request. In particular:
+Claude, ChatGPT and every other model are AIs and **can make mistakes.** When they control your PC it can open, change, move, delete or send things, and some actions cannot be undone. You are responsible for everything the app does on your PC at your request. In particular:
 
 - keep important files backed up;
 - watch the AI while it works and use **STOP** or press **Esc twice** if anything looks wrong;
@@ -44,7 +48,7 @@ You agree to use the app only:
 
 ## 6. Third-party services
 
-The app relies on services we do not control, including Claude / Anthropic, ChatGPT / OpenAI, Microsoft's text-to-speech, a speech-model host and GitHub. They have their own terms and may change or become unavailable at any time. See the Privacy Policy for what is sent to each.
+The app relies on services we do not control, including Claude / Anthropic, ChatGPT / OpenAI, Microsoft's text-to-speech, a speech-model host, GitHub, Hugging Face, Ollama and the API providers you add. They have their own terms and may change or become unavailable at any time. See the Privacy Policy for what is sent to each.
 
 ## 7. Updates
 
@@ -60,7 +64,7 @@ The app is provided **"as is" and "as available", without warranties of any kind
 
 ## 10. Limitation of liability
 
-To the maximum extent permitted by law, DZA devs and the contributors to the app are **not liable** for any loss or damage arising from your use of the app, including lost or damaged data or files, unintended actions taken by Claude or ChatGPT, unauthorised access or exposure of information, lost accounts, purchases or messages, or lost profits. Nothing in these terms limits any right you have by law that cannot be limited, such as consumer rights in your country.
+To the maximum extent permitted by law, DZA devs and the contributors to the app are **not liable** for any loss or damage arising from your use of the app, including lost or damaged data or files, unintended actions taken by Claude, ChatGPT or another model, charges from an API provider, unauthorised access or exposure of information, lost accounts, purchases or messages, or lost profits. Nothing in these terms limits any right you have by law that cannot be limited, such as consumer rights in your country.
 
 ## 11. Ending your use
 

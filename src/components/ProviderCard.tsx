@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { client } from '../lib/backend'
 import { PROVIDERS } from '../lib/providers'
 import { useStore } from '../store'
-import type { Provider } from '../types'
-import { Badge, Button, RobotMark, cx } from './ui'
+import type { Subscription } from '../types'
+import { Badge, Button, VectorMark, cx } from './ui'
 
 function CopyBox({ text }: { text: string }) {
   const [done, setDone] = useState(false)
@@ -18,7 +18,7 @@ function CopyBox({ text }: { text: string }) {
   )
 }
 
-const COPY: Record<Provider, { install: string; signIn: string; installing: string; how: string; installNote: string; blurb: string }> = {
+const COPY: Record<Subscription, { install: string; signIn: string; installing: string; how: string; installNote: string; blurb: string }> = {
   claude: {
     install: 'Install Claude Code', signIn: 'Sign in with Claude Pro', installing: 'Installing Claude Code…',
     how: 'You’ll finish signing in on claude.ai in your browser.', installNote: 'Runs Anthropic’s official installer (no Node.js or Python needed). Takes about a minute.',
@@ -32,7 +32,7 @@ const COPY: Record<Provider, { install: string; signIn: string; installing: stri
 }
 
 /** One AI account: install → sign in → connected. Shared by the first-run screen and Settings → Accounts. */
-export function ProviderCard({ which, settings = false }: { which: Provider; settings?: boolean }) {
+export function ProviderCard({ which, settings = false }: { which: Subscription; settings?: boolean }) {
   const meta = PROVIDERS[which]
   const copy = COPY[which]
   const status = useStore((s) => (which === 'chatgpt' ? s.codex : s.auth))
@@ -46,7 +46,7 @@ export function ProviderCard({ which, settings = false }: { which: Provider; set
   return (
     <div className={cx('rounded-2xl border bg-card p-5 text-left', which === 'chatgpt' ? 'border-gpt/40' : 'border-claude/40')} data-provider-card={which}>
       <div className="flex items-center gap-3">
-        <RobotMark size={34} provider={which} />
+        <VectorMark size={34} provider={which} />
         <div className="min-w-0 flex-1">
           <div className="text-[16px] font-semibold" style={{ color: `var(--c-${meta.tone})` }}>{meta.name}</div>
           <div className="text-[12px] text-muted">{copy.blurb}</div>

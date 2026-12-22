@@ -7,9 +7,9 @@ import os
 import sys
 import threading
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, StringConstraints, ValidationError, field_validator
 
 from . import APP_DIR_NAME
 
@@ -19,6 +19,61 @@ def default_data_dir() -> Path:
         base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
         return Path(base) / APP_DIR_NAME
     return Path.home() / ".local" / "share" / APP_DIR_NAME
+
+
+HEX = r"^#[0-9a-fA-F]{6}$"
+FONT = r"^[A-Za-z0-9 _.-]{0,60}$"
+Hex = Annotated[str, StringConstraints(pattern=HEX)]
+ColorKey = Literal["bg", "soft", "card", "hover", "line", "ink", "muted", "accent", "bubble", "ok", "warn", "danger", "claude", "gpt"]
+
+
+class Look(BaseModel):
+    """Everything the Customize menu adds (v4.1). It lives under its own key, so an older version simply ignores it:
+    putting new values into the old `surface` field would make 4.0.0 reject the whole settings file after a rollback."""
+    palette: Literal["graphite", "warm", "plum", "tide", "cool", "neutral", "contrast"] = "graphite"
+    light: dict[ColorKey, Hex] = {}  # colours changed by hand, per mode
+    dark: dict[ColorKey, Hex] = {}
+    tint: Literal["chatgpt", "both", "off"] = "chatgpt"  # when the app's accent follows the AI in use
+    zoom: int = Field(100, ge=80, le=150)
+    ui_font: str = Field("", pattern=FONT)
+    head_font: str = Field("", pattern=FONT)
+    chat_font: str = Field("", pattern=FONT)
+    code_font: str = Field("", pattern=FONT)
+    chat_size: float = Field(14.5, ge=11, le=24)
+    chat_leading: float = Field(1.65, ge=1.2, le=2.2)
+    roundness: int = Field(100, ge=0, le=200)
+    shadows: bool = True
+    sidebar_width: int = Field(284, ge=230, le=420)
+    chat_width: int = Field(760, ge=560, le=1400)
+    motion: Literal["full", "calm", "off"] = "full"
+    bubbles: bool = True
+    marks: bool = True
+    voice_controls: bool = True
+    glow_width: int = Field(100, ge=25, le=300)
+    glow_strength: int = Field(100, ge=20, le=150)
+    cursor_size: int = Field(26, ge=16, le=64)
+    cursor_color: str = Field("", pattern=r"^(#[0-9a-fA-F]{6})?$")
+    hud_scale: int = Field(100, ge=80, le=150)
+
+
+class SavedTheme(BaseModel):
+    id: str = Field(pattern=r"^[A-Za-z0-9-]{1,40}$")
+    name: str = Field(min_length=1, max_length=40)
+    theme: Literal["light", "dark", "system"] = "system"
+    accent: str = Field("", pattern=r"^(#[0-9a-fA-F]{6})?$")
+    density: Literal["comfortable", "compact"] = "comfortable"
+    glow_color: str = Field("", pattern=r"^(#[0-9a-fA-F]{6})?$")
+    hud_position: Literal["bottom", "top"] = "bottom"
+    screen_glow: bool = True
+    agent_cursor: bool = True
+    hud_enabled: bool = True
+    look: Look = Look()
+
+
+class OtherModel(BaseModel):
+    providerId: str = Field(min_length=1, max_length=80)
+    modelId: str = Field(min_length=1, max_length=300)
+    name: str = Field("", max_length=120)
 
 
 class Settings(BaseModel):
@@ -51,7 +106,8 @@ class Settings(BaseModel):
     # --- appearance
     theme: Literal["light", "dark", "system"] = "system"
     # --- provider: which AI drives new chats (each chat remembers its own)
-    provider: Literal["claude", "chatgpt"] = "claude"
+    provider: Literal["claude", "chatgpt", "other"] = "claude"  # other = a model from API Providers / Local Models
+    other_model: OtherModel | None = None  # which one; its key (if any) stays in the desktop app
     # --- ChatGPT (OpenAI Codex CLI, signed in with a ChatGPT plan)
     codex_path: str = ""  # empty = auto-detect
     chatgpt_model: str = ""  # "" = Codex default
@@ -73,8 +129,11 @@ class Settings(BaseModel):
     draw_cursor: bool = True
     hud_enabled: bool = True
     minimize_mode: Literal["auto", "always", "never"] = "auto"  # shrink the app window while Claude works: only if it is in the way / always / never
-    # --- appearance (v1.5)
-    accent: str = ""  # "" = default terracotta, else "#RRGGBB"
+    # --- appearance (v4.1): everything the Customize menu can change
+    look: Look = Look()
+    themes: list[SavedTheme] = Field(default_factory=list, max_length=40)
+    # --- appearance (v1.5). surface, font_scale and chat_font are replaced by `look`; they stay for a rollback to 4.0
+    accent: str = ""  # "" = the theme's own accent, else "#RRGGBB"
     surface: Literal["warm", "cool", "neutral", "contrast"] = "warm"
     font_scale: Literal["small", "medium", "large", "xlarge"] = "medium"
     chat_font: Literal["sans", "serif"] = "sans"
@@ -104,6 +163,53 @@ class Settings(BaseModel):
     wake_word: str = "hey claude"
 
 
+def migrate_look(raw: dict) -> dict:
+    """The look of a 4.0 (or older) settings file. Anyone who chose an accent or style keeps it; an untouched look becomes Graphite."""
+    surface, accent = raw.get("surface", "warm"), raw.get("accent", "")
+    look: dict = {}
+    if surface != "warm" or accent:
+        look["palette"] = surface
+    zoom = {"small": 92, "large": 112, "xlarge": 125}.get(raw.get("font_scale"))
+    if zoom:
+        look["zoom"] = zoom
+    if raw.get("chat_font") == "serif":
+        look.update(chat_font="Newsreader Variable", chat_size=15.5, chat_leading=1.6)
+    return look
+
+
+def to_file(s: Settings) -> dict:
+    """4.0 throws the whole file away when it meets a `provider` it does not know, so "other" is stored beside a value it accepts
+    (someone may go back to it)."""
+    d = s.model_dump()
+    if d["provider"] == "other":
+        d.update(provider="claude", provider_now="other")
+    return d
+
+
+def settings_from(raw: object) -> Settings:
+    """Read a settings file. One bad value (hand-edited, or written by a newer version) falls back to its default
+    instead of throwing every other setting away."""
+    if not isinstance(raw, dict):
+        return Settings()
+    raw = dict(raw)
+    if raw.get("provider_now") == "other":
+        raw["provider"] = "other"
+    if "look" not in raw:
+        raw["look"] = migrate_look(raw)
+    for _ in range(200):
+        try:
+            return Settings.model_validate(raw)
+        except ValidationError as e:
+            for err in e.errors():
+                loc = [p for p in err["loc"] if p != "[key]"]
+                box = raw
+                if loc[0] == "look" and len(loc) > 1 and isinstance(raw.get("look"), dict):
+                    box = raw["look"] = dict(raw["look"])
+                    loc = loc[1:]
+                box.pop(loc[0], None)
+    return Settings()
+
+
 class SettingsStore:
     def __init__(self, path: Path):
         self.path = path
@@ -114,9 +220,9 @@ class SettingsStore:
     def load(self) -> None:
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
-            self.value = Settings.model_validate(raw)
-        except (FileNotFoundError, json.JSONDecodeError, ValidationError):
-            self.value = Settings()
+        except (OSError, ValueError):
+            raw = None
+        self.value = settings_from(raw)
 
     def update(self, patch: dict) -> Settings:
         """Merge ``patch`` into the settings; unknown/invalid keys are rejected as a whole."""
@@ -125,7 +231,7 @@ class SettingsStore:
             self.value = Settings.model_validate(merged)
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.value.model_dump(), indent=2), encoding="utf-8")
+            tmp.write_text(json.dumps(to_file(self.value), indent=2), encoding="utf-8")
             os.replace(tmp, self.path)
             return self.value
 

@@ -24,7 +24,7 @@ declare global {
       onBackendStatus(cb: (info: BackendInfo) => void): Unsub
       openExternal(url: string): Promise<void>
       setTheme(theme: 'light' | 'dark' | 'system'): Promise<void>
-      setRunUi(o: { active: boolean; hud: boolean; overlay: boolean; minimize: 'auto' | 'always' | 'never'; hudPosition: 'bottom' | 'top' }): Promise<void>
+      setRunUi(o: { active: boolean; hud: boolean; overlay: boolean; minimize: 'auto' | 'always' | 'never'; hudPosition: 'bottom' | 'top'; hudScale: number }): Promise<void>
       runAction?(): Promise<void>
       setChrome?(bg: string, fg: string): Promise<void>
       notify?(title: string, body: string, force?: boolean): Promise<void>
@@ -36,9 +36,13 @@ declare global {
       windowState(): Promise<WindowState>
       getAutoLaunch(): Promise<boolean>
       setAutoLaunch(on: boolean): Promise<boolean>
-      appInfo(): Promise<{ version: string; dataDir: string; packaged: boolean }>
+      appInfo(): Promise<{ version: string; dataDir: string; packaged: boolean; backupFailed: boolean }>
       sendVoiceLevel(level: number, mode: string): void
       onVoiceLevel(cb: (v: { level: number; mode: string }) => void): Unsub
+      vector(op: string, arg?: unknown): Promise<{ value?: unknown; error?: string }>
+      onVectorChat(cb: (e: import('../electron/vector/types').VectorChatEvent) => void): Unsub
+      onVectorLocal(cb: (e: import('../electron/vector/types').LocalModelEvent) => void): Unsub
+      filePath(file: File): string
       onPttToggle(cb: () => void): Unsub
     }
   }

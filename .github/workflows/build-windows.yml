@@ -14,7 +14,7 @@ on:
       tag:
         description: 'Release tag (e.g. v1.4.1) - becomes the app version, so it must be higher than the last release'
         type: string
-        default: 'v4.0.0'
+        default: 'v5.0.0'
   push:
     tags: ['v*']
 
@@ -40,6 +40,9 @@ jobs:
         env:
           PY_CMD: python   # the 3.12 installed above, not the newest on the runner
         run: call build.bat
+      - name: Update a real v4.0.0 to this build, start it, and go back
+        timeout-minutes: 10
+        run: node scripts/smoke_update.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: DZA-OS-Agent-Windows
@@ -67,6 +70,11 @@ jobs:
         env:
           PY_CMD: python
         run: ./build.sh
+      - name: Update a real v4.0.0 to this build, start it, and go back
+        timeout-minutes: 10
+        run: |
+          command -v Xvfb >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb)
+          node scripts/smoke_update.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: DZA-OS-Agent-Linux
@@ -90,7 +98,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-          name: DZA OS Agent ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          name: DZA Vector ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
           target_commitish: ${{ github.sha }}
           make_latest: true
           generate_release_notes: true
