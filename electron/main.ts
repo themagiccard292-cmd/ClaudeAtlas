@@ -6,6 +6,7 @@ import { AgentBrowsers } from './agentBrowser'
 import { BackendManager } from './backend'
 import { registerVector, systemVault } from './vector/ipc'
 import { VectorWorkspace } from './vector/workspace'
+import { backupProfile } from './profileBackup'
 
 // The Windows taskbar groups and icons windows by this id; it must equal the installer's shortcut id (electron-builder uses appId).
 // Set it before anything else so the very first window already belongs to the right taskbar button.
@@ -81,6 +82,7 @@ let backend: BackendManager | null = null
 const agentBrowsers = new AgentBrowsers()
 let vector: VectorWorkspace | null = null // API providers, AI Chat and local models
 let quitting = false
+let backupFailed = false
 
 const palette = {
   light: { bg: '#F5F5F4', fg: '#191A1B' },
@@ -414,7 +416,7 @@ function registerIpc(): void {
     if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!on })
     return app.getLoginItemSettings().openAtLogin
   })
-  ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataDir: app.getPath('userData'), packaged: app.isPackaged }))
+  ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataDir: app.getPath('userData'), packaged: app.isPackaged, backupFailed }))
   ipcMain.on('voice:level', (_e, payload) => hudWin?.webContents.send('voice:level', payload))
 }
 
@@ -433,6 +435,13 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'media' && ours(wc.getURL())))
   session.defaultSession.setPermissionCheckHandler((wc, permission) => permission === 'media' && !!wc && ours(wc.getURL()))
 
+  try {
+    const copy = await backupProfile(app.getPath('userData'), app.getVersion()) // before this version writes anything
+    if (copy) console.log(`[backup] ${copy}`)
+  } catch (e) { // e.g. a full disk. Nothing this version changes is destructive, so it still starts, but the person is told.
+    backupFailed = true
+    console.error('[backup] failed', e)
+  }
   backend = new BackendManager(app.getPath('userData'))
   backend.on('status', (info) => {
     for (const w of [mainWin, hudWin, overlayWin]) w?.webContents.send('backend:status', info)

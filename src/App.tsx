@@ -386,6 +386,9 @@ export default function App() {
   const anyReady = !!(auth?.subscription_ok || codex?.subscription_ok)
   useEffect(() => { if (auth && codex && !anyReady) setStay(true) }, [auth, codex, anyReady])
   useEffect(() => (isMain() ? startVector() : undefined), [])
+  useEffect(() => {
+    if (isMain()) void window.api?.appInfo().then((i) => { if (i.backupFailed) useStore.getState().toast('The safety copy of your data before this update could not be made (is the disk full?). It will be tried again at the next start.', 'warn') })
+  }, [])
   // AI Chat, Local Models and API Providers need no subscription, so the Connect screen can be skipped (and stays skipped)
   const [skipped, setSkipped] = useState(() => { try { return localStorage.getItem('skipConnect') === '1' } catch { return false } })
   const skip = () => { try { localStorage.setItem('skipConnect', '1') } catch { /* asked again next time */ } setSkipped(true); useStore.getState().setUi({ view: 'chat' }) }

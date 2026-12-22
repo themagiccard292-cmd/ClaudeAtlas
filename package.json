@@ -1,7 +1,7 @@
 {
   "name": "claude-os-agent",
   "productName": "DZA Vector",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "description": "AI chat, local models, agents and an OS agent for Windows and Linux.",
   "author": "DZA devs",
   "license": "MIT",
@@ -15,7 +15,7 @@
     "build:backend": "cd backend && pyinstaller --noconfirm --clean --distpath dist --workpath build backend.spec",
     "build:icons": "python scripts/make_icons.py",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
-    "test:vector": "node --test scripts/test_vector.cjs",
+    "test:vector": "node --test scripts/test_vector.cjs scripts/test_backup.cjs",
     "test:backend": "cd backend && python -m pytest",
     "pack": "npm run build:renderer && npm run build:electron && electron-builder --win --dir --publish never",
     "dist": "npm run build:renderer && npm run build:electron && electron-builder --win nsis portable --x64 --publish never",

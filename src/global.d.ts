@@ -36,7 +36,7 @@ declare global {
       windowState(): Promise<WindowState>
       getAutoLaunch(): Promise<boolean>
       setAutoLaunch(on: boolean): Promise<boolean>
-      appInfo(): Promise<{ version: string; dataDir: string; packaged: boolean }>
+      appInfo(): Promise<{ version: string; dataDir: string; packaged: boolean; backupFailed: boolean }>
       sendVoiceLevel(level: number, mode: string): void
       onVoiceLevel(cb: (v: { level: number; mode: string }) => void): Unsub
       vector(op: string, arg?: unknown): Promise<{ value?: unknown; error?: string }>

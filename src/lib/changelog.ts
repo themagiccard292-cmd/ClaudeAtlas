@@ -7,6 +7,20 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '5.0.0',
+    title: 'DZA OS Agent is now DZA Vector',
+    items: [
+      'One app for all your AI, with a new name, logo and look. Your chats, agents, settings, sign-ins and linked computers are all still here.',
+      'AI Chat: talk to OpenAI, Claude, Gemini, Grok, OpenRouter, Muse, your own server or a model on this computer. Attach files, edit and regenerate answers, search old chats, and see tokens and cost.',
+      'Local Models: find a model, see whether it fits your computer, download it and chat, with no commands to type. It can also serve other programs on this computer.',
+      'API Providers: add your own keys. They are locked by your computer’s password store and never written to logs.',
+      'Agents and OS Agent can now work with any of these models that can use tools, besides Claude and ChatGPT. Approvals, Privacy Guard and the stop shortcuts work the same.',
+      'Customize (the palette icon in the sidebar): change the colours, text, shapes, layout, motion and more, and save your own themes. Pick “Warm” to get the old colours back.',
+      'Before an update changes anything, the app now keeps a safety copy of your data.',
+      'Bug fixes and reliability improvements.',
+    ],
+  },
+  {
     version: '4.0.0',
     title: 'Accounts — your computers, working together',
     items: [

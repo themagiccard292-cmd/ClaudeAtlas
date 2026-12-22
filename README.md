@@ -1,16 +1,16 @@
-<p align="center"><img src="build/icon.png" alt="DZA OS Agent robot logo" width="110"/></p>
+<p align="center"><img src="build/icon.png" alt="DZA Vector logo" width="110"/></p>
 
-# DZA OS Agent
+# DZA Vector
 
 <p align="center">
-  <b>Let Claude <i>or</i> ChatGPT use your Windows or Linux PC — with your own subscription. No API key.</b><br/>
+  <b>All your AI in one app: chat with any model, run models on your own computer, and let AI use your Windows or Linux PC.</b><br/>
   <i>By DZA devs</i>
 </p>
 
 ## ⬇️ Download
 
 <p align="center">
-  <a href="https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/themagiccard292-cmd/ClaudeAtlas?label=latest%20version&style=for-the-badge&color=D97757&cacheSeconds=300"/></a>
+  <a href="https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/themagiccard292-cmd/ClaudeAtlas?label=latest%20version&style=for-the-badge&color=191A1B&cacheSeconds=300"/></a>
 </p>
 
 ### 🪟 [**Download the Installer — DZA-OS-Agent-Setup.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Setup.exe)
@@ -25,16 +25,23 @@ Debian / Ubuntu: [**DZA-OS-Agent-Linux.deb**](https://github.com/themagiccard292
 
 ➡️ **[All versions and what changed → Releases page](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases)**
 
-**First launch:** the app helps you install Claude Code and/or Codex (ChatGPT) if needed, then you sign in with your own account in your browser. Connect one AI or both.
+**Already have DZA OS Agent?** It is the same app: the installed version updates itself to DZA Vector and keeps your chats, agents and settings.
+**First launch:** the app helps you install Claude Code and/or Codex (ChatGPT) if needed, then you sign in with your own account in your browser. Connect one AI or both, or choose *Continue without signing in* and use API keys or local models instead.
 **Windows warning?** The app is not code-signed yet. On the blue SmartScreen screen choose **More info → Run anyway**.
 If *Smart App Control* blocks it (Windows 11, no "Run anyway" button) you must turn Smart App Control off, or use a PC without it.
-Requires Windows 10/11 (64-bit) **or** 64-bit Linux with an X11 desktop session (Wayland: use an X11 session for screen control), and a Claude Pro (or higher) and/or ChatGPT (Plus or higher) subscription.
+Requires Windows 10/11 (64-bit) **or** 64-bit Linux with an X11 desktop session (Wayland: use an X11 session for screen control), and at least one of: a Claude Pro (or higher) or ChatGPT (Plus or higher) subscription, an API key, or a local model.
 [Privacy Policy](docs/PRIVACY.md) · [Terms & Conditions](docs/TERMS.md)
 
 ---
 
-A Windows desktop app (Electron + React) that looks like the Claude desktop app and lets Claude operate your PC —
-mouse, keyboard, screen, Windows UI Automation, PowerShell — **using your Claude Pro subscription, with no API key.**
+| Section | What it does |
+|---|---|
+| **AI Chat** | Chat with OpenAI, Claude, Gemini, Grok, OpenRouter, Muse, Ollama, any OpenAI-compatible server, or a local model. It cannot touch your computer. |
+| **Agents** | Background helpers with their own instructions, model, browser, memory, schedule and activity log. |
+| **OS Agent** | An AI that uses your screen, mouse, keyboard and apps, with approvals, Privacy Guard and an instant stop. |
+| **Local Models** | Find, check, download, run and measure models on this computer (GGUF through llama.cpp, or Ollama). |
+| **API Providers** | Your own API keys, models, defaults and spending. Keys are encrypted with the system's password store. |
+
 Dev speaking: IGNORE THIS AND DOWNLOAD THE EXE FILE
 ```
 ┌──────────────────────── Electron (React UI, Mini-HUD) ────────────────────────┐
@@ -51,6 +58,15 @@ Dev speaking: IGNORE THIS AND DOWNLOAD THE EXE FILE
 │   Voice  : faster-whisper (local STT) · edge-tts · push-to-talk · wake word    │
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+## v5.0.0 — DZA Vector
+
+- **New sections:** AI Chat, Local Models and API Providers, next to Agents and the original OS Agent.
+- **Any model can do the work.** Agents and OS Agent run on Claude or ChatGPT as before, or on any model that can use tools. The tools, approvals, Privacy Guard, limits and stop shortcuts are the same code for all of them.
+- **Local models without commands.** The app downloads the official llama.cpp build for your computer, checks it, picks the graphics card (Vulkan: NVIDIA, AMD, Intel) or the processor, and works out how much fits. Files that contain program code are never run. Safetensors folders are recognised and explained, but must be downloaded as GGUF (or run in Ollama).
+- **API keys** are encrypted by Windows (DPAPI) or your Linux keyring, sent only to the address they were entered for, and removed from error messages. Without a keyring the app says so and can keep a key until you close it.
+- **Customize:** palettes, accent, light and dark, fonts and sizes, shapes, sidebar, layout, motion, glow, cursor, HUD and saved themes.
+- **Safe updates:** before a new version writes anything it copies settings, chats and agents to `backups` in the data folder (the last two are kept).
 
 ## v4.0.0 — optional account, agents across your computers
 
@@ -230,6 +246,8 @@ ClaudeAtlas/
 ├─ build.bat                    one-click build → release\DZA-OS-Agent-Setup.exe + …-Portable.exe
 ├─ package.json                 scripts + electron-builder config (NSIS + portable, extraResources)
 ├─ electron/                    main process (TypeScript)
+│  ├─ vector/                   providers, encrypted keys, AI Chat, model library, llama.cpp, local API server
+│  ├─ profileBackup.ts          the copy made before an update
 │  ├─ main.ts                   windows, Mini-HUD, theme, IPC, Alt+Space swallow
 │  ├─ backend.ts                free port → silent spawn of backend.exe → health wait → restart → tree-kill
 │  └─ preload.ts                minimal contextBridge API
@@ -249,6 +267,7 @@ ClaudeAtlas/
 │  │  ├─ mcp_server.py          minimal MCP (streamable HTTP) endpoint, bearer-token + Origin checks
 │  │  ├─ claude_cli.py          locate/probe `claude`, auth status/login, billing-safe env, stream-json parser
 │  │  ├─ runner.py              run lifecycle: stop / pause / voice-interrupt (kill + --resume)
+│  │  ├─ model_loop.py          runs agents / OS Agent on any model the app has
 │  │  ├─ safety.py              KillSwitch, global hotkey logic, risk rules, ApprovalManager
 │  │  ├─ live.py                live screen stream (binary WebSocket frames) · cursor events
 │  │  ├─ voice.py  hudshield.py local STT/TTS helpers; keeps the HUD from eating Claude's clicks
@@ -302,6 +321,7 @@ cd backend && python -m venv .venv && .venv\Scripts\pip install -r requirements-
 npm install
 npm run dev            :: Vite + tsc watch + Electron; backend runs from backend\.venv
 npm run typecheck
+npm run test:vector    :: providers, chat, local models, backup (after npm run build:electron)
 npm run test:backend
 ```
 
@@ -350,6 +370,8 @@ Verified in a Linux container:
 hotkey hook, DPI behaviour on scaled displays, the HUD click-through shield, `claude auth login`, an actual model run
 (`claude -p` stream-json shapes are implemented from Anthropic's docs and parsed defensively), electron-builder output.
 Use **Settings → Claude account → Run test** after installing; logs are in `%APPDATA%\DZA OS Agent\logs`.
+
+**DZA Vector (v5.0) was tested** on Linux against simulated providers for every API format and a tiny real GGUF on the processor, in the real app window. **Not verified:** paid API accounts, NVIDIA/AMD graphics cards, Hugging Face search and downloads, a real Ollama, and the Windows versions of these.
 
 **Linux (v3.1) was tested** on a headless X11 server (Xvfb): the packaged AppImage/.deb contents start, the engine runs, window list, screenshots, mouse and the Esc-Esc kill hotkey work, and the packaging builds. **Not verified:** real desktops and window managers (GNOME/KDE/…), Wayland (unsupported), the AppImage's sandbox fallback on distributions that disable user namespaces, microphone/voice, and a live Claude/Codex login on Linux. Logs are in `~/.config/Claude OS Agent/logs`.
 

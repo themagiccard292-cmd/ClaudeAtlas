@@ -62,3 +62,10 @@ def test_old_versions_still_accept_the_file(tmp_path):
     s.update({"look": {"palette": "plum"}})
     d = json.loads((tmp_path / "settings.json").read_text())
     assert (d["surface"], d["font_scale"], d["chat_font"]) == ("warm", "medium", "sans")
+    s.update({"provider": "other", "other_model": {"providerId": "p", "modelId": "m"}})  # 4.0 only knows claude and chatgpt
+    assert json.loads((tmp_path / "settings.json").read_text())["provider"] == "claude"
+    s.load()
+    assert s.value.provider == "other" and s.value.other_model.modelId == "m"
+    s.update({"provider": "chatgpt"})
+    s.load()
+    assert s.value.provider == "chatgpt"

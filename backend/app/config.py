@@ -177,12 +177,23 @@ def migrate_look(raw: dict) -> dict:
     return look
 
 
+def to_file(s: Settings) -> dict:
+    """4.0 throws the whole file away when it meets a `provider` it does not know, so "other" is stored beside a value it accepts
+    (someone may go back to it)."""
+    d = s.model_dump()
+    if d["provider"] == "other":
+        d.update(provider="claude", provider_now="other")
+    return d
+
+
 def settings_from(raw: object) -> Settings:
     """Read a settings file. One bad value (hand-edited, or written by a newer version) falls back to its default
     instead of throwing every other setting away."""
     if not isinstance(raw, dict):
         return Settings()
     raw = dict(raw)
+    if raw.get("provider_now") == "other":
+        raw["provider"] = "other"
     if "look" not in raw:
         raw["look"] = migrate_look(raw)
     for _ in range(200):
@@ -220,7 +231,7 @@ class SettingsStore:
             self.value = Settings.model_validate(merged)
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.value.model_dump(), indent=2), encoding="utf-8")
+            tmp.write_text(json.dumps(to_file(self.value), indent=2), encoding="utf-8")
             os.replace(tmp, self.path)
             return self.value
 

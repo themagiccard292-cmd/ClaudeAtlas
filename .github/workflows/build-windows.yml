@@ -14,7 +14,7 @@ on:
       tag:
         description: 'Release tag (e.g. v1.4.1) - becomes the app version, so it must be higher than the last release'
         type: string
-        default: 'v4.0.0'
+        default: 'v5.0.0'
   push:
     tags: ['v*']
 
