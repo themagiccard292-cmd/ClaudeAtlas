@@ -10,7 +10,7 @@ function Seg<T extends string>({ value, onChange, options, label }: { value: T; 
   return (
     <div role="radiogroup" aria-label={label} className="no-drag flex rounded-xl border border-line bg-card p-0.5">
       {options.map(([v, l]) => (
-        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={cx('h-8 flex-1 rounded-[10px] px-3 text-[13px] transition-colors', value === v ? (v === 'chatgpt' ? 'bg-gpt text-white' : v === 'claude' ? 'bg-claude text-white' : 'bg-accent text-accent-fg') : 'hover:bg-hover')}>{l}</button>
+        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={cx('h-8 flex-1 rounded-[calc(10px*var(--round))] px-3 text-[13px] transition-colors', value === v ? (v === 'chatgpt' ? 'bg-gpt text-white' : v === 'claude' ? 'bg-claude text-white' : 'bg-accent text-accent-fg') : 'hover:bg-hover')}>{l}</button>
       ))}
     </div>
   )
@@ -67,7 +67,7 @@ export function AgentDialog() {
               <input type="number" min={1} max={1440} aria-label="Minutes between runs" value={f.interval_min ?? 30} onChange={(e) => set({ interval_min: Number(e.target.value) })} className="selectable h-9 w-24 rounded-xl border border-line bg-card px-3 outline-none focus:border-accent" /> minutes
             </label>
           )}
-          <p className="mt-1.5 text-[12px] text-muted">“Always on” means it wakes by itself while DZA OS Agent is running (turn on “{LOGIN_LABEL}” in Settings to keep it going). It only uses your AI plan while it is actually working.</p>
+          <p className="mt-1.5 text-[12px] text-muted">“Always on” means it wakes by itself while DZA Vector is running (turn on “{LOGIN_LABEL}” in Settings to keep it going). It only uses your AI plan while it is actually working.</p>
         </div>
         <div className="rounded-xl border border-line p-3">
           <div className="flex items-center justify-between text-[13px] font-medium">Its own web browser <Toggle label="Own browser" checked={!!f.browser} onChange={(v) => set({ browser: v })} /></div>

@@ -77,7 +77,7 @@ export function Sidebar() {
   const patch = (p: Record<string, unknown>) => client.send({ type: 'settings.set', patch: p })
 
   return (
-    <aside className="flex h-full w-[284px] shrink-0 flex-col border-r border-line bg-soft">
+    <aside className="flex h-full w-(--sidebar-w) shrink-0 flex-col border-r border-line bg-soft">
       <div className="drag h-10 shrink-0" />
       <ModeSwitch />
       <div className="px-3 pb-2">
@@ -225,10 +225,10 @@ function ModeSwitch() {
   const setUi = useStore((s) => s.setUi)
   return (
     <div role="tablist" aria-label="Section" className="no-drag mx-3 mb-2 flex rounded-xl bg-hover p-0.5">
-      <button role="tab" aria-selected={view === 'chats'} onClick={() => setUi({ view: 'chats' })} className={cx('flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] text-[13px] font-medium transition-colors', view === 'chats' ? 'bg-card shadow-sm' : 'text-muted hover:text-ink')}>
+      <button role="tab" aria-selected={view === 'chats'} onClick={() => setUi({ view: 'chats' })} className={cx('flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[calc(10px*var(--round))] text-[13px] font-medium transition-colors', view === 'chats' ? 'bg-card shadow-sm' : 'text-muted hover:text-ink')}>
         <MessageSquarePlus size={14} /> Chats
       </button>
-      <button role="tab" aria-selected={view === 'agents'} onClick={() => setUi({ view: 'agents' })} className={cx('flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] text-[13px] font-medium transition-colors', view === 'agents' ? 'bg-card shadow-sm' : 'text-muted hover:text-ink')}>
+      <button role="tab" aria-selected={view === 'agents'} onClick={() => setUi({ view: 'agents' })} className={cx('flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[calc(10px*var(--round))] text-[13px] font-medium transition-colors', view === 'agents' ? 'bg-card shadow-sm' : 'text-muted hover:text-ink')}>
         <Bot size={14} /> Agents{working > 0 && <span className="rounded-full bg-accent px-1.5 text-[10.5px] leading-4 text-accent-fg">{working}</span>}
       </button>
     </div>

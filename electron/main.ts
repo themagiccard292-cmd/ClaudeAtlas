@@ -45,7 +45,7 @@ function setLinuxAutostart(on: boolean): void {
     if (!app.isPackaged) return
     const exec = (process.env.APPIMAGE || process.execPath).replace(/(["\\`$])/g, '\\$1')
     fs.mkdirSync(path.dirname(file), { recursive: true })
-    fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=DZA OS Agent\nExec="${exec}"\nX-GNOME-Autostart-enabled=true\nTerminal=false\n`)
+    fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=DZA Vector\nExec="${exec}"\nX-GNOME-Autostart-enabled=true\nTerminal=false\n`)
   } catch { /* read-only home etc.: the toggle simply stays off */ }
 }
 
@@ -62,13 +62,13 @@ function repairPinnedShortcuts(): void {
       try {
         const cur = shell.readShortcutLink(lnk)
         if (cur.appUserModelId !== APP_ID || (cur.target && fs.existsSync(cur.target))) continue
-        shell.writeShortcutLink(lnk, 'update', { target: process.execPath, cwd: path.dirname(process.execPath), icon: process.execPath, iconIndex: 0, appUserModelId: APP_ID, description: 'DZA OS Agent' })
+        shell.writeShortcutLink(lnk, 'update', { target: process.execPath, cwd: path.dirname(process.execPath), icon: process.execPath, iconIndex: 0, appUserModelId: APP_ID, description: 'DZA Vector' })
       } catch { /* not ours / locked: leave it alone */ }
     }
   }
 }
 
-const HUD_TITLE = 'DZA OS Agent HUD' // the Python side finds these by exact title (click-through shield)
+const HUD_TITLE = 'DZA Vector HUD' // the Python side finds these by exact title (click-through shield)
 
 let mainWin: BrowserWindow | null = null
 let hudWin: BrowserWindow | null = null
@@ -80,8 +80,8 @@ const agentBrowsers = new AgentBrowsers()
 let quitting = false
 
 const palette = {
-  light: { bg: '#F5F4EF', fg: '#3D3D3A' },
-  dark: { bg: '#262624', fg: '#C2C0B6' },
+  light: { bg: '#F5F5F4', fg: '#191A1B' },
+  dark: { bg: '#1D1E20', fg: '#F1F2F3' },
 }
 // Title-bar colours chosen by the renderer to match the surface style (null = built-in palette)
 let chrome: { bg: string; fg: string } | null = null
@@ -125,7 +125,7 @@ function createMainWindow(): void {
     minHeight: 520,
     show: false,
     backgroundColor: c.bg,
-    title: 'DZA OS Agent',
+    title: 'DZA Vector',
     icon: appIcon(),
     // Claude-style on Windows: content runs to the top, native caption buttons stay. Linux window managers differ too much: native frame.
     ...(process.platform === 'win32' ? { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: c.bg, symbolColor: c.fg, height: 40 } } : { autoHideMenuBar: true }),
@@ -198,7 +198,7 @@ function createOverlay(): BrowserWindow {
   const b = screen.getPrimaryDisplay().bounds
   const win = new BrowserWindow({
     x: b.x, y: b.y, width: b.width, height: b.height, frame: false, transparent: true, resizable: false, movable: false,
-    skipTaskbar: true, alwaysOnTop: true, focusable: false, hasShadow: false, show: false, title: 'DZA OS Agent Overlay', webPreferences: auxWebPrefs(),
+    skipTaskbar: true, alwaysOnTop: true, focusable: false, hasShadow: false, show: false, title: 'DZA Vector Overlay', webPreferences: auxWebPrefs(),
   })
   win.setAlwaysOnTop(true, 'screen-saver', 0) // lowest of ours: must never sit above the HUD buttons
   win.setIgnoreMouseEvents(true, { forward: true }) // never intercepts a click
@@ -212,6 +212,7 @@ function createOverlay(): BrowserWindow {
 
 const wanted = new WeakMap<BrowserWindow, boolean>()
 let hudAtTop = false
+let hudScale = 1
 
 /** Place the HUD (bottom centre) / overlay (whole display) from the CURRENT primary display (resolution, DPI, docking can change). */
 function place(win: BrowserWindow, kind: 'hud' | 'overlay'): void {
@@ -219,17 +220,19 @@ function place(win: BrowserWindow, kind: 'hud' | 'overlay'): void {
   if (kind === 'overlay') win.setBounds(d.bounds)
   else {
     const wa = d.workArea
-    const [w, h] = win.getSize()
+    const w = Math.round(640 * hudScale)
+    const h = Math.round(84 * hudScale)
     const y = hudAtTop ? wa.y + 24 : wa.y + wa.height - h - 24
     win.setBounds({ x: Math.round(wa.x + (wa.width - w) / 2), y, width: w, height: h })
   }
 }
 
-interface RunUi { active: boolean; hud: boolean; overlay: boolean; minimize: 'auto' | 'always' | 'never'; hudPosition?: 'bottom' | 'top' }
+interface RunUi { active: boolean; hud: boolean; overlay: boolean; minimize: 'auto' | 'always' | 'never'; hudPosition?: 'bottom' | 'top'; hudScale?: number }
 
 /** One call from the renderer whenever the agent starts/stops or the related settings change. */
 function setRunUi(o: RunUi): void {
   hudAtTop = o.hudPosition === 'top'
+  hudScale = Math.min(1.5, Math.max(0.8, Number(o.hudScale) || 1))
   if (hudWin && hudWin.isVisible()) place(hudWin, 'hud') // moved in Settings while Claude is working
   const want = (on: boolean, kind: 'hud' | 'overlay') => {
     const win = kind === 'hud' ? hudWin : overlayWin
@@ -377,7 +380,7 @@ function registerIpc(): void {
   ipcMain.handle('notify:show', (e, title: unknown, body: unknown, force: unknown) => {
     if (e.sender !== mainWin?.webContents || !Notification.isSupported()) return
     if (force !== true && mainWin && mainWin.isFocused() && mainWin.isVisible() && !mainWin.isMinimized()) return // you are looking at it already
-    const n = new Notification({ title: String(title ?? '').slice(0, 80) || 'DZA OS Agent', body: String(body ?? '').slice(0, 200), silent: false })
+    const n = new Notification({ title: String(title ?? '').slice(0, 80) || 'DZA Vector', body: String(body ?? '').slice(0, 200), silent: false })
     n.on('click', () => {
       if (!mainWin) return
       if (mainWin.isMinimized()) mainWin.restore()

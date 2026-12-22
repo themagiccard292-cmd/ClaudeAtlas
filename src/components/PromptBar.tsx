@@ -60,14 +60,14 @@ export function PromptBar() {
   const label = v.mode === 'transcribing' ? (v.modelState === 'loading' ? 'Preparing speech recognition (first time only)…' : 'Transcribing…') : v.mode === 'speaking' ? 'Claude is speaking — talk to interrupt' : v.mode === 'listening' ? (settings.hands_free ? (settings.wake_word_enabled ? `Listening — say “${settings.wake_word}”` : 'Listening…') : 'Listening — release to send') : ''
 
   return (
-    <div className="mx-auto w-full max-w-[760px] px-6 pb-5">
+    <div className="mx-auto w-full max-w-(--chat-w) px-6 pb-5">
       {busy && (
         <div className="mb-2 flex items-center justify-between px-1 text-[12px] text-muted">
           <span>{agentState === 'paused' ? 'Paused — waiting for your instruction' : `${agentName(useStore.getState().runProvider ?? provider)} is working — send a message to redirect it, or press Stop.`}</span>
           <span className="font-mono">Esc Esc · Ctrl+Shift+Esc = emergency stop</span>
         </div>
       )}
-      <div className={cx('rounded-[22px] border bg-card p-2.5 shadow-sm transition-shadow focus-within:shadow-md', listening ? 'border-accent' : 'border-line')}>
+      <div className={cx('rounded-[calc(22px*var(--round))] border bg-card p-2.5 shadow-sm transition-shadow focus-within:shadow-md', listening ? 'border-accent' : 'border-line')}>
         <div className="flex items-end gap-2">
           <div className="relative min-w-0 flex-1">
             {listening && (

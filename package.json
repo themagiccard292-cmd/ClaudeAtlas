@@ -1,8 +1,8 @@
 {
   "name": "claude-os-agent",
-  "productName": "DZA OS Agent",
+  "productName": "DZA Vector",
   "version": "4.0.0",
-  "description": "Desktop agent that operates your Windows or Linux PC through your own Claude (Claude Code) and/or ChatGPT (Codex) sign-in - no API key.",
+  "description": "AI chat, local models, agents and an OS agent for Windows and Linux.",
   "author": "DZA devs",
   "license": "MIT",
   "private": true,
@@ -50,7 +50,7 @@
   },
   "build": {
     "appId": "com.claudeosagent.app",
-    "productName": "DZA OS Agent",
+    "productName": "DZA Vector",
     "copyright": "Copyright © DZA devs",
     "directories": {
       "output": "release",
@@ -80,6 +80,7 @@
     ],
     "asar": true,
     "win": {
+      "executableName": "DZA OS Agent",
       "icon": "build/icon.ico",
       "target": [
         {
@@ -103,8 +104,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "DZA OS Agent",
-      "uninstallDisplayName": "DZA OS Agent",
+      "shortcutName": "DZA Vector",
+      "uninstallDisplayName": "DZA Vector",
       "deleteAppDataOnUninstall": false,
       "artifactName": "DZA-OS-Agent-Setup.${ext}"
     },
@@ -138,12 +139,12 @@
       "executableName": "dza-os-agent",
       "maintainer": "DZA devs <noreply@github.com>",
       "synopsis": "Let Claude or ChatGPT use your computer",
-      "description": "DZA OS Agent lets Claude or ChatGPT (your own subscription, no API key) control your desktop and run always-on agents.",
+      "description": "DZA Vector brings AI chat, local models, agents and an OS agent that uses your computer into one app.",
       "desktop": {
         "entry": {
-          "Name": "DZA OS Agent",
+          "Name": "DZA Vector",
           "Comment": "Let Claude or ChatGPT use your computer",
-          "StartupWMClass": "DZA OS Agent",
+          "StartupWMClass": "DZA Vector",
           "Categories": "Utility;"
         }
       },

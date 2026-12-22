@@ -5,7 +5,7 @@ import { agentApi, localCopyId, useAllAgents } from '../lib/agentApi'
 import { PROVIDERS } from '../lib/providers'
 import { useStore } from '../store'
 import type { AgentInfo, AgentLogEntry } from '../types'
-import { Button, IconButton, RobotMark, Toggle, cx } from './ui'
+import { Button, IconButton, VectorMark, Toggle, cx } from './ui'
 
 /** Human text + colour for an agent's state. */
 export function agentStatus(a: AgentInfo): { label: string; tone: 'accent' | 'warn' | 'danger' | 'muted' | 'ok' } {
@@ -55,7 +55,7 @@ function AgentCard({ a }: { a: AgentInfo }) {
   return (
     <div className="group rounded-2xl border border-line bg-card p-4 transition-shadow hover:shadow-md" data-agent-card={a.name}>
       <button className="no-drag flex w-full items-start gap-3 text-left" onClick={() => setUi({ agentId: a.id })} aria-label={`Open ${a.name}`}>
-        <RobotMark size={34} provider={a.provider} />
+        <VectorMark size={34} provider={a.provider} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2"><span className="truncate text-[15px] font-semibold">{a.name}</span><AiBadge provider={a.provider} /></span>
           <span className={cx('mt-0.5 flex items-center gap-1.5 text-[12.5px]', toneText(st.tone))}><span className={cx('h-2 w-2 shrink-0 rounded-full', dot(st.tone))} />{st.label}</span>
@@ -169,7 +169,7 @@ function Detail({ a }: { a: AgentInfo }) {
         <button className="no-drag text-[13px] text-muted hover:text-ink" onClick={() => setUi({ agentId: null })}>← All agents</button>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-3">
-        <RobotMark size={40} provider={a.provider} />
+        <VectorMark size={40} provider={a.provider} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2"><h1 className="truncate font-serif text-[24px] font-medium leading-tight">{a.name}</h1><AiBadge provider={a.provider} /></div>
           <div className={cx('flex items-center gap-1.5 text-[13px]', toneText(st.tone))}><span className={cx('h-2 w-2 rounded-full', dot(st.tone))} />{st.label}<span className="text-muted">· {nextText(a) || 'off'} · last run {ago(a.last_run)}</span></div>
@@ -213,7 +213,7 @@ function Detail({ a }: { a: AgentInfo }) {
           </div>
         )}
       </div>
-      <div className="mt-2 flex items-end gap-2 rounded-[18px] border border-line bg-card p-2">
+      <div className="mt-2 flex items-end gap-2 rounded-[calc(18px*var(--round))] border border-line bg-card p-2">
         <textarea aria-label={`Message ${a.name}`} value={msg} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} rows={1} placeholder={`Message ${a.name}…  (it reads it the next time it wakes — right away if it is idle)`} className="selectable max-h-32 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2 text-[14px] outline-none placeholder:text-muted" />
         <Button variant="primary" disabled={!msg.trim()} onClick={send}>Send</Button>
       </div>

@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import type { BackendEvent, ConnState } from './lib/backend'
+import { pendingAppearance } from './lib/appearance'
+import { LOOK_DEFAULTS } from './lib/theme'
 import type { AccountState, AgentInfo, AgentLogEntry, Computer, ContextInfo, Provider, UpdateStatus, AgentState, Approval, AuthStatus, BackendInfo, Chat, ChatMeta, Item, ReadyInfo, Schedule, Settings, Toast, VoiceMode, Workflow } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -24,9 +26,8 @@ export const DEFAULT_SETTINGS: Settings = {
   hud_enabled: true,
   minimize_mode: 'auto',
   accent: '',
-  surface: 'warm',
-  font_scale: 'medium',
-  chat_font: 'sans',
+  look: LOOK_DEFAULTS,
+  themes: [],
   density: 'comfortable',
   glow_color: '',
   hud_position: 'bottom',
@@ -86,7 +87,7 @@ interface State {
   voice: { mode: VoiceMode; level: number; micError: string; lastTranscript: string; modelState: 'idle' | 'loading' | 'ready' | 'error'; modelMessage: string }
   hud: { status: string; steps: number }
   toasts: Toast[]
-  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; view: 'chats' | 'agents'; agentId: string | null; agentDraft: Partial<AgentInfo> | null; computersOpen: boolean; accountOpen: boolean; palette: boolean; scheduleFor: string | null; legal: 'privacy' | 'terms' | null; composeProvider: Provider | null }
+  ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; view: 'chats' | 'agents'; agentId: string | null; agentDraft: Partial<AgentInfo> | null; computersOpen: boolean; accountOpen: boolean; customize: boolean; palette: boolean; scheduleFor: string | null; legal: 'privacy' | 'terms' | null; composeProvider: Provider | null }
 
   setUpdate(u: UpdateStatus): void
   setConn(c: ConnState): void
@@ -181,7 +182,7 @@ export const useStore = create<State>((set, get) => ({
   voice: { mode: 'idle', level: 0, micError: '', lastTranscript: '', modelState: 'idle', modelMessage: '' },
   hud: { status: '', steps: 0 },
   toasts: [],
-  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, view: 'chats', agentId: null, agentDraft: null, computersOpen: false, accountOpen: false, palette: false, scheduleFor: null, legal: null, composeProvider: null },
+  ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, view: 'chats', agentId: null, agentDraft: null, computersOpen: false, accountOpen: false, customize: false, palette: false, scheduleFor: null, legal: null, composeProvider: null },
 
   setUpdate: (update) => set({ update }),
   setConn: (conn) => set({ conn }),
@@ -204,7 +205,7 @@ export const useStore = create<State>((set, get) => ({
         set({ ready: e as unknown as ReadyInfo, approvals: [] })
         break
       case 'settings':
-        set({ settings: { ...DEFAULT_SETTINGS, ...(e.settings as Settings) } })
+        set({ settings: { ...DEFAULT_SETTINGS, ...(e.settings as Settings), ...pendingAppearance() } }) // a slider still being dragged wins over the echo of its earlier value
         break
       case 'auth.status': {
         const { type: _t, ...auth } = e

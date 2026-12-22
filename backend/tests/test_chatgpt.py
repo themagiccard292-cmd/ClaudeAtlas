@@ -144,7 +144,7 @@ async def test_chatgpt_run_end_to_end_with_safety_parity(client, monkeypatch):  
     assert call["overrides"]["features.shell_tool"] is False and call["overrides"]["approval_policy"] == "never"
     assert call["argv"][call["argv"].index("--sandbox") + 1] == "read-only" and call["cwd"] == str(lb.svc.paths.workspace)
     assert call["overrides"]["mcp_servers.osagent.required"] is True
-    assert "DZA OS Agent" in call["overrides"]["developer_instructions"] and "osagent" in call["overrides"]["developer_instructions"]
+    assert "DZA Vector" in call["overrides"]["developer_instructions"] and "osagent" in call["overrides"]["developer_instructions"]
     chat = lb.svc.chats.get(opened["chat"]["id"])
     assert chat["provider"] == "chatgpt" and (chat.get("sessions") or {}).get("chatgpt", "").startswith("thr-") and not chat.get("session_id")
     assert [c for c in lb.svc.chats.list() if c["id"] == chat["id"]][0]["provider"] == "chatgpt"

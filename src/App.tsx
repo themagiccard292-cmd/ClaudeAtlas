@@ -12,11 +12,13 @@ import { PromptBar } from './components/PromptBar'
 import { SettingsModal } from './components/SettingsModal'
 import { SignIn } from './components/SignIn'
 import { Sidebar, WorkflowDialog } from './components/Sidebar'
-import { IconButton, RobotMark, cx } from './components/ui'
+import { IconButton, VectorMark, cx } from './components/ui'
 import { client } from './lib/backend'
 import { liveBus } from './lib/live'
 import { applyAppearance, chromeColors } from './lib/theme'
 import { notifyFromEvent } from './lib/notify'
+import { CustomizeDrawer } from './components/Customize'
+import { saveText } from './lib/files'
 import { CommandPalette } from './components/CommandPalette'
 import { ScheduleDialog } from './components/ScheduleDialog'
 import { LegalModal } from './components/LegalModal'
@@ -88,14 +90,14 @@ function useThemeAndHud(): void {
   const agentState = useStore((s) => s.agentState)
   const hotkeys = useStore((s) => s.ready?.hotkeys)
   const provider = useProvider()
-  const { accent, surface, fontScale, chatFont, density } = useStore(useShallow((s) => ({ accent: s.settings.accent, surface: s.settings.surface, fontScale: s.settings.font_scale, chatFont: s.settings.chat_font, density: s.settings.density })))
+  const { accent, density, look } = useStore(useShallow((s) => ({ accent: s.settings.accent, density: s.settings.density, look: s.settings.look })))
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && mq.matches)
-      document.documentElement.classList.toggle('dark', dark)
-      applyAppearance({ accent, surface, font_scale: fontScale, chat_font: chatFont, density }, dark, isMain(), provider)
+      if (isMain() && !settingsLoaded) return // the last look is already painted (restoreCachedLook)
+      applyAppearance({ accent, density, look }, dark, isMain(), provider)
       // keep the native title-bar buttons in the same colour as the chosen surface (main window only)
       const c = isMain() && settingsLoaded ? chromeColors() : null
       if (c) void window.api?.setChrome?.(c.bg, c.fg)
@@ -104,7 +106,7 @@ function useThemeAndHud(): void {
     if (isMain() && settingsLoaded) void window.api?.setTheme(theme) // HUD/overlay start with defaults: never push them to the main process
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
-  }, [theme, settingsLoaded, accent, surface, fontScale, chatFont, density, provider])
+  }, [theme, settingsLoaded, accent, density, look, provider])
 
   useEffect(() => {
     if (isMain()) void voice.setHandsFree(handsFree) // HUD/overlay windows must NOT open their own microphones
@@ -147,6 +149,7 @@ function useThemeAndHud(): void {
   const liveMode = useStore((s) => s.settings.live_view)
   const agentCursor = useStore((s) => s.settings.agent_cursor || s.settings.screen_glow)
   const hudPosition = useStore((s) => s.settings.hud_position)
+  const hudScale = useStore((s) => s.settings.look.hud_scale)
   const minimizeMode = useStore((s) => s.settings.minimize_mode)
   useEffect(() => {
     if (!window.api || !isMain()) return
@@ -158,14 +161,15 @@ function useThemeAndHud(): void {
       // never hide the window when there is no HUD to get back with, or when you are watching the live panel inside it
       minimize: liveMode === 'panel' || !hudEnabled ? 'never' : minimizeMode,
       hudPosition,
+      hudScale: hudScale / 100,
     })
-  }, [agentState, hudEnabled, liveMode, agentCursor, hudPosition, minimizeMode])
+  }, [agentState, hudEnabled, liveMode, agentCursor, hudPosition, minimizeMode, hudScale])
 }
 
 function Splash({ error, action }: { text?: string; error?: string; action?: () => void }) {
   return (
     <div className="drag flex h-full flex-col items-center justify-center gap-3 bg-bg p-8 text-center">
-      <RobotMark size={56} duo className={error ? '' : 'spin'} />
+      <VectorMark size={64} />
       {error ? (
         <>
           <div className="mt-2 font-serif text-2xl">Something went wrong</div>
@@ -176,6 +180,7 @@ function Splash({ error, action }: { text?: string; error?: string; action?: () 
         <>
           <div className="mt-3 font-serif text-[34px] font-medium leading-none tracking-tight">{BRAND}</div>
           <div className="text-[12px] font-medium uppercase tracking-[0.28em] text-muted">By {AUTHORS}</div>
+          <LoaderCircle size={18} className="spin mt-3 text-muted" aria-label="Starting" />
         </>
       )}
     </div>
@@ -228,12 +233,7 @@ function exportChat(title: string, items: import('./types').Item[]): void {
     else if (it.role === 'action') lines.push(`> ${it.summary ?? it.tool}${it.coord ? ` (${it.coord.join(', ')})` : ''}`, '')
     else if (it.role === 'system') lines.push(`_${it.text ?? ''}_`, '')
   }
-  const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/markdown' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `${title.replace(/[^\w .-]+/g, '_').slice(0, 60) || 'chat'}.md`
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 2000)
+  saveText(`${title.replace(/[^\w .-]+/g, '_').slice(0, 60) || 'chat'}.md`, lines.join('\n'))
 }
 
 function Shell() {
@@ -252,6 +252,7 @@ function Shell() {
   const view = useStore((s) => s.ui.view)
   const agentDraft = useStore((s) => s.ui.agentDraft)
   const computersOpen = useStore((s) => s.ui.computersOpen)
+  const customize = useStore((s) => s.ui.customize)
   const accountOpen = useStore((s) => s.ui.accountOpen)
   const scheduleFor = useStore((s) => s.ui.scheduleFor)
 
@@ -332,6 +333,7 @@ function Shell() {
           <p className="px-4 pt-3 text-[12px] leading-relaxed text-muted">Watch {agentName(provider)}’s cursor work on your primary monitor in real time. ({agentName(provider)} itself perceives the screen in snapshots; this view is live video for you.)</p>
         </aside>
       )}
+      {customize && <CustomizeDrawer />}
       {settingsOpen && <SettingsModal />}
       {whatsNew && ready && <WhatsNew version={ready.version} onClose={closeWhatsNew} />}
       {workflowDraft && <WorkflowDialog />}

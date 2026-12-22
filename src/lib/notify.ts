@@ -18,6 +18,6 @@ export function notifyFromEvent(e: BackendEvent): void {
   } else if (e.type === 'approval.request') {
     void api.notify(`${who} needs your approval`, String(e.summary ?? ''))
   } else if (e.type === 'notify') {
-    void api.notify(String(e.title ?? 'DZA OS Agent'), String(e.body ?? ''))
+    void api.notify(String(e.title ?? 'DZA Vector'), String(e.body ?? ''))
   }
 }

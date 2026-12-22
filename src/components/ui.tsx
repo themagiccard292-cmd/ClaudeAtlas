@@ -3,22 +3,13 @@ import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react'
 
 export const cx = (...c: Array<string | false | null | undefined>): string => c.filter(Boolean).join(' ')
 
-/** DZA OS Agent mark: an original friendly robot. `provider` tints it (Claude terracotta / ChatGPT blue);
- *  `duo` is the brand version with one eye of each colour. */
-export function RobotMark({ size = 24, className = '', provider, duo = false }: { size?: number; className?: string; provider?: 'claude' | 'chatgpt'; duo?: boolean }) {
-  const tint = provider === 'chatgpt' ? 'var(--c-gpt)' : provider === 'claude' ? 'var(--c-claude)' : undefined
+/** The DZA Vector mark "Heading": a V whose right arm is an arrow. `provider` tints the tile with that AI's colour. */
+export function VectorMark({ size = 24, className = '', provider }: { size?: number; className?: string; provider?: 'claude' | 'chatgpt' }) {
+  const [tile, line] = provider === 'chatgpt' ? ['var(--c-gpt)', 'var(--c-gpt-fg)'] : provider === 'claude' ? ['var(--c-claude)', 'var(--c-claude-fg)'] : ['var(--c-accent)', 'var(--c-accent-fg)']
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48" className={cx(!tint && 'text-accent', 'shrink-0', className)} style={tint ? { color: tint } : undefined} role="img" aria-label="DZA OS Agent robot">
-      <line x1="24" y1="12" x2="24" y2="6.5" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
-      <circle cx="24" cy="5" r="3" fill="currentColor" />
-      <rect x="3" y="21" width="5" height="9" rx="2.5" fill="currentColor" />
-      <rect x="40" y="21" width="5" height="9" rx="2.5" fill="currentColor" />
-      <rect x="8" y="12" width="32" height="26" rx="9" fill="currentColor" />
-      <rect x="12.5" y="17" width="23" height="15.5" rx="6" fill="var(--c-bg)" />
-      <circle cx="19.2" cy="24" r="3.1" fill={duo ? 'var(--c-claude)' : 'currentColor'} />
-      <circle cx="28.8" cy="24" r="3.1" fill={duo ? 'var(--c-gpt)' : 'currentColor'} />
-      <rect x="20.5" y="28.6" width="7" height="1.9" rx="0.95" fill="currentColor" opacity="0.8" />
-      <rect x="15" y="39.5" width="18" height="5" rx="2.5" fill="currentColor" />
+    <svg width={size} height={size} viewBox="0 0 100 100" className={cx('shrink-0', className)} role="img" aria-label="DZA Vector">
+      <rect width="100" height="100" rx="24" fill={tile} />
+      <g fill="none" stroke={line} strokeWidth="12" strokeLinecap="round" strokeLinejoin="round"><path d="M24 32l21 42 28-44" /><path d="M54 27h21v21" /></g>
     </svg>
   )
 }
@@ -49,6 +40,18 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
     <button role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)} className={cx('no-drag relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors disabled:opacity-50', checked ? 'bg-accent' : 'bg-line')}>
       <span className={cx('absolute top-[3px] h-4 w-4 rounded-full bg-white shadow transition-all', checked ? 'left-[19px]' : 'left-[3px]')} />
     </button>
+  )
+}
+
+export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: Array<[T, string]>; label: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="no-drag flex w-fit rounded-xl border border-line bg-card p-0.5">
+      {options.map(([v, l]) => (
+        <button key={v} role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={cx('h-8 rounded-[calc(10px*var(--round))] px-3 text-[13px] transition-colors', value === v ? 'bg-accent text-accent-fg' : 'hover:bg-hover')}>
+          {l}
+        </button>
+      ))}
+    </div>
   )
 }
 

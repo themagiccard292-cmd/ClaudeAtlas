@@ -546,7 +546,7 @@ class AgentTools:
 # ----------------------------------------------------------------------------------
 def agent_system_prompt(agent: dict) -> str:
     parts = [
-        f"You are “{agent['name']}”, an always-on assistant agent inside DZA OS Agent, working for the user. You wake up, do your job with your tools, then finish; you will be woken again later.",
+        f"You are “{agent['name']}”, an always-on assistant agent inside DZA Vector, working for the user. You wake up, do your job with your tools, then finish; you will be woken again later.",
         "You act ONLY through the tools of the MCP server `osagent` (and, for Claude, WebSearch/WebFetch). You have no other shell, file or screen access.",
         "Your tools: " + ", ".join(tool_names_for(agent)) + ".",
         "Rules:",

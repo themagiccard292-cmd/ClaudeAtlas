@@ -1,12 +1,12 @@
 # Terms & Conditions
 
-**DZA OS Agent** — by DZA devs · Last updated: 9 December 2026
+**DZA Vector** — by DZA devs · Last updated: 9 December 2026
 
-Please read these terms before using the app. By installing or using DZA OS Agent ("the app") you agree to them. If you do not agree, do not use the app.
+Please read these terms before using the app. By installing or using DZA Vector ("the app") you agree to them. If you do not agree, do not use the app.
 
 ## 1. What the app is
 
-DZA OS Agent lets an AI of your choice — Claude (Anthropic) or ChatGPT (OpenAI) — operate your Windows or Linux PC (mouse, keyboard, screen, Windows UI Automation and PowerShell) while you watch. It is an **independent project by DZA devs and is not made, endorsed or supported by Anthropic or OpenAI.** "Claude" is a trademark of Anthropic; "ChatGPT" and "Codex" are trademarks of OpenAI. The robot logo is our own.
+DZA Vector lets an AI of your choice — Claude (Anthropic) or ChatGPT (OpenAI) — operate your Windows or Linux PC (mouse, keyboard, screen, Windows UI Automation and PowerShell) while you watch. It is an **independent project by DZA devs and is not made, endorsed or supported by Anthropic or OpenAI.** "Claude" is a trademark of Anthropic; "ChatGPT" and "Codex" are trademarks of OpenAI. The robot logo is our own.
 
 ## 2. Your Claude and ChatGPT accounts, and their terms
 

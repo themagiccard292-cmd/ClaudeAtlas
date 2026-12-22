@@ -1,7 +1,8 @@
 import { Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { client } from '../lib/backend'
-import { ACCENTS, SURFACES } from '../lib/theme'
+import { applyTheme, setAppearance, setLook } from '../lib/appearance'
+import { ACCENTS, PALETTES } from '../lib/theme'
 import { agentName, useProvider } from '../lib/providers'
 import { useStore } from '../store'
 import type { Settings } from '../types'
@@ -56,14 +57,12 @@ export function CommandPalette() {
       { id: 'theme-light', group: 'Appearance', label: 'Theme: Light', run: () => set({ theme: 'light' }) },
       { id: 'theme-dark', group: 'Appearance', label: 'Theme: Dark', run: () => set({ theme: 'dark' }) },
       { id: 'theme-system', group: 'Appearance', label: 'Theme: Match system', run: () => set({ theme: 'system' }) },
-      ...SURFACES.map((s): Cmd => ({ id: `surface-${s.id}`, group: 'Appearance', label: `Style: ${s.name}`, hint: s.hint, run: () => set({ surface: s.id }) })),
-      ...ACCENTS.map((a): Cmd => ({ id: `accent-${a.name}`, group: 'Appearance', label: `Accent colour: ${a.name}`, run: () => set({ accent: a.hex }) })),
-      { id: 'size-s', group: 'Appearance', label: 'Text size: Small', run: () => set({ font_scale: 'small' }) },
-      { id: 'size-m', group: 'Appearance', label: 'Text size: Medium', run: () => set({ font_scale: 'medium' }) },
-      { id: 'size-l', group: 'Appearance', label: 'Text size: Large', run: () => set({ font_scale: 'large' }) },
-      { id: 'size-xl', group: 'Appearance', label: 'Text size: Extra large', run: () => set({ font_scale: 'xlarge' }) },
+      { id: 'customize', group: 'Appearance', label: 'Customize the look of the app', run: () => setUi({ customize: true }) },
+      ...PALETTES.map((p): Cmd => ({ id: `palette-${p.id}`, group: 'Appearance', label: `Theme colours: ${p.name}`, hint: p.hint, run: () => setAppearance({ accent: '', look: { ...settings.look, palette: p.id, light: {}, dark: {} } }) })),
+      ...settings.themes.map((t): Cmd => ({ id: `theme-${t.id}`, group: 'Appearance', label: `Your theme: ${t.name}`, run: () => applyTheme(t) })),
+      ...ACCENTS.map((a): Cmd => ({ id: `accent-${a.name}`, group: 'Appearance', label: `Accent colour: ${a.name}`, run: () => setAppearance({ accent: a.hex }) })),
+      ...[80, 90, 100, 110, 125, 150].map((z): Cmd => ({ id: `zoom-${z}`, group: 'Appearance', label: `Text size: ${z}%`, run: () => setLook({ zoom: z }) })),
       { id: 'density', group: 'Appearance', label: settings.density === 'compact' ? 'Density: Comfortable' : 'Density: Compact', run: () => set({ density: settings.density === 'compact' ? 'comfortable' : 'compact' }) },
-      { id: 'font', group: 'Appearance', label: settings.chat_font === 'serif' ? 'Chat font: Sans-serif' : 'Chat font: Serif', run: () => set({ chat_font: settings.chat_font === 'serif' ? 'sans' : 'serif' }) },
       { id: 'appr-smart', group: 'Safety', label: 'Approvals: Smart (recommended)', run: () => set({ approval_mode: 'smart' }) },
       { id: 'appr-all', group: 'Safety', label: 'Approvals: Ask for everything', run: () => set({ approval_mode: 'all' }) },
       { id: 'glow', group: 'AI', label: `${settings.screen_glow ? 'Turn off' : 'Turn on'} screen glow`, run: () => set({ screen_glow: !settings.screen_glow }) },

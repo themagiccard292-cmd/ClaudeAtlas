@@ -4,7 +4,7 @@ import { client } from '../lib/backend'
 import { PROVIDERS } from '../lib/providers'
 import { useStore } from '../store'
 import type { Provider } from '../types'
-import { Badge, Button, RobotMark, cx } from './ui'
+import { Badge, Button, VectorMark, cx } from './ui'
 
 function CopyBox({ text }: { text: string }) {
   const [done, setDone] = useState(false)
@@ -46,7 +46,7 @@ export function ProviderCard({ which, settings = false }: { which: Provider; set
   return (
     <div className={cx('rounded-2xl border bg-card p-5 text-left', which === 'chatgpt' ? 'border-gpt/40' : 'border-claude/40')} data-provider-card={which}>
       <div className="flex items-center gap-3">
-        <RobotMark size={34} provider={which} />
+        <VectorMark size={34} provider={which} />
         <div className="min-w-0 flex-1">
           <div className="text-[16px] font-semibold" style={{ color: `var(--c-${meta.tone})` }}>{meta.name}</div>
           <div className="text-[12px] text-muted">{copy.blurb}</div>

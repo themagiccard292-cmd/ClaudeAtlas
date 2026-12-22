@@ -1,6 +1,6 @@
 import { useStore } from '../store'
 import { BRAND, AUTHORS } from '../lib/changelog'
-import { Button, RobotMark } from './ui'
+import { Button, VectorMark } from './ui'
 import { ProviderCard } from './ProviderCard'
 
 /** First-run "Connect your AI" screen: Claude, ChatGPT, or both. Sign-in always uses each company's own official flow;
@@ -10,7 +10,7 @@ export function SignIn({ canContinue, onContinue }: { canContinue: boolean; onCo
   return (
     <div className="drag flex h-full items-center justify-center overflow-y-auto bg-bg p-8">
       <div className="no-drag rise w-full max-w-[820px] text-center">
-        <RobotMark size={60} duo className="mx-auto" />
+        <VectorMark size={60} className="mx-auto" />
         <h1 className="mt-5 font-serif text-[34px] font-medium leading-tight tracking-tight">{BRAND}</h1>
         <div className="text-[12px] font-medium uppercase tracking-[0.28em] text-muted">By {AUTHORS}</div>
         <p className="mx-auto mt-4 max-w-[520px] text-[14.5px] leading-relaxed text-muted">

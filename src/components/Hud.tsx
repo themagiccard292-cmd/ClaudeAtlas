@@ -11,6 +11,7 @@ export function Hud() {
   const agentState = useStore((s) => s.agentState)
   const hud = useStore((s) => s.hud)
   const approval = useStore((s) => s.approvals[0])
+  const scale = useStore((s) => s.settings.look.hud_scale / 100)
   const provider = useProvider()
   const name = agentName(provider)
   const [voice, setVoice] = useState({ level: 0, mode: 'idle' })
@@ -26,7 +27,7 @@ export function Hud() {
   const status = approval ? approval.summary : paused ? 'Paused — listening for your instruction…' : hud.status || `${name} is working…`
 
   return (
-    <div className="flex h-full w-full items-center justify-center p-[10px]">
+    <div className="flex items-center justify-center p-[10px]" style={{ width: 640, height: 84, zoom: scale }}>
       <div className="flex h-[60px] w-full items-center gap-3 rounded-full border border-white/10 bg-[#1f1e1d]/95 pl-4 pr-2 text-[#f5f4ee] shadow-[0_8px_30px_rgba(0,0,0,.45)] backdrop-blur-md">
         <span className={`h-3 w-3 shrink-0 rounded-full ${approval ? 'bg-amber-400' : paused ? 'bg-sky-400' : 'pulse-ring bg-accent'}`} />
         <div className="drag min-w-0 flex-1 cursor-move leading-tight" title="Drag to move">

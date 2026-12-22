@@ -78,6 +78,39 @@ export interface AuthStatus {
   install_guide_url: string
 }
 
+/** Everything the Customize menu adds (mirrors backend/app/config.py Look). */
+export interface Look {
+  palette: 'graphite' | 'warm' | 'plum' | 'tide' | 'cool' | 'neutral' | 'contrast'
+  light: Partial<Record<string, string>>
+  dark: Partial<Record<string, string>>
+  tint: 'chatgpt' | 'both' | 'off'
+  zoom: number
+  ui_font: string
+  head_font: string
+  chat_font: string
+  code_font: string
+  chat_size: number
+  chat_leading: number
+  roundness: number
+  shadows: boolean
+  sidebar_width: number
+  chat_width: number
+  motion: 'full' | 'calm' | 'off'
+  bubbles: boolean
+  marks: boolean
+  voice_controls: boolean
+  glow_width: number
+  glow_strength: number
+  cursor_size: number
+  cursor_color: string
+  hud_scale: number
+}
+
+export interface SavedTheme extends Pick<Settings, 'theme' | 'accent' | 'density' | 'glow_color' | 'hud_position' | 'screen_glow' | 'agent_cursor' | 'hud_enabled' | 'look'> {
+  id: string
+  name: string
+}
+
 export interface Settings {
   theme: 'light' | 'dark' | 'system'
   provider: Provider
@@ -100,9 +133,8 @@ export interface Settings {
   hud_enabled: boolean
   minimize_mode: 'auto' | 'always' | 'never'
   accent: string
-  surface: 'warm' | 'cool' | 'neutral' | 'contrast'
-  font_scale: 'small' | 'medium' | 'large' | 'xlarge'
-  chat_font: 'sans' | 'serif'
+  look: Look
+  themes: SavedTheme[]
   density: 'comfortable' | 'compact'
   glow_color: string
   hud_position: 'bottom' | 'top'

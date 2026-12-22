@@ -1,15 +1,15 @@
 import { ExternalLink, Mic, Paintbrush, ShieldCheck, SlidersHorizontal, Sparkles, UserRound } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { client } from '../lib/backend'
-import { ACCENTS, APPEARANCE_DEFAULTS, GLOWS, SURFACES, isHex } from '../lib/theme'
 import { CHATGPT_MODELS } from '../lib/providers'
 import { voice } from '../lib/voice'
 import { useStore } from '../store'
 import type { Settings } from '../types'
 import { DiagnosticsPanel } from './Diagnostics'
 import { ProviderCard } from './ProviderCard'
-import { Badge, Button, Modal, Toggle, cx } from './ui'
+import { AppearanceTab } from './Customize'
+import { Button, Modal, Segmented, Toggle, cx } from './ui'
 import { LOGIN_LABEL, OS_NAME } from '../lib/platform'
 
 const TABS = [
@@ -45,41 +45,6 @@ function Select<T extends string | number>({ value, onChange, options, label }: 
         </option>
       ))}
     </select>
-  )
-}
-
-function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: Array<[T, string]>; label: string }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="no-drag flex rounded-xl border border-line bg-card p-0.5">
-      {options.map(([v, l]) => (
-        <button key={v} role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={cx('h-8 rounded-[10px] px-3 text-[13px] transition-colors', value === v ? 'bg-accent text-accent-fg' : 'hover:bg-hover')}>
-          {l}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/** Colour swatches + a custom colour picker. "" (the first swatch) = the built-in default. */
-function ColorChoice({ value, onChange, presets, label }: { value: string; onChange: (hex: string) => void; presets: Array<{ name: string; hex: string }>; label: string }) {
-  const [custom, setCustom] = useState(isHex(value) ? value : '#3B82C4')
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => { if (isHex(value)) setCustom(value) }, [value])
-  useEffect(() => () => clearTimeout(timer.current), [])
-  const isPreset = presets.some((p) => p.hex.toLowerCase() === value.toLowerCase())
-  const preview = (hex: string) => hex || (label === 'Accent colour' ? '#C96442' : '#FF8A4C')
-  return (
-    <div role="radiogroup" aria-label={label} className="no-drag flex max-w-[330px] flex-wrap items-center justify-end gap-2">
-      {presets.map((p) => {
-        const on = p.hex.toLowerCase() === value.toLowerCase()
-        return (
-          <button key={p.name} role="radio" aria-checked={on} aria-label={`${label}: ${p.name}`} title={p.name} onClick={() => onChange(p.hex)} className={cx('h-7 w-7 rounded-full border-2 transition-transform hover:scale-110', on ? 'border-ink' : 'border-line')} style={{ background: preview(p.hex) }} />
-        )
-      })}
-      <label title="Pick any colour" className={cx('relative h-7 w-7 cursor-pointer overflow-hidden rounded-full border-2', value && !isPreset ? 'border-ink' : 'border-line')} style={{ background: 'conic-gradient(#f43f5e,#f59e0b,#22c55e,#06b6d4,#6366f1,#d946ef,#f43f5e)' }}>
-        <input type="color" aria-label={`${label}: custom`} value={custom} onChange={(e) => { const v = e.target.value.toUpperCase(); setCustom(v); clearTimeout(timer.current); timer.current = setTimeout(() => onChange(v), 250) }} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-      </label>
-    </div>
   )
 }
 
@@ -149,12 +114,6 @@ export function SettingsModal() {
               <Row title="Live view" hint="Watch the AI control your screen in real time: a panel inside this app (great with two monitors), or off.">
                 <Select label="Live view" value={settings.live_view} onChange={(v) => set({ live_view: v })} options={[['panel', 'Panel in this window'], ['off', 'Off']]} />
               </Row>
-              <Row title="Glow around the screen" hint="A glowing edge shows whenever the AI is controlling your PC — orange for Claude, blue for ChatGPT. Not visible to the AI.">
-                <Toggle label="Screen glow" checked={settings.screen_glow} onChange={(v) => set({ screen_glow: v })} />
-              </Row>
-              <Row title="Show the AI’s cursor on my screen" hint="A labelled cursor and click ripples drawn over your real desktop so you can follow what it does.">
-                <Toggle label="AI cursor overlay" checked={settings.agent_cursor} onChange={(v) => set({ agent_cursor: v })} />
-              </Row>
               <Row title="Live view smoothness" hint="Higher = smoother video, more CPU.">
                 <Select label="Live fps" value={settings.live_fps} onChange={(v) => set({ live_fps: v })} options={[[5, '5 fps'], [10, '10 fps (default)'], [15, '15 fps'], [20, '20 fps']]} />
               </Row>
@@ -164,75 +123,16 @@ export function SettingsModal() {
               <Row title="Desktop notifications" hint={`A ${OS_NAME} notification when the AI finishes, needs your approval or a scheduled task starts — shown only while this window is in the background.`}>
                 <Toggle label="Desktop notifications" checked={settings.notifications} onChange={(v) => set({ notifications: v })} />
               </Row>
-              <Row title={LOGIN_LABEL} hint={`Open DZA OS Agent automatically when you sign in to ${OS_NAME} (installed version).`}>
+              <Row title={LOGIN_LABEL} hint={`Open DZA Vector automatically when you sign in to ${OS_NAME} (installed version).`}>
                 <AutoLaunch />
               </Row>
               <Row title="Minimize this window while the AI works" hint="Smart: it only steps aside when it is covering most of your screen. The Mini-HUD stays available either way.">
                 <Select label="Minimize while the AI works" value={settings.minimize_mode} onChange={(v) => set({ minimize_mode: v })} options={[['auto', 'Only if it’s in the way'], ['always', 'Always'], ['never', 'Never']]} />
               </Row>
-              <Row title="Floating Mini-HUD while the AI works" hint="Shrinks this window into an always-on-top pill with a STOP / TAKE OVER button.">
-                <Toggle label="Mini-HUD" checked={settings.hud_enabled} onChange={(v) => set({ hud_enabled: v })} />
-              </Row>
             </>
           )}
 
-          {tab === 'appearance' && (
-            <>
-              <Row title="Theme" hint={`Light, dark, or follow ${OS_NAME}.`}>
-                <Segmented label="Theme" value={settings.theme} onChange={(v) => set({ theme: v })} options={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]} />
-              </Row>
-              <Row title="Accent colour" hint="Buttons, highlights and the mini-HUD.">
-                <ColorChoice label="Accent colour" value={settings.accent} onChange={(hex) => set({ accent: hex })} presets={ACCENTS} />
-              </Row>
-              <div className="border-b border-line/70 py-3.5">
-                <div className="text-[14px] font-medium">Style</div>
-                <div className="mt-0.5 text-[12.5px] text-muted">The overall colour feel of the app.</div>
-                <div role="radiogroup" aria-label="Style" className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  {SURFACES.map((s) => {
-                    const dark = settings.theme === 'dark' || (settings.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-                    const [bg, card, line] = dark ? s.dark : s.light
-                    const on = settings.surface === s.id
-                    return (
-                      <button key={s.id} role="radio" aria-checked={on} aria-label={`Style: ${s.name}`} title={s.hint} onClick={() => set({ surface: s.id })} className={cx('no-drag rounded-xl border-2 p-1.5 text-left transition-colors', on ? 'border-accent' : 'border-line hover:border-muted')}>
-                        <div className="flex h-12 items-end gap-1 rounded-lg p-1.5" style={{ background: bg, border: `1px solid ${line}` }}>
-                          <span className="h-6 w-1/2 rounded" style={{ background: card, border: `1px solid ${line}` }} />
-                          <span className="h-3 w-1/3 rounded bg-accent" />
-                        </div>
-                        <div className="mt-1.5 px-0.5 text-[12.5px] font-medium">{s.name}</div>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-              <Row title="Text size" hint="Scales the whole app window.">
-                <Segmented label="Text size" value={settings.font_scale} onChange={(v) => set({ font_scale: v })} options={[['small', 'S'], ['medium', 'M'], ['large', 'L'], ['xlarge', 'XL']]} />
-              </Row>
-              <Row title="Chat font" hint="Sans-serif, or a serif for a more book-like feel.">
-                <Segmented label="Chat font" value={settings.chat_font} onChange={(v) => set({ chat_font: v })} options={[['sans', 'Sans'], ['serif', 'Serif']]} />
-              </Row>
-              <Row title="Density" hint="Compact fits more of the conversation on screen.">
-                <Segmented label="Density" value={settings.density} onChange={(v) => set({ density: v })} options={[['comfortable', 'Comfortable'], ['compact', 'Compact']]} />
-              </Row>
-              <Row title="Screen glow colour" hint="The edge glow shown while the AI controls your PC (empty = orange for Claude, blue for ChatGPT).">
-                <ColorChoice label="Glow colour" value={settings.glow_color} onChange={(hex) => set({ glow_color: hex })} presets={GLOWS} />
-              </Row>
-              <Row title="Mini-HUD position" hint="Where the floating pill sits while the AI works.">
-                <Segmented label="Mini-HUD position" value={settings.hud_position} onChange={(v) => set({ hud_position: v })} options={[['bottom', 'Bottom'], ['top', 'Top']]} />
-              </Row>
-              <div className="my-4 rounded-2xl border border-line bg-card p-4">
-                <div className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-muted">Preview</div>
-                <div className="chat-text text-[14.5px] leading-[1.65]">I opened Notepad and typed your note. Anything else?</div>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <Button variant="primary" size="sm">Approve</Button>
-                  <Button size="sm">Deny</Button>
-                  <Badge tone="accent">Claude Pro</Badge>
-                </div>
-              </div>
-              <div className="pb-4">
-                <Button onClick={() => set({ ...APPEARANCE_DEFAULTS })}>Reset appearance to defaults</Button>
-              </div>
-            </>
-          )}
+          {tab === 'appearance' && <AppearanceTab />}
 
           {tab === 'account' && (
             <>
@@ -325,7 +225,7 @@ export function SettingsModal() {
 
           {tab === 'about' && (
             <div className="space-y-3 py-4 text-[13.5px] leading-relaxed">
-              <div className="font-serif text-xl font-semibold">DZA OS Agent {ready?.version}</div>
+              <div className="font-serif text-xl font-semibold">DZA Vector {ready?.version}</div>
               <div className="-mt-2 text-[12px] font-medium uppercase tracking-[0.25em] text-muted">By DZA devs</div>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => { setUi({ settingsOpen: false, whatsNew: true }) }}>What’s new in this version</Button>

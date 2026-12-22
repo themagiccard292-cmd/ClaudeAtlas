@@ -1,12 +1,12 @@
 # Privacy Policy
 
-**DZA OS Agent** — by DZA devs · Last updated: 13 December 2026
+**DZA Vector** — by DZA devs · Last updated: 13 December 2026
 
-This policy explains what DZA OS Agent ("the app", "we") does with your information. The short version: **the app runs on your PC, needs no account, has no analytics, and never sees your Claude or ChatGPT password or tokens.** An optional DZA account (section 4a) exists only if you choose to sign in with Google. Everything the app sends out goes to the services listed below, and only to make a feature you use work.
+This policy explains what DZA Vector ("the app", "we") does with your information. The short version: **the app runs on your PC, needs no account, has no analytics, and never sees your Claude or ChatGPT password or tokens.** An optional DZA account (section 4a) exists only if you choose to sign in with Google. Everything the app sends out goes to the services listed below, and only to make a feature you use work.
 
 ## 1. Who we are
 
-DZA OS Agent is an independent Windows and Linux app made by DZA devs. It is **not made, endorsed or operated by Anthropic or OpenAI.** It works by driving your own, unmodified Claude Code and/or OpenAI Codex installation that you sign in to with your own Claude and/or ChatGPT account.
+DZA Vector is an independent Windows and Linux app made by DZA devs. It is **not made, endorsed or operated by Anthropic or OpenAI.** It works by driving your own, unmodified Claude Code and/or OpenAI Codex installation that you sign in to with your own Claude and/or ChatGPT account.
 
 ## 2. What stays on your PC
 
@@ -43,7 +43,7 @@ You sign in through Anthropic's or OpenAI's own sign-in flow in your browser. **
 
 ## 4a. The optional DZA account (only if you sign in)
 
-You never have to sign in. If you do (**Sign in with Google** in the cloud-icon account menu), the app uses **Supabase** (a hosted database and sign-in service, acting on our behalf) and **Google** (for the sign-in itself). Google sees that you signed in to "DZA OS Agent via Supabase"; the app never receives your Google password.
+You never have to sign in. If you do (**Sign in with Google** in the cloud-icon account menu), the app uses **Supabase** (a hosted database and sign-in service, acting on our behalf) and **Google** (for the sign-in itself). Google sees that you signed in to "DZA Vector via Supabase"; the app never receives your Google password.
 
 **What is stored on the account server**
 
