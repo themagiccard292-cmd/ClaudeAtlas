@@ -1,0 +1,49 @@
+name: Microsoft Store package
+
+# Builds the package for the Microsoft Store, installs it on a clean Windows and checks it there. Publishes nothing: the package is the
+# download of the finished run, and is uploaded to Partner Center by hand.
+# Without the three STORE_ values (repository Settings -> Secrets and variables -> Actions -> Variables) it builds a test package only.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: ['store/**', 'scripts/smoke_store.*', 'electron/storeBuild.ts', 'build/appx/**', '.github/workflows/store.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Build the engine
+        shell: cmd
+        env: { PY_CMD: python }
+        run: call backend\build_backend.bat
+      - run: npm ci
+      - name: Build the test package
+        run: npm run dist:store
+      - name: Install it, run it, and run Microsoft's checker
+        shell: powershell
+        timeout-minutes: 25
+        run: ./scripts/smoke_store.ps1
+      - name: Build the package for the Store
+        if: ${{ vars.STORE_IDENTITY_NAME != '' }}
+        env:
+          STORE_IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME }}
+        run: npx electron-builder -c store/builder.cjs --win appx --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DZA-Vector-Store
+          path: |
+            release/DZA-Vector-Store.appx
+            store-report/

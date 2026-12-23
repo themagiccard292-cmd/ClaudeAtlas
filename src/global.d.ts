@@ -19,6 +19,8 @@ declare global {
   interface Window {
     api?: {
       platform: string
+      /** installed from the Microsoft Store: updates and startup belong to Windows */
+      store?: boolean
       backendInfo(): Promise<BackendInfo | null>
       restartBackend(): Promise<BackendInfo | null>
       onBackendStatus(cb: (info: BackendInfo) => void): Unsub

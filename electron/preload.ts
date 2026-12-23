@@ -9,6 +9,7 @@ const on = <T>(channel: string, cb: (payload: T) => void): Unsub => {
 
 contextBridge.exposeInMainWorld('api', {
   platform: process.platform,
+  store: process.windowsStore === true,
   backendInfo: () => ipcRenderer.invoke('backend:info'),
   restartBackend: () => ipcRenderer.invoke('backend:restart'),
   onBackendStatus: (cb: (info: unknown) => void) => on('backend:status', cb),
