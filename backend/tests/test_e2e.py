@@ -1012,3 +1012,49 @@ async def test_a_spoken_message_goes_to_the_ai_shown_in_the_window(client, monke
     await ws.send(type="voice.utterance", id="p", mode="ptt", provider="other", audio_b64=wav_b64())
     await ws.wait(lambda e: e["type"] == "run.finished")
     assert not cli_log(lb) and ws.of("chat.opened")[-1]["chat"]["provider"] == "other"
+
+
+async def test_live_voice_words_are_not_repeated_when_a_message_is_typed_meanwhile(client, monkeypatch):
+    ws, lb = client
+    await live_on(ws)
+    script(monkeypatch, [{"sleep": 60, "when": "fresh"}, {"say": "ok", "when": "resumed"}])
+    t = Talk(ws, lb, monkeypatch)
+    await t.so_far("open notepad", pause=True)
+    await asyncio.sleep(1.0)
+    await t.so_far("open notepad and write hello", pause=True)
+    await ws.send(type="chat.send", chat_id=ws.of("chat.opened")[-1]["chat"]["id"], text="use blue text")
+    await t.end("Open notepad and write hello")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    chat = lb.svc.chats.get(ws.of("chat.opened")[-1]["chat"]["id"])
+    said = [i["text"] for i in chat["items"] if i.get("role") == "user"]
+    assert len(said) == 2 and "write hello" in said[0] and said[1] == "use blue text"
+    assert "and write hello use blue text" in cli_log(lb)[-1]["prompt"]  # the AI still gets both
+
+
+@pytest.mark.parametrize("label,lookups", [("Zoom in", 1), ("Delete", 2)])
+async def test_live_voice_looks_at_a_control_again_only_after_waiting(client, monkeypatch, label, lookups):
+    _, lb = client
+    tools, seen, held = lb.svc.runner.tools, [], []
+
+    class Uia:
+        available = True
+
+        def label_at(self, x, y):
+            seen.append((x, y))
+            return label
+
+        async def run(self, fn, *a, timeout=0):
+            return fn(*a)
+
+    async def hold():
+        held.append(1)
+
+    async def approve(*a, **k):
+        pass
+
+    monkeypatch.setattr(tools, "uia", Uia())
+    monkeypatch.setattr(tools, "talking", lambda: True)
+    monkeypatch.setattr(tools, "_hold", hold)
+    monkeypatch.setattr(tools, "_approve", approve)
+    await tools._gui_guard(5, 5, "Click")
+    assert len(seen) == lookups and len(held) == lookups - 1

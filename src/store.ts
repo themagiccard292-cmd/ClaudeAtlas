@@ -366,6 +366,7 @@ export const useStore = create<State>((set, get) => ({
         if (e.status === 'error') s.toast('The run ended with an error — see the chat for details.', 'error')
         break
       case 'voice.error':
+        set({ voice: { ...s.voice, heard: '' } })
         s.toast(e.message as string, 'error')
         break
       case 'voice.heard': // work while I speak: the sentence so far

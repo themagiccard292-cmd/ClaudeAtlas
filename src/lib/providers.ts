@@ -15,7 +15,6 @@ export const agentName = (p: Provider | null | undefined, model?: string): strin
 export const dotColor = (p: Provider | null | undefined): string => (p === 'other' ? 'bg-accent' : p === 'chatgpt' ? 'bg-gpt' : 'bg-claude')
 
 /** The AI the UI is "about" right now: the one running, else the one chosen for the next message, else the open chat's, else the default. */
-/** The AI that answers the next message, as shown under the message box. */
 export function providerOf(s: ReturnType<typeof useStore.getState>): Provider {
   if (s.agentState !== 'idle' && s.runProvider) return s.runProvider
   if (s.ui.composeProvider) return s.ui.composeProvider

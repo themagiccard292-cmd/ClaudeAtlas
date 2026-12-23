@@ -317,8 +317,8 @@ class OsTools:
         """Approval for clicks: looks at the control under the pointer (UIA) for send/buy/delete... and sign-in buttons.
         Sign-ins are checked even in "never ask" mode (they can never be skipped)."""
         guard_on = bool(self.privacy and self.privacy.enabled)
+        known = None
         if self.talking():  # a click may only go ahead mid-sentence if it is known to press something harmless
-            known = None
             if self.uia.available:
                 try:
                     known = await self.uia.run(self.uia.label_at, px, py, timeout=1.5)
@@ -326,11 +326,12 @@ class OsTools:
                     pass
             if not known or classify_ui_label(known).needs_approval:
                 await self._hold()
+                known = None  # the screen may have changed while waiting: look again
         if self.approvals.mode == "never" and not guard_on:
             return
-        label = None
+        label = known
         lookup_failed = False
-        if self.uia.available:
+        if not label and self.uia.available:
             try:
                 label = await self.uia.run(self.uia.label_at, px, py, timeout=1.5)
             except Exception:
