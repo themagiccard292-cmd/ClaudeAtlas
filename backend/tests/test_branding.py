@@ -24,7 +24,8 @@ def test_hud_window_titles_match_on_both_sides():
 
 def test_existing_installs_keep_their_data_folder_and_update_identity():
     main = read("electron/main.ts")
-    assert "app.setPath('userData', path.join(app.getPath('appData'), 'Claude OS Agent'))" in main   # chats/settings/sign-in stay put
+    assert "const usualData = path.join(app.getPath('appData'), 'Claude OS Agent')" in main            # chats/settings/sign-in stay put
+    assert "const storeData = IS_STORE ? " in main and "app.setPath('userData', storeData ?? usualData)" in main  # only the Store package differs
     assert main.index("app.setPath('userData'") < main.index("requestSingleInstanceLock")             # ... and it happens before anything reads it
     pkg = json.loads(read("package.json"))
     assert pkg["build"]["appId"] == "com.claudeosagent.app"                                            # same app id = same install lineage + auto-update

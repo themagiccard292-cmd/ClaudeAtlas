@@ -7,11 +7,12 @@ import { BackendManager } from './backend'
 import { registerVector, systemVault } from './vector/ipc'
 import { VectorWorkspace } from './vector/workspace'
 import { backupProfile } from './profileBackup'
+import { adoptProfile, IS_STORE, storeDataDir } from './storeBuild'
 
 // The Windows taskbar groups and icons windows by this id; it must equal the installer's shortcut id (electron-builder uses appId).
 // Set it before anything else so the very first window already belongs to the right taskbar button.
 const APP_ID = 'com.claudeosagent.app'
-app.setAppUserModelId(APP_ID)
+if (!IS_STORE) app.setAppUserModelId(APP_ID) // a Store package gets its id from Windows and may not choose another
 
 /** Linux AppImage: Chromium's sandbox needs either the setuid helper (only the .deb installs it) or unprivileged user namespaces.
  *  Some distributions (e.g. Ubuntu 24.04+) switch the latter off, and Electron then refuses to start at all. Only in that case
@@ -25,7 +26,12 @@ if (linuxNeedsNoSandbox()) app.commandLine.appendSwitch('no-sandbox')
 
 // Keep the data folder of the pre-2.0 versions ("Claude OS Agent"): chats, settings and sign-in state stay exactly where they were.
 // Must run before anything reads app.getPath('userData').
-app.setPath('userData', path.join(app.getPath('appData'), 'Claude OS Agent'))
+const usualData = path.join(app.getPath('appData'), 'Claude OS Agent')
+const storeData = IS_STORE ? storeDataDir(process.execPath, process.env.LOCALAPPDATA ?? '') : null
+if (storeData) {
+  try { adoptProfile(usualData, storeData) } catch (e) { console.warn('[store] the data of the normal version could not be copied:', e) }
+}
+app.setPath('userData', storeData ?? usualData)
 
 const DEV_URL = !app.isPackaged && process.env.ELECTRON_DEV === '1' ? 'http://localhost:5173' : null
 /** The app icon for windows. build/ is NOT inside app.asar, so a packaged build reads the copy shipped as resources/icon.ico
@@ -55,7 +61,7 @@ function setLinuxAutostart(on: boolean): void {
 /** Taskbar pins made by an older version point at an exe that no longer exists (the app was renamed), which Windows shows as a
  *  generic icon. Re-point only OUR OWN dangling pins (same AppUserModelID, missing target) at this exe. */
 function repairPinnedShortcuts(): void {
-  if (process.platform !== 'win32' || !app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR) return
+  if (process.platform !== 'win32' || !app.isPackaged || IS_STORE || process.env.PORTABLE_EXECUTABLE_DIR) return
   const base = path.join(app.getPath('appData'), 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned')
   for (const dir of [path.join(base, 'TaskBar'), path.join(base, 'StartMenu')]) {
     let names: string[] = []
@@ -305,13 +311,13 @@ function applyTitleBarTheme(): void {
   }
 }
 
-const DIRECT_FEED = 'https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download'
+const DIRECT_FEED = 'https://github.com/themagiccard292-cmd/DZA-Vector/releases/latest/download'
 
 /** Auto-update from GitHub Releases (installed build only; the portable exe cannot self-update). */
 function setupUpdater(): void {
   const send = (st: Record<string, unknown>) => mainWin?.webContents.send('update:status', st)
   // Windows: the installed (NSIS) build. Linux: only the AppImage can replace itself; a .deb is updated by installing the new .deb.
-  const supported = app.isPackaged && (process.platform === 'linux' ? !!process.env.APPIMAGE : !process.env.PORTABLE_EXECUTABLE_DIR)
+  const supported = app.isPackaged && !IS_STORE && (process.platform === 'linux' ? !!process.env.APPIMAGE : !process.env.PORTABLE_EXECUTABLE_DIR)
   const reason = !app.isPackaged
     ? 'Updates only work in the installed app, not in development.'
     : process.platform === 'linux'
@@ -349,7 +355,10 @@ function setupUpdater(): void {
   }
 
   // Handlers are ALWAYS registered so the button never throws; unsupported builds say why.
-  ipcMain.handle('update:check', () => (supported ? check() : send({ state: 'unsupported', message: reason })))
+  ipcMain.handle('update:check', () => {
+    if (IS_STORE) return shell.openExternal('ms-windows-store://downloadsandupdates').then(() => send({ state: 'idle' }))
+    return supported ? check() : send({ state: 'unsupported', message: reason })
+  })
   ipcMain.handle('update:install', () => {
     if (!supported) return
     backend?.stop() // free backend.exe so the installer can replace it
@@ -433,8 +442,9 @@ function registerIpc(): void {
     workArea: screen.getPrimaryDisplay().workArea, display: screen.getPrimaryDisplay().bounds, scale: screen.getPrimaryDisplay().scaleFactor,
     notifications: Notification.isSupported(),
   })) // diagnostics + the in-app self-test
-  ipcMain.handle('login:get', () => (process.platform === 'linux' ? fs.existsSync(autostartFile()) : app.getLoginItemSettings().openAtLogin))
-  ipcMain.handle('login:set', (_e, on: boolean) => {
+  ipcMain.handle('login:get', () => (IS_STORE ? false : process.platform === 'linux' ? fs.existsSync(autostartFile()) : app.getLoginItemSettings().openAtLogin))
+  ipcMain.handle('login:set', async (_e, on: boolean) => {
+    if (IS_STORE) { await shell.openExternal('ms-settings:startupapps'); return false } // only Windows may switch a Store app's startup
     if (process.platform === 'linux') { setLinuxAutostart(!!on); return fs.existsSync(autostartFile()) }
     if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!on })
     return app.getLoginItemSettings().openAtLogin

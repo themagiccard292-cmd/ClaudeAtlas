@@ -1,0 +1,4 @@
+
+        <desktop:Extension Category="windows.startupTask" Executable="app\DZA OS Agent.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="DZAVectorStartup" Enabled="false" DisplayName="DZA Vector" />
+        </desktop:Extension>

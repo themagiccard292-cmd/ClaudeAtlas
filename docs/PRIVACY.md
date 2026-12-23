@@ -10,7 +10,7 @@ DZA Vector is an independent Windows and Linux app made by DZA devs. It is **not
 
 ## 2. What stays on your PC
 
-The app stores the following in its data folder (`%APPDATA%\Claude OS Agent` on Windows, `~/.config/Claude OS Agent` on Linux):
+The app stores the following in its data folder (`%APPDATA%\Claude OS Agent` on Windows, `~/.config/Claude OS Agent` on Linux; the Microsoft Store version uses `%LOCALAPPDATA%\Packages\<the app's package>\LocalCache\Roaming\Claude OS Agent`, starts with a copy of the normal version's data if there is any, and Windows removes that folder when it is uninstalled):
 
 - your chats, including screenshots the AI took while working for you, and which AI (Claude or ChatGPT) each chat used;
 - your saved workflows and schedules;
@@ -101,4 +101,4 @@ If this policy changes, the new version ships with an app update and its date ch
 
 ## 11. Contact
 
-Questions or concerns: open an issue at <https://github.com/themagiccard292-cmd/ClaudeAtlas/issues>.
+Questions or concerns: open an issue at <https://github.com/themagiccard292-cmd/DZA-Vector/issues>.

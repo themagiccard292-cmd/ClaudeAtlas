@@ -1,7 +1,7 @@
 {
   "name": "claude-os-agent",
   "productName": "DZA Vector",
-  "version": "5.1.1",
+  "version": "5.1.2",
   "description": "AI chat, local models, agents and an OS agent for Windows and Linux.",
   "author": "DZA devs",
   "license": "MIT",
@@ -15,10 +15,11 @@
     "build:backend": "cd backend && pyinstaller --noconfirm --clean --distpath dist --workpath build backend.spec",
     "build:icons": "python scripts/make_icons.py",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
-    "test:vector": "node --test scripts/test_vector.cjs scripts/test_backup.cjs",
+    "test:vector": "node --test scripts/test_vector.cjs scripts/test_backup.cjs scripts/test_store.cjs",
     "test:backend": "cd backend && python -m pytest",
     "pack": "npm run build:renderer && npm run build:electron && electron-builder --win --dir --publish never",
     "dist": "npm run build:renderer && npm run build:electron && electron-builder --win nsis portable --x64 --publish never",
+    "dist:store": "npm run build:renderer && npm run build:electron && electron-builder -c store/builder.cjs --win appx --x64 --publish never",
     "verify": "npm run typecheck && npm run build:renderer && npm run build:electron && npm run test:vector && npm run test:backend",
     "pack:linux": "npm run build:renderer && npm run build:electron && electron-builder --linux --dir --publish never",
     "dist:linux": "npm run build:renderer && npm run build:electron && electron-builder --linux AppImage deb --x64 --publish never"
@@ -118,7 +119,7 @@
       {
         "provider": "github",
         "owner": "themagiccard292-cmd",
-        "repo": "ClaudeAtlas"
+        "repo": "DZA-Vector"
       }
     ],
     "linux": {

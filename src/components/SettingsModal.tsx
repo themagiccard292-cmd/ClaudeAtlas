@@ -10,7 +10,7 @@ import { DiagnosticsPanel } from './Diagnostics'
 import { ProviderCard } from './ProviderCard'
 import { AppearanceTab } from './Customize'
 import { Button, Modal, Segmented, Toggle, cx } from './ui'
-import { LOGIN_LABEL, OS_NAME } from '../lib/platform'
+import { IS_STORE, LOGIN_LABEL, OS_NAME } from '../lib/platform'
 
 const TABS = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
@@ -51,6 +51,7 @@ function Select<T extends string | number>({ value, onChange, options, label }: 
 function AutoLaunch() {
   const [on, setOn] = useState(false)
   useEffect(() => { void window.api?.getAutoLaunch().then(setOn) }, [])
+  if (IS_STORE) return <Button size="sm" onClick={() => void window.api?.setAutoLaunch(true)}>Open Windows startup settings</Button>
   return <Toggle label={LOGIN_LABEL} checked={on} onChange={(v) => void window.api?.setAutoLaunch(v).then(setOn)} />
 }
 
@@ -70,6 +71,7 @@ function UpdateControl() {
     : u.state === 'ready' ? `Update ${u.version ?? ''} is ready to install.`
     : u.state === 'unsupported' ? (u.message ?? 'Updates are not available in this build.')
     : u.state === 'error' ? `Couldn’t check for updates: ${u.message ?? 'unknown error'}`
+    : IS_STORE ? 'Updates come from the Microsoft Store.'
     : 'Updates download automatically and install when you’re idle or restart.'
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -81,7 +83,7 @@ function UpdateControl() {
         </Button>
       )}
       <span className={cx('text-[12.5px]', u.state === 'error' ? 'text-danger' : u.state === 'none' ? 'text-ok' : 'text-muted')} role="status">{msg}</span>
-      {(u.state === 'error' || u.state === 'unsupported') && <Button onClick={() => void window.api?.openExternal('https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest')}>Open the download page</Button>}
+      {(u.state === 'error' || u.state === 'unsupported') && <Button onClick={() => void window.api?.openExternal('https://github.com/themagiccard292-cmd/DZA-Vector/releases/latest')}>Open the download page</Button>}
     </div>
   )
 }
@@ -235,6 +237,7 @@ export function SettingsModal() {
                 <Button size="sm" onClick={() => { setUi({ settingsOpen: false, whatsNew: true }) }}>What’s new in this version</Button>
                 <Button size="sm" onClick={() => setUi({ legal: 'privacy' })}>Privacy Policy</Button>
                 <Button size="sm" onClick={() => setUi({ legal: 'terms' })}>Terms &amp; Conditions</Button>
+                {IS_STORE && <Button size="sm" onClick={() => open('https://github.com/themagiccard292-cmd/DZA-Vector/issues/new?title=AI%20content%20report')}>Report AI content</Button>}
               </div>
               <div className="rounded-xl border border-line bg-card p-3 text-[12.5px] leading-relaxed text-muted">
                 <b className="text-ink">Shortcuts</b> · Ctrl+Shift+P command palette · Ctrl+N new chat · Ctrl+K search chats · Ctrl+B sidebar · Ctrl+, settings · Alt+Space talk · Esc Esc stop · Ctrl+Alt+Y / N approve / deny

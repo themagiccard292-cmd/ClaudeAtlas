@@ -7,6 +7,14 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '5.1.2',
+    title: 'New address, and ready for the Microsoft Store',
+    items: [
+      'Updates and links now use the project’s new address on GitHub, DZA-Vector.',
+      'The app can now also be packaged for the Microsoft Store. It isn’t in the Store yet; this version updates itself as before.',
+    ],
+  },
+  {
     version: '5.1.1',
     title: 'Bug fixes',
     items: [

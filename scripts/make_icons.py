@@ -58,5 +58,23 @@ def ico_bytes(src: Image.Image, sizes=(16, 24, 32, 48, 64, 128, 256)) -> bytes:
     return out + b"".join(d for _, d in entries)
 
 
+# Microsoft Store tiles (electron-builder's "appx" folder); Windows shows plain ones where a file is missing.
+APPX = OUT / "appx"
+APPX.mkdir(exist_ok=True)
+
+
+def tile(name, w, h, mark):
+    t = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    t.alpha_composite(img.resize((mark, mark), Image.LANCZOS), ((w - mark) // 2, (h - mark) // 2))
+    t.save(APPX / name)
+
+
+tile("StoreLogo.png", 50, 50, 50)
+tile("Square44x44Logo.png", 44, 44, 44)
+for n in (16, 24, 32, 48, 256):
+    tile(f"Square44x44Logo.targetsize-{n}_altform-unplated.png", n, n, n)
+tile("Square150x150Logo.png", 150, 150, 100)
+tile("Wide310x150Logo.png", 310, 150, 100)
+
 (OUT / "icon.ico").write_bytes(ico_bytes(img))
 print("wrote", OUT / "icon.png", OUT / "icon.ico")
