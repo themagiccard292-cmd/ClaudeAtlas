@@ -26,8 +26,12 @@ async function main() {
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
     return r.result.value
   }
-  const shot = async (name) => writeFile(join(out, `${name}.png`), Buffer.from((await call('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'))
-  const click = (text) => run(`(() => { const b = [...document.querySelectorAll('button')].find((b) => b.textContent.trim().includes(${JSON.stringify(text)}) || b.getAttribute('aria-label') === ${JSON.stringify(text)}); if (!b) return false; b.click(); return true })()`)
+  const shot = async (name) => {
+    const { data } = (await call('Page.captureScreenshot', { format: 'jpeg', quality: 60 })).result
+    await writeFile(join(out, `${name}.jpg`), Buffer.from(data, 'base64'))
+    console.log(`picture ${name} ${data}`) // also in the log, for when the run's files can't be downloaded
+  }
+  const click = (text) => run(`(() => { const b = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(text)}); if (!b) return false; b.click(); return true })()`)
 
   await until('the page', () => run('!!window.api'))
   assert.equal(await run('window.api.store'), true, 'the app must know it came from the Store')
@@ -37,8 +41,11 @@ async function main() {
   await until('the engine', async () => (await run('window.api.backendInfo()'))?.status === 'ready').catch(async (e) => { await shot('failed'); console.log(await run('window.api.backendInfo().then(JSON.stringify)')); throw e })
   await delay(4000)
   await shot('1-start')
-  await click('Continue without signing in')
+  assert.ok(await until('the first screen', () => click('Continue without signing in')))
   await delay(1500)
+  await click('Got it') // "What's new"
+  assert.ok(await click('OS Agent')) // the chats of the old version are listed there
+  await delay(1000)
   await shot('2-main')
   assert.ok(await run(`document.body.innerText.includes('Upgrade fixture')`), 'the old chat must be listed')
   await run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ',', ctrlKey: true, bubbles: true }))`)
