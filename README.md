@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/themagiccard292-cmd/DZA-Vector/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/themagiccard292-cmd/DZA-Vector?label=latest%20version&style=for-the-badge&color=191A1B&cacheSeconds=300"/></a>
 </p>
-BEGINNER'S GUIDE: https://abiding-hide-a53.notion.site/DZA-Vector-5-1-2-Beginner-s-Guide-43f458e0f461816f9ff3d1226295ee1e 
+ 
 ### 🪟 [**Download the Installer — DZA-OS-Agent-Setup.exe**](https://github.com/themagiccard292-cmd/DZA-Vector/releases/latest/download/DZA-OS-Agent-Setup.exe)
 Recommended. Installs normally, adds a shortcut, and **updates itself automatically** — you never download again.
 
