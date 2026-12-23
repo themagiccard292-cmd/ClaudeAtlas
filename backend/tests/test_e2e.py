@@ -832,3 +832,183 @@ async def test_batch_counts_every_action_and_survives_driver_errors(client, monk
     assert first["is_error"] and "budget" in first["text"]
     assert all(m[1:] == (15, 15) for m in lb.drv.of("move"))  # none of the 8 rejected moves ran; only the 2nd batch's click (10,10 -> 15,15 px) moved the mouse
     assert second["is_error"] and "1. Clicked" in second["text"] and "2. FAILED" in second["text"]   # earlier click is still reported
+
+
+# ----------------------------------------------------------------------------- work while I speak
+class Talk:
+    """Someone speaking: each call is the sentence as transcribed so far."""
+
+    def __init__(self, ws, lb, monkeypatch, uid="u1"):
+        self.ws, self.lb, self.mp, self.uid, self.extra = ws, lb, monkeypatch, uid, {}
+
+    async def so_far(self, text, pause=False, mode="ptt"):
+        fake_stt(self.mp, self.lb, text=text)
+        n = len(self.ws.events)
+        await self.ws.send(type="voice.partial", id=self.uid, pause=pause, mode=mode, audio_b64=wav_b64(), **self.extra)
+        await self.ws.wait(lambda e: e["type"] == "voice.partial_done", start=n)
+
+    async def end(self, text, mode="ptt"):
+        fake_stt(self.mp, self.lb, text=text)
+        await self.ws.send(type="voice.utterance", id=self.uid, mode=mode, audio_b64=wav_b64(), **self.extra)
+
+
+async def live_on(ws, **more):
+    await ws.send(type="settings.set", patch={"live_voice": True, **more})
+    await ws.wait(lambda e: e["type"] == "settings" and e["settings"]["live_voice"])
+
+
+async def test_live_voice_starts_mid_sentence_and_passes_on_the_rest_without_restarting(client, monkeypatch):
+    ws, lb = client
+    await live_on(ws)
+    script(monkeypatch, [{"sleep": 1.0}, {"tool": "screenshot"}, {"sleep": 1.0}, {"tool": "screenshot"}, {"say": "done"}])
+    t = Talk(ws, lb, monkeypatch)
+    await ws.send(type="voice.speech_start")
+    await t.so_far("open notepad and write")
+    await t.so_far("open notepad and write down")
+    await ws.wait(lambda e: e["type"] == "state" and e["state"] == "running")  # working before the sentence is finished
+    await t.so_far("open notepad and write down my shopping")
+    await ws.wait(lambda e: e["type"] == "item.update" and e["patch"].get("status") == "done")
+    await t.end("Open Notepad and write down my shopping list.")
+    fin = await ws.wait(lambda e: e["type"] == "run.finished")
+    assert fin["status"] == "done"
+    calls = cli_log(lb)
+    assert len(calls) == 1 and calls[0]["prompt"].startswith("open notepad and write …")
+    shots = [c["text"] for c in tool_log(lb)]
+    assert "still talking. New words: down" in shots[0] and "finished the sentence. New words: my shopping list." in shots[1]
+    code = lb.svc.runner.live_code
+    assert shots[0].startswith(f"[Live voice {code}]") and any(code in open(a, encoding="utf-8").read() for a in calls[0]["argv"] if a.endswith("system-prompt.txt"))
+    assert [i["text"] for i in items(ws, "user")] == ["Open Notepad and write down my shopping list."]
+    assert not [i for i in items(ws, "action") if code in (i.get("output") or "")]
+
+
+async def test_live_voice_continues_when_the_ai_was_done_before_the_speaker(client, monkeypatch):
+    ws, lb = client
+    await live_on(ws)
+    script(monkeypatch, [{"say": "opened", "when": "fresh"}, {"say": "typed", "when": "resumed"}])
+    t = Talk(ws, lb, monkeypatch)
+    await t.so_far("open notepad", pause=True)
+    await ws.wait(lambda e: e["type"] == "item.update" and e["patch"].get("text") == "opened")
+    await asyncio.sleep(0.8)
+    assert not ws.of("run.finished")
+    await t.end("Open Notepad and type hello.")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    calls = cli_log(lb)
+    assert len(calls) == 2 and calls[1]["resume"] and calls[1]["prompt"].endswith("They added: and type hello.")
+
+
+async def test_live_voice_correction_pauses_at_once_then_follows_the_new_instruction(client, monkeypatch):
+    ws, lb = client
+    await live_on(ws)
+    script(monkeypatch, [{"sleep": 60, "when": "fresh"}, {"say": "firefox", "when": "resumed"}])
+    t = Talk(ws, lb, monkeypatch)
+    await t.so_far("open chrome", pause=True)
+    await ws.wait(lambda e: e["type"] == "state" and e["state"] == "running")
+    await asyncio.sleep(1.0)
+    await t.so_far("open chrome no open", pause=True)
+    await ws.wait(lambda e: e["type"] == "state" and e["state"] == "paused")
+    await t.end("Open Chrome. No, open Firefox.")
+    fin = await ws.wait(lambda e: e["type"] == "run.finished")
+    calls = cli_log(lb)
+    assert fin["status"] == "done" and len(calls) == 2 and "No, open Firefox." in calls[1]["prompt"]
+    assert [i["text"] for i in items(ws, "user")] == ["Open Chrome. No, open Firefox."]
+
+
+async def test_live_voice_stop_ends_the_run(client, monkeypatch):
+    ws, lb = client
+    await live_on(ws)
+    script(monkeypatch, [{"sleep": 60}])
+    t = Talk(ws, lb, monkeypatch)
+    await t.so_far("open chrome", pause=True)
+    await asyncio.sleep(0.5)
+    await t.end("Open Chrome. Stop.")
+    assert (await ws.wait(lambda e: e["type"] == "run.finished"))["status"] == "stopped"
+    assert not lb.svc.runner.speaking
+
+
+@pytest.mark.parametrize("so_far,full,rest", [("open the dialog and click", "Open the dialog and click cancel.", "cancel."), ("make sure there is", "Make sure there is no music playing.", "no music playing.")])
+async def test_live_voice_words_that_only_look_like_a_correction_do_not_end_the_task(client, monkeypatch, so_far, full, rest):
+    ws, lb = client
+    await live_on(ws)
+    script(monkeypatch, [{"sleep": 60, "when": "fresh"}, {"say": "ok", "when": "resumed"}])
+    t = Talk(ws, lb, monkeypatch)
+    await t.so_far(so_far, pause=True)
+    await asyncio.sleep(1.0)
+    await t.end(full)
+    fin = await ws.wait(lambda e: e["type"] == "run.finished")
+    assert fin["status"] == "done" and f"(The whole sentence was: {full})" in cli_log(lb)[-1]["prompt"] and rest in cli_log(lb)[-1]["prompt"]
+
+
+@pytest.mark.parametrize("tool,args", [("click", {"x": 10, "y": 10}), ("press_keys", {"keys": "shift+del"}), ("type_text", {"text": "hi\n"})])
+async def test_live_voice_holds_clicks_it_cannot_identify_and_keys_that_send_or_delete(client, monkeypatch, tool, args):
+    ws, lb = client
+    await live_on(ws, approval_mode="never", privacy_guard=False)
+    script(monkeypatch, [{"tool": tool, "args": args}, {"say": "ok"}])
+    t = Talk(ws, lb, monkeypatch)
+    await t.so_far("press the button", pause=True)
+    await ws.wait(lambda e: e["type"] == "item" and e["item"].get("tool") == tool)
+    await asyncio.sleep(0.5)
+    assert not tool_log(lb)
+    await t.end("Press the button")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    assert not tool_log(lb)[0]["is_error"]
+
+
+async def test_live_voice_does_not_restart_a_run_that_was_stopped_mid_sentence(client, monkeypatch):
+    ws, lb = client
+    await live_on(ws)
+    script(monkeypatch, [{"sleep": 60}])
+    t = Talk(ws, lb, monkeypatch)
+    await t.so_far("open chrome", pause=True)
+    await asyncio.sleep(0.5)
+    await ws.send(type="agent.stop")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    await t.so_far("open chrome and go to youtube", pause=True)
+    await t.end("Open Chrome and go to YouTube and play music.")
+    await asyncio.sleep(0.5)
+    assert not lb.svc.runner.active and not lb.svc.runner.speaking and len(cli_log(lb)) == 1
+
+
+async def test_live_voice_holds_what_cannot_be_undone_until_the_sentence_is_finished(client, monkeypatch):
+    ws, lb = client
+    await live_on(ws, approval_mode="never")
+    script(monkeypatch, [{"tool": "request_approval", "args": {"action": "Delete the folder", "category": "delete"}}, {"tool": "press_keys", "args": {"keys": "enter"}}, {"say": "ok"}])
+    t = Talk(ws, lb, monkeypatch)
+    await t.so_far("delete the old folder", pause=True)
+    await ws.wait(lambda e: e["type"] == "item" and e["item"].get("tool") == "request_approval")
+    await asyncio.sleep(0.6)
+    assert not tool_log(lb)  # still waiting for the end of the sentence
+    await t.end("Delete the old folder but keep the photos.")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    first, second = tool_log(lb)
+    assert first["is_error"] and "Not done" in first["text"] and "but keep the photos." in first["text"]
+    assert not second["is_error"]  # nobody is speaking any more: Enter works again
+
+
+async def test_live_voice_respects_the_wake_word_and_the_switch(client, monkeypatch):
+    ws, lb = client
+    script(monkeypatch, [{"say": "ok"}])
+    t = Talk(ws, lb, monkeypatch, "off")
+    await t.so_far("open notepad", pause=True)
+    assert not lb.svc.runner.active  # switched off: nothing starts before the end
+    await live_on(ws, wake_word_enabled=True)
+    t = Talk(ws, lb, monkeypatch, "w")
+    await t.so_far("open notepad", pause=True, mode="vad")
+    assert not lb.svc.runner.active
+    await t.so_far("hey claude open notepad", pause=True, mode="vad")
+    await ws.wait(lambda e: e["type"] == "state" and e["state"] == "running")
+    await t.end("Hey Claude, open Notepad.", mode="vad")
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    assert [i["text"] for i in items(ws, "user")] == ["open Notepad"] and len(cli_log(lb)) == 1
+
+
+@pytest.mark.parametrize("live", [False, True])
+async def test_a_spoken_message_goes_to_the_ai_shown_in_the_window(client, monkeypatch, live):
+    ws, lb = client
+    if live:
+        await live_on(ws)
+    fake_stt(monkeypatch, lb, text="open notepad")
+    if live:
+        await ws.send(type="voice.partial", id="p", pause=True, mode="ptt", provider="other", audio_b64=wav_b64())
+    await ws.send(type="voice.utterance", id="p", mode="ptt", provider="other", audio_b64=wav_b64())
+    await ws.wait(lambda e: e["type"] == "run.finished")
+    assert not cli_log(lb) and ws.of("chat.opened")[-1]["chat"]["provider"] == "other"

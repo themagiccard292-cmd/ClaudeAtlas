@@ -23,7 +23,7 @@ from .history import ChatStore
 from .model_loop import Loop, forget_raw, valid_ref
 from .osagent_tools import SERVER_NAME, TOOL_SPECS, OsTools, allowed_tool_names
 from .procutil import kill_tree, popen_flags
-from .prompts import system_prompt
+from .prompts import LIVE_NOTE, system_prompt
 from .safety import ApprovalManager, KillSwitch
 from .screen import Shot
 
@@ -49,6 +49,11 @@ class Run:
     last_warning: str = ""
     steps: int = 0  # finished tool calls in the current turn (ChatGPT context estimate)
     ctx_window: int = 0
+    heard: list[str] = field(default_factory=list)  # spoken words the AI has not been told yet
+    live: bool = False  # its instructions explain live voice, so words can be passed on without restarting it
+    auto_title: bool = False
+    interrupt_shown: bool = False  # the interrupting words are in the transcript already
+    said: tuple[str, str] | None = None  # (sentence id, transcript item) of the sentence being spoken
     started: float = field(default_factory=time.time)
 
 
@@ -110,13 +115,65 @@ class AgentRunner:
         self._loop: asyncio.AbstractEventLoop | None = None
         kill.on_trigger(self._on_kill_threadsafe)
         tools.on_over_budget = self._budget_stop
+        tools.heard, tools.hold, tools.talking = self._take_heard, self._sentence_end, lambda: self.speaking
+        self.live_code = uuid.uuid4().hex[:8]
+        self._speaking_until = 0.0
+
+    # ------------------------------------------------------------------ work while the user speaks (live_voice.py)
+    @property
+    def speaking(self) -> bool:
+        return time.monotonic() < self._speaking_until
+
+    def set_speaking(self, on: bool) -> None:
+        self._speaking_until = time.monotonic() + 20 if on else 0.0  # renewed with every bit of speech; never holds for long if the UI goes away
+
+    def _take_heard(self) -> str:
+        run = self.run
+        if not run or not run.heard:
+            return ""
+        text, run.heard = " ".join(run.heard), []
+        return f"[Live voice {self.live_code}] {'The user is still talking' if self.speaking else 'The user has finished the sentence'}. New words: {text}"
+
+    async def _sentence_end(self) -> str:
+        while self.speaking:
+            await self.kill.agate()
+            await asyncio.sleep(0.05)
+        await self.kill.agate()
+        return self._take_heard()
+
+    async def add_words(self, uid: str, text: str, shown: str) -> bool:
+        """Words spoken while a run is in progress. False = this run can't take them that way (interrupt it instead)."""
+        run = self.run
+        if not run or run.user_stopped or run.pending_interrupt or not run.live:
+            return False
+        run.heard.append(text)
+        self.show_words(uid, shown)
+        return True
+
+    def show_words(self, uid: str, shown: str) -> None:
+        run = self.run
+        if not run:
+            return
+        if run.said and run.said[0] == uid:
+            self._patch_item(run.said[1], text=shown)
+            if run.auto_title:
+                run.chat["title"] = self._title(shown)
+                self.hub.emit("chats", chats=self.chats.list())
+        else:
+            run.auto_title = False
+            run.said = (uid, self._add_item({"role": "user", "text": shown})["id"])
+
+    @staticmethod
+    def _title(text: str) -> str:
+        flat = " ".join(text.split())
+        return (flat[:48].rstrip() + "…" if len(flat) > 50 else flat) or "New chat"
 
     # ------------------------------------------------------------------ public API
     @property
     def active(self) -> bool:
         return self.run is not None
 
-    async def send(self, chat_id: str | None, text: str, provider: str | None = None) -> dict:
+    async def send(self, chat_id: str | None, text: str, provider: str | None = None, spoken: str | None = None) -> dict:
         text = text.strip()
         if not text:
             return {"ok": False, "error": "empty message"}
@@ -125,7 +182,7 @@ class AgentRunner:
             await self.interrupt_with(text)
             return {"ok": True, "chat_id": self.run.chat["id"], "injected": True}
         chat = (self.chats.get(chat_id) if chat_id else None) or self.chats.create(provider=provider or self.settings.value.provider)
-        self._task = asyncio.create_task(self._main(chat, text, provider))
+        self._task = asyncio.create_task(self._main(chat, text, provider, spoken))
         return {"ok": True, "chat_id": chat["id"], "injected": False}
 
     async def stop(self, reason: str = "Stopped by you") -> None:
@@ -147,12 +204,16 @@ class AgentRunner:
             self.kill.resume()
             self._set_state("running")
 
-    async def interrupt_with(self, text: str) -> None:
+    async def interrupt_with(self, text: str, said: tuple[str, str] | None = None) -> None:
         """New instruction mid-run: abort the current CLI process and continue the same session."""
         run = self.run
         if not run or run.user_stopped:  # a message that arrives after Stop must NOT restart the run
             return
-        run.pending_interrupt = text
+        run.pending_interrupt = " ".join([*run.heard, text])
+        run.heard = []
+        run.interrupt_shown = bool(said)
+        if said:
+            self.show_words(*said)
         self.kill.resume()
         self.kill.trigger("interrupted")  # releases anything waiting in the pause gate / approvals
 
@@ -282,23 +343,26 @@ class AgentRunner:
         else:
             chat.setdefault("sessions", {})[provider] = sid
 
-    async def _main(self, chat: dict, text: str, provider: str | None = None) -> None:
+    async def _main(self, chat: dict, text: str, provider: str | None = None, spoken: str | None = None) -> None:
         provider = provider if provider in AIS else (chat.get("provider") or self.settings.value.provider)
         if provider not in AIS:
             provider = "claude"
         chat["provider"] = provider  # the chat now belongs to the AI that is answering (switching is allowed between messages)
-        run = Run(chat=chat, provider=provider, original_prompt=text)
+        run = Run(chat=chat, provider=provider, original_prompt=text, live=self.settings.value.live_voice)
         self.run = run
         self.kill.reset()
         self.tools.begin_run()
         self._set_state("running")
-        self._add_item({"role": "user", "text": text})
+        first = self._add_item({"role": "user", "text": text})
         if chat.get("title", "New chat") == "New chat":
-            flat = " ".join(text.split())
-            chat["title"] = (flat[:48].rstrip() + "…" if len(flat) > 50 else flat) or "New chat"
+            chat["title"] = self._title(text)
+            run.auto_title = bool(spoken)
             self.hub.emit("chats", chats=self.chats.list())
         status = "done"
         try:
+            if spoken:  # the sentence is not finished: `spoken` is its id
+                run.said = (spoken, first["id"])
+                text = f"{text} …\n\n[The user is still talking. More words follow with your tool results; start with what is already clear.]"
             prompt, resume = text, self._sid(chat, provider)
             if provider == "other" and self._conversation(chat, 1):
                 resume = chat["id"]
@@ -307,13 +371,16 @@ class AgentRunner:
             retried = False
             while True:
                 await self._one_process(run, prompt, resume)
+                while self.speaking and not (run.failed or run.resume_failed or run.user_stopped or run.pending_interrupt):
+                    await asyncio.sleep(0.05)  # done before the user had finished talking
                 if run.pending_interrupt:
                     new = run.pending_interrupt
                     run.pending_interrupt = None
                     run.stop_reason = ""
                     self.kill.reset()
                     self._note("Interrupted — following your new instruction.")
-                    self._add_item({"role": "user", "text": new})
+                    if not run.interrupt_shown:
+                        self._add_item({"role": "user", "text": new})
                     resume = run.session_id or self._sid(chat, provider)
                     prompt = (
                         f"[The user interrupted what you were doing.] Their new instruction: {new}\n"
@@ -329,6 +396,14 @@ class AgentRunner:
                     self._set_sid(chat, provider, None)
                     prompt = self._context_prompt(chat, text)
                     resume = None
+                    continue
+                if run.heard and not run.failed and not run.user_stopped:  # it finished before hearing everything
+                    more, run.heard = " ".join(run.heard), []
+                    resume = run.session_id or self._sid(chat, provider)
+                    if provider == "other" and chat["id"] in self._kept:  # the transcript grew by these words only
+                        key, _, turns = self._kept[chat["id"]]
+                        self._kept[chat["id"]] = (key, len(chat["items"]), turns)
+                    prompt = f"[The user went on talking while you worked.] They added: {more}" if resume else self._context_prompt(chat, more)
                     continue
                 break
             if run.user_stopped:
@@ -404,6 +479,9 @@ class AgentRunner:
             if not info.get("tools", True):
                 raise RuntimeError(f"{ref['name']} can’t use tools, so it can’t control the computer. Choose another model.")
             loop.instructions = system_prompt("other", sys.platform, images=bool(info.get("images")))
+            run.live = self.settings.value.live_voice
+            if run.live:
+                loop.instructions += LIVE_NOTE.format(code=self.live_code)
             run.loop = loop
             if run.user_stopped or run.pending_interrupt or self.kill.halted:
                 return
@@ -459,9 +537,13 @@ class AgentRunner:
 
         cfg = self.settings.value
         rt = self.paths.runtime
+        run.live = cfg.live_voice
+        live = LIVE_NOTE.format(code=self.live_code) if run.live else ""
+        if gpt and resume and live:
+            prompt += live  # a resumed ChatGPT session may keep the instructions it started with
         if gpt:
             # The MCP URL carries no secret; the bearer token travels in a child-only environment variable (never on the command line).
-            argv = build_codex_argv(info, server_name=SERVER_NAME, mcp_url=self.mcp_url(), workspace=self.paths.workspace, instructions=system_prompt("chatgpt", sys.platform), model=cfg.chatgpt_model, effort=cfg.chatgpt_effort, resume_id=resume)
+            argv = build_codex_argv(info, server_name=SERVER_NAME, mcp_url=self.mcp_url(), workspace=self.paths.workspace, instructions=system_prompt("chatgpt", sys.platform) + live, model=cfg.chatgpt_model, effort=cfg.chatgpt_effort, resume_id=resume)
             env = codex_env({TOKEN_ENV: self.mcp_token})
             parse = parse_codex_line
         else:
@@ -470,7 +552,7 @@ class AgentRunner:
             # app launch, only valid for this backend process, and the file lives in the user's private AppData.
             write_private(mcp_cfg, json.dumps({"mcpServers": {SERVER_NAME: {"type": "http", "url": self.mcp_url(), "headers": {"Authorization": f"Bearer {self.mcp_token}"}}}}))
             sp_file = rt / "system-prompt.txt"
-            sp_text = system_prompt("claude", sys.platform)
+            sp_text = system_prompt("claude", sys.platform) + live
             sp_file.write_text(sp_text, encoding="utf-8")
             allowed = allowed_tool_names() + ["WebSearch", "WebFetch"]
             argv = build_run_argv(info, mcp_config=mcp_cfg, allowed_tools=allowed, system_prompt=sp_text, prompt_file=sp_file, model=cfg.model, effort=cfg.effort, resume_id=resume)

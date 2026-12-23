@@ -287,3 +287,23 @@ async def test_chosen_model_is_passed_and_unavailable_models_are_explained(clien
     assert fin
     notes = " ".join(i["text"] for i in items(ws, "system"))
     assert "gpt-6-astra" in notes and "model menu" in notes and "Default" in notes
+
+
+async def test_chatgpt_hears_words_spoken_while_it_works(client, monkeypatch):  # noqa: F811
+    from test_e2e import Talk, live_on
+
+    ws, lb = client
+    await live_on(ws)
+    log = lb.tmp / "live-tools.jsonl"
+    monkeypatch.setenv("FAKE_CODEX_TOOLLOG", str(log))
+    for n, uid in enumerate(("one", "two")):
+        gscript(monkeypatch, [{"sleep": 0.8}, {"tool": "screenshot"}, {"say": "ok"}])
+        t = Talk(ws, lb, monkeypatch, uid)
+        t.extra = {"provider": "chatgpt", "chat_id": ws.of("chat.opened")[-1]["chat"]["id"] if n else None}
+        start = len(ws.events)
+        await t.so_far("open notepad", pause=True)
+        await t.end("Open Notepad and type hello.")
+        assert (await ws.wait(lambda e: e["type"] == "run.finished", start=start))["status"] == "done"
+        text = json.loads(log.read_text().splitlines()[-1])["text"]
+        assert text.startswith(f"[Live voice {lb.svc.runner.live_code}]") and "and type hello." in text
+    assert codex_log(lb)[-1]["resume"] and lb.svc.runner.live_code in codex_log(lb)[-1]["prompt"]  # also explained to a resumed session

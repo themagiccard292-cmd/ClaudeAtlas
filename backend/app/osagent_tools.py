@@ -8,10 +8,11 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import sys
 import webbrowser
 from dataclasses import dataclass
-from typing import Callable, Protocol
+from typing import Awaitable, Callable, Protocol
 from urllib.parse import urlparse
 
 from .config import Settings
@@ -107,6 +108,9 @@ class OsTools:
         open_url_fn: Callable[[str], None] | None = None,
         privacy: PrivacyGuard | None = None,
     ) -> None:
+        self.heard: Callable[[], str] | None = None  # words the user spoke meanwhile, told to the AI with the next result
+        self.hold: Callable[[], Awaitable[str]] | None = None  # waits for the end of the sentence; returns what was added
+        self.talking: Callable[[], bool] = lambda: False  # the user is in the middle of a sentence
         self.privacy = privacy
         if privacy is not None:
             from .privacy import classify_window
@@ -123,6 +127,13 @@ class OsTools:
         self._lock = asyncio.Lock()  # one OS action at a time, even if Claude issues parallel calls
 
     # ---- run lifecycle -------------------------------------------------------------
+    async def _hold(self) -> None:
+        """Work-while-I-speak: something that can't be undone waits until the user has finished the sentence."""
+        if self.hold:
+            more = await self.hold()
+            if more:
+                raise ToolError(f"Not done: the user was still talking and added more. {more} If the action is still right, do it again.")
+
     def begin_run(self) -> None:
         self.active, self.count, self.over_budget_calls = True, 0, 0
 
@@ -173,6 +184,10 @@ class OsTools:
                 self.sink.finish(action_id, not out.is_error, out.text, out.shot, out.coord, out.detail)
         except Exception:  # noqa: BLE001
             log.exception("sink.finish failed")
+        if self.heard and not self.kill.halted:  # after sink.finish: the transcript already shows these words as the user's own message
+            more = self.heard()
+            if more:
+                out.text = f"{more}\n\n{out.text}"
         return out
 
     # ---- helpers -------------------------------------------------------------------
@@ -252,6 +267,8 @@ class OsTools:
         return ToolOutput(text, coord=coord)
 
     async def _approve(self, risk: Risk, kind: str, summary: str, details: str, ask_in_all_mode: bool = True) -> None:
+        if risk.needs_approval:
+            await self._hold()
         mode = self.approvals.mode
         login = risk.category == "login"  # sign-ins ALWAYS need the user, even in "never ask" mode
         if (mode == "never" and not login) or (not risk.needs_approval and not (mode == "all" and ask_in_all_mode)):
@@ -300,6 +317,15 @@ class OsTools:
         """Approval for clicks: looks at the control under the pointer (UIA) for send/buy/delete... and sign-in buttons.
         Sign-ins are checked even in "never ask" mode (they can never be skipped)."""
         guard_on = bool(self.privacy and self.privacy.enabled)
+        if self.talking():  # a click may only go ahead mid-sentence if it is known to press something harmless
+            known = None
+            if self.uia.available:
+                try:
+                    known = await self.uia.run(self.uia.label_at, px, py, timeout=1.5)
+                except Exception:  # noqa: BLE001
+                    pass
+            if not known or classify_ui_label(known).needs_approval:
+                await self._hold()
         if self.approvals.mode == "never" and not guard_on:
             return
         label = None
@@ -360,6 +386,8 @@ class OsTools:
             raise ToolError("'text' must be a non-empty string")
         if len(text) > 20_000:
             raise ToolError("text too long (max 20,000 characters); split it up or write it with PowerShell")
+        if "\n" in text:
+            await self._hold()  # a new line can send a message
         await self._command_guard(text)
         await self._login_guard("typing text")
         await self._approve(Risk(), "gui", f'Type "{_clip(text, 60)}"', text[:500], ask_in_all_mode=True)
@@ -372,6 +400,8 @@ class OsTools:
             raise ToolError("'keys' must be a string like 'ctrl+s'")
         if keys.strip().lower() in ("enter", "return"):
             await self._login_guard("pressing Enter")
+        if re.search(r"enter|return|del", keys, re.I):
+            await self._hold()
         await asyncio.to_thread(self.ctl.press, keys, int(a.get("repeat", 1) or 1))
         return f"Pressed {keys}.", None
 
@@ -557,6 +587,7 @@ class OsTools:
             raise ToolError("'action' is required")
         category = a.get("category", "other")
         login = category == "login"
+        await self._hold()
         if self.approvals.mode == "never" and not login:
             return ToolOutput("APPROVED (the user has disabled approval prompts).")
         decision = await self.approvals.request(category, action, str(a.get("details", "")), risk="high" if category in ("purchase", "admin", "system", "login") else "medium", force=login)

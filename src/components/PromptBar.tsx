@@ -63,7 +63,8 @@ export function PromptBar() {
     client.send({ type: 'settings.set', patch: { approval_mode: approvalsOn ? 'never' : 'smart' } })
   }
 
-  const label = v.mode === 'transcribing' ? (v.modelState === 'loading' ? 'Preparing speech recognition (first time only)…' : 'Transcribing…') : v.mode === 'speaking' ? `${name} is speaking — talk to interrupt` : v.mode === 'listening' ? (settings.hands_free ? (settings.wake_word_enabled ? `Listening — say “${settings.wake_word}”` : 'Listening…') : 'Listening — release to send') : ''
+  const heard = v.heard.length > 70 ? `…${v.heard.slice(-70)}` : v.heard
+  const label = v.mode === 'listening' && heard ? `“${heard}”` : v.mode === 'transcribing' ? (v.modelState === 'loading' ? 'Preparing speech recognition (first time only)…' : 'Transcribing…') : v.mode === 'speaking' ? `${name} is speaking — talk to interrupt` : v.mode === 'listening' ? (settings.hands_free ? (settings.wake_word_enabled ? `Listening — say “${settings.wake_word}”` : 'Listening…') : settings.live_voice ? 'Listening — I start while you speak' : 'Listening — release to send') : ''
 
   return (
     <div className="mx-auto w-full max-w-(--chat-w) px-6 pb-5">
@@ -79,7 +80,7 @@ export function PromptBar() {
             {listening && (
               <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-[44px] items-center gap-3 rounded-xl bg-card px-3">
                 <Visualizer level={v.level} active={v.mode !== 'transcribing'} bars={36} height={30} className="flex-1" />
-                <span className="shrink-0 text-[12.5px] text-muted">{label}</span>
+                <span className="max-w-[75%] shrink-0 truncate text-[12.5px] text-muted" aria-live="polite">{label}</span>
               </div>
             )}
             <textarea

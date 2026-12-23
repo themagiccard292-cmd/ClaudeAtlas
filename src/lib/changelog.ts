@@ -7,6 +7,16 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '5.1.0',
+    title: 'Work while I speak',
+    items: [
+      'New voice option: the AI starts while you are still talking and follows along as you go on. Turn on “Work while I speak” in Settings → Voice.',
+      'Say “stop” to end the task, or “no, …” to change it. Anything that can’t be undone waits until you finish the sentence.',
+      'What the app hears is shown while you speak. Speech is still turned into text on your own computer.',
+      'Fixed: a spoken message could go to a different AI than the one selected.',
+    ],
+  },
+  {
     version: '5.0.0',
     title: 'DZA OS Agent is now DZA Vector',
     items: [

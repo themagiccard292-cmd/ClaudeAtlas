@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tts_voice: 'en-US-AriaNeural',
   tts_rate: '+0%',
   hands_free: false,
+  live_voice: false,
   wake_word_enabled: false,
   wake_word: 'hey claude',
 }
@@ -90,7 +91,7 @@ interface State {
   agentState: AgentState
   runningChatId: string | null
   approvals: Approval[]
-  voice: { mode: VoiceMode; level: number; micError: string; lastTranscript: string; modelState: 'idle' | 'loading' | 'ready' | 'error'; modelMessage: string }
+  voice: { mode: VoiceMode; level: number; micError: string; lastTranscript: string; heard: string; modelState: 'idle' | 'loading' | 'ready' | 'error'; modelMessage: string }
   hud: { status: string; steps: number }
   toasts: Toast[]
   ui: { sidebarOpen: boolean; settingsOpen: boolean; settingsTab: string; workflowDraft: { name: string; prompt: string; id?: string } | null; livePanel: boolean; whatsNew: boolean; view: View; agentId: string | null; agentDraft: Partial<AgentInfo> | null; computersOpen: boolean; accountOpen: boolean; customize: boolean; palette: boolean; scheduleFor: string | null; legal: 'privacy' | 'terms' | null; composeProvider: Provider | null }
@@ -189,7 +190,7 @@ export const useStore = create<State>((set, get) => ({
   agentState: 'idle',
   runningChatId: null,
   approvals: [],
-  voice: { mode: 'idle', level: 0, micError: '', lastTranscript: '', modelState: 'idle', modelMessage: '' },
+  voice: { mode: 'idle', level: 0, micError: '', lastTranscript: '', heard: '', modelState: 'idle', modelMessage: '' },
   hud: { status: '', steps: 0 },
   toasts: [],
   ui: { sidebarOpen: true, settingsOpen: false, settingsTab: 'general', workflowDraft: null, livePanel: false, whatsNew: false, view: lastView(), agentId: null, agentDraft: null, computersOpen: false, accountOpen: false, customize: false, palette: false, scheduleFor: null, legal: null, composeProvider: null },
@@ -367,8 +368,11 @@ export const useStore = create<State>((set, get) => ({
       case 'voice.error':
         s.toast(e.message as string, 'error')
         break
+      case 'voice.heard': // work while I speak: the sentence so far
+        set({ voice: { ...s.voice, heard: (e.text as string) || '' } })
+        break
       case 'voice.transcript':
-        set({ voice: { ...s.voice, lastTranscript: (e.text as string) || '' } })
+        set({ voice: { ...s.voice, heard: '', lastTranscript: (e.text as string) || '' } })
         if (e.ignored && e.reason) s.toast(`Ignored: “${e.text as string}” (${e.reason as string})`, 'info')
         else if (e.ignored) s.toast('I didn’t catch that — try again a bit closer to the mic.', 'info')
         break

@@ -1,5 +1,6 @@
 import { useStore } from '../store'
 import { IS_LINUX } from './platform'
+import { providerOf } from './providers'
 import type { BackendClient, BackendEvent } from './backend'
 
 const TARGET_RATE = 16000 // what Whisper wants; we record at the device's native rate and resample ourselves
@@ -7,6 +8,9 @@ const FRAME = 4096 // ScriptProcessor buffer (~85 ms at 48 kHz)
 const MIC_WARM_MS = 60_000
 const HOLD_MS = 350 // pressed longer than this = hold-to-talk; shorter = a tap that starts auto-stopping listening
 const NO_SPEECH_GIVE_UP_MS = 9000
+// “Work while I speak”: how often the sentence so far is sent, and the breath that counts as the end of a phrase
+const PARTIAL_MS = 800
+const BREATH_MS = 350
 
 export function encodeWav(samples: Float32Array, sampleRate = TARGET_RATE): Uint8Array {
   const buf = new ArrayBuffer(44 + samples.length * 2)
@@ -90,6 +94,11 @@ class VoiceEngine {
   private lastLevelPush = 0
   private starting: Promise<boolean> | null = null
   private prepared = false
+  // work while I speak: the sentence being spoken
+  private sayId = ''
+  private sentFrames = 0
+  private breathSent = false
+  private waitingSince = 0 // a part of the sentence is being transcribed (0 = no)
   // playback
   private playCtx: AudioContext | null = null
   private outAnalyser: AnalyserNode | null = null
@@ -227,7 +236,41 @@ class VoiceEngine {
     else void this.pttDown().then(() => this.pttUp())
   }
 
+  private live = () => this.store().settings.live_voice
+
+  private newSentence(): void {
+    this.sayId = crypto.randomUUID()
+    this.sentFrames = 0
+    this.breathSent = false
+    this.waitingSince = 0
+    this.store().setVoice({ heard: '' })
+  }
+
+  /** Work while I speak: send the sentence so far, so the task can start before it is finished. */
+  private sendPartial(): void {
+    if (!this.live() || this.speechFrames < this.frames_(300)) return
+    if (this.quiet === 0) this.breathSent = false
+    if (this.waitingSince && performance.now() - this.waitingSince < 8000) return // one at a time: a slow computer simply gets fewer
+    const pause = this.quiet >= this.frames_(BREATH_MS)
+    if (pause ? this.breathSent : this.frames.length - this.sentFrames < this.frames_(PARTIAL_MS)) return
+    this.breathSent = pause
+    this.sentFrames = this.frames.length
+    this.waitingSince = performance.now()
+    this.client?.send({ type: 'voice.partial', id: this.sayId, pause, mode: this.recording === 'vad' ? 'vad' : 'ptt', audio_b64: this.toWav(this.frames), chat_id: this.store().activeChatId, provider: providerOf(this.store()) })
+  }
+
+  private toWav(frames: Float32Array[]): string {
+    const pcm = new Float32Array(frames.reduce((n, f) => n + f.length, 0))
+    let o = 0
+    for (const f of frames) {
+      pcm.set(f, o)
+      o += f.length
+    }
+    return toBase64(encodeWav(resample(pcm, this.rate)))
+  }
+
   private begin(kind: Kind): void {
+    this.newSentence()
     this.frames = []
     this.speechFrames = 0
     this.quiet = 0
@@ -256,6 +299,7 @@ class VoiceEngine {
         this.quiet = 0
       } else this.quiet++
       if (this.frames.length > this.frames_(30_000)) return this.finishUtterance('ptt')
+      this.sendPartial()
       if (this.recording === 'tap') {
         const heard = this.speechFrames >= this.frames_(300)
         if (heard && this.quiet >= this.frames_(1100)) return this.finishUtterance('ptt')
@@ -272,6 +316,7 @@ class VoiceEngine {
       this.frames.push(frame)
       if (level > gate) this.speechFrames++
       this.quiet = level < gate * 0.6 ? this.quiet + 1 : 0
+      this.sendPartial()
       if (this.quiet >= this.frames_(1000) || this.frames.length > this.frames_(30_000)) {
         if (this.speechFrames < this.frames_(300)) this.cancelUtterance(true)
         else this.finishUtterance('vad')
@@ -284,6 +329,7 @@ class VoiceEngine {
       this.loud++
       if (this.loud >= 2) {
         this.recording = 'vad'
+        this.newSentence()
         this.frames = [...this.preRoll]
         this.speechFrames = this.loud
         this.quiet = 0
@@ -321,15 +367,8 @@ class VoiceEngine {
       this.store().toast('That was too short — click the mic and try again.', 'info')
       return
     }
-    const pcm = new Float32Array(total)
-    let o = 0
-    for (const f of frames) {
-      pcm.set(f, o)
-      o += f.length
-    }
-    const wav = encodeWav(resample(pcm, this.rate))
     this.store().setVoice({ mode: 'transcribing' })
-    this.client?.send({ type: 'voice.utterance', mode, audio_b64: toBase64(wav), chat_id: this.store().activeChatId })
+    this.client?.send({ type: 'voice.utterance', mode, id: this.sayId, audio_b64: this.toWav(frames), chat_id: this.store().activeChatId, provider: providerOf(this.store()) })
   }
 
   // ---------------------------------------------------------------- UI plumbing
@@ -356,7 +395,9 @@ class VoiceEngine {
       this.decodeChain = this.decodeChain.then(() => this.enqueue(e.audio_b64 as string, gen))
     } else if (e.type === 'tts.stop') this.stopLocal() // server told us to stop: do NOT echo tts.cancel back (would loop)
     else if (e.type === 'voice.status' && e.state === 'idle' && this.store().voice.mode === 'transcribing') this.syncMode()
-    else if (e.type === 'hotkey') {
+    else if (e.type === 'voice.partial_done') {
+      if (e.id === this.sayId) this.waitingSince = 0
+    } else if (e.type === 'hotkey') {
       if (e.name === 'ptt_down') void this.pttDown()
       else if (e.name === 'ptt_up') this.pttUp()
     }
