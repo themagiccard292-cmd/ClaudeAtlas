@@ -52,7 +52,7 @@ class Run:
     heard: list[str] = field(default_factory=list)  # spoken words the AI has not been told yet
     live: bool = False  # its instructions explain live voice, so words can be passed on without restarting it
     auto_title: bool = False
-    interrupt_shown: bool = False  # the interrupting words are in the transcript already
+    interrupt_item: str = ""  # what the transcript still has to show of the interruption (spoken words are there already)
     said: tuple[str, str] | None = None  # (sentence id, transcript item) of the sentence being spoken
     started: float = field(default_factory=time.time)
 
@@ -211,7 +211,7 @@ class AgentRunner:
             return
         run.pending_interrupt = " ".join([*run.heard, text])
         run.heard = []
-        run.interrupt_shown = bool(said)
+        run.interrupt_item = "" if said else text
         if said:
             self.show_words(*said)
         self.kill.resume()
@@ -379,8 +379,8 @@ class AgentRunner:
                     run.stop_reason = ""
                     self.kill.reset()
                     self._note("Interrupted — following your new instruction.")
-                    if not run.interrupt_shown:
-                        self._add_item({"role": "user", "text": new})
+                    if run.interrupt_item:
+                        self._add_item({"role": "user", "text": run.interrupt_item})
                     resume = run.session_id or self._sid(chat, provider)
                     prompt = (
                         f"[The user interrupted what you were doing.] Their new instruction: {new}\n"
