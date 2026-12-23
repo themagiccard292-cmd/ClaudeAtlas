@@ -4,8 +4,8 @@ The package is built and tested by the GitHub Actions workflow **Microsoft Store
 
 ## Once: the account and the name
 
-1. Create a free individual developer account at <https://developer.microsoft.com/en-us/store/register>. It needs a personal Microsoft account and an identity check, so only the owner can do it.
-2. In Partner Center choose **New product → MSIX or PWA app** and reserve the name **DZA Vector**.
+1. Create a free individual developer account, starting at <https://storedeveloper.microsoft.com> (other pages show the old sign-up). It needs a personal Microsoft account, a government-issued ID and a selfie, so only the owner can do it.
+2. In Partner Center choose **New product → MSIX or PWA app** and reserve the name **DZA Vector**. The name is held for three months.
 3. Open **Product management → Product identity**. Copy the three values into the repository: **Settings → Secrets and variables → Actions → Variables**:
 
    | Variable | Value in Partner Center |
@@ -19,7 +19,7 @@ The package is built and tested by the GitHub Actions workflow **Microsoft Store
 ## Every version
 
 1. Run the workflow and download `DZA-Vector-Store.appx` from the finished run.
-2. In Partner Center start a submission, upload the file under **Packages**, and fill in the pages below.
+2. In Partner Center start a submission, upload the file under **Packages**, and fill in the pages below. Also needed: price and markets, category, the age rating questions, and at least one screenshot (four or more recommended). Certification can take up to three business days.
 3. The version must be higher than the last one in the Store.
 
 ## Text for the listing
