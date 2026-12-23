@@ -3,7 +3,7 @@
 # DZA Vector
 
 <p align="center">
-  <b>All your AI in one app: chat with any model, run models on your own computer, and let AI use your Windows or Linux PC.BEGINNER'S GUIDE https://abiding-hide-a53.notion.site/DZA-Vector-5-1-2-Beginner-s-Guide-43f458e0f461816f9ff3d1226295ee1e </b><br/>
+  <b>All your AI in one app: chat with any model, run models on your own computer, and let AI use your Windows or Linux PC.    BEGINNER'S GUIDE https://abiding-hide-a53.notion.site/DZA-Vector-5-1-2-Beginner-s-Guide-43f458e0f461816f9ff3d1226295ee1e </b><br/>
   <i>By DZA devs</i>
 </p>
 
