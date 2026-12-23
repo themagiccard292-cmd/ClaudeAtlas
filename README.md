@@ -10,20 +10,20 @@
 ## ⬇️ Download
 
 <p align="center">
-  <a href="https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/themagiccard292-cmd/ClaudeAtlas?label=latest%20version&style=for-the-badge&color=191A1B&cacheSeconds=300"/></a>
+  <a href="https://github.com/themagiccard292-cmd/DZA-Vector/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/themagiccard292-cmd/DZA-Vector?label=latest%20version&style=for-the-badge&color=191A1B&cacheSeconds=300"/></a>
 </p>
 
-### 🪟 [**Download the Installer — DZA-OS-Agent-Setup.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Setup.exe)
+### 🪟 [**Download the Installer — DZA-OS-Agent-Setup.exe**](https://github.com/themagiccard292-cmd/DZA-Vector/releases/latest/download/DZA-OS-Agent-Setup.exe)
 Recommended. Installs normally, adds a shortcut, and **updates itself automatically** — you never download again.
 
-### 💼 [**Download Portable — DZA-OS-Agent-Portable.exe**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Portable.exe)
+### 💼 [**Download Portable — DZA-OS-Agent-Portable.exe**](https://github.com/themagiccard292-cmd/DZA-Vector/releases/latest/download/DZA-OS-Agent-Portable.exe)
 No install: double-click and run (USB stick, locked-down PC). Does **not** auto-update.
 
-### 🐧 [**Download for Linux — DZA-OS-Agent-Linux.AppImage**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Linux.AppImage)
+### 🐧 [**Download for Linux — DZA-OS-Agent-Linux.AppImage**](https://github.com/themagiccard292-cmd/DZA-Vector/releases/latest/download/DZA-OS-Agent-Linux.AppImage)
 Runs on most 64-bit distributions and **updates itself**: `chmod +x DZA-OS-Agent-Linux.AppImage && ./DZA-OS-Agent-Linux.AppImage`.
-Debian / Ubuntu: [**DZA-OS-Agent-Linux.deb**](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download/DZA-OS-Agent-Linux.deb) (`sudo apt install ./DZA-OS-Agent-Linux.deb`, no self-update).
+Debian / Ubuntu: [**DZA-OS-Agent-Linux.deb**](https://github.com/themagiccard292-cmd/DZA-Vector/releases/latest/download/DZA-OS-Agent-Linux.deb) (`sudo apt install ./DZA-OS-Agent-Linux.deb`, no self-update).
 
-➡️ **[All versions and what changed → Releases page](https://github.com/themagiccard292-cmd/ClaudeAtlas/releases)**
+➡️ **[All versions and what changed → Releases page](https://github.com/themagiccard292-cmd/DZA-Vector/releases)**
 
 **Already have DZA OS Agent?** It is the same app: the installed version updates itself to DZA Vector and keeps your chats, agents and settings.
 **First launch:** the app helps you install Claude Code and/or Codex (ChatGPT) if needed, then you sign in with your own account in your browser. Connect one AI or both, or choose *Continue without signing in* and use API keys or local models instead.
@@ -250,7 +250,7 @@ so the app never scripts chatgpt.com either:
 ## Folder structure
 
 ```
-ClaudeAtlas/
+DZA-Vector/
 ├─ build.bat                    one-click build → release\DZA-OS-Agent-Setup.exe + …-Portable.exe
 ├─ package.json                 scripts + electron-builder config (NSIS + portable, extraResources)
 ├─ electron/                    main process (TypeScript)

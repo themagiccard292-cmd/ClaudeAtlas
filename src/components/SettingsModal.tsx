@@ -81,7 +81,7 @@ function UpdateControl() {
         </Button>
       )}
       <span className={cx('text-[12.5px]', u.state === 'error' ? 'text-danger' : u.state === 'none' ? 'text-ok' : 'text-muted')} role="status">{msg}</span>
-      {(u.state === 'error' || u.state === 'unsupported') && <Button onClick={() => void window.api?.openExternal('https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest')}>Open the download page</Button>}
+      {(u.state === 'error' || u.state === 'unsupported') && <Button onClick={() => void window.api?.openExternal('https://github.com/themagiccard292-cmd/DZA-Vector/releases/latest')}>Open the download page</Button>}
     </div>
   )
 }

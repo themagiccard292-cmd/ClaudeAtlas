@@ -16,7 +16,7 @@ const win = process.platform === 'win32'
 const args = process.argv.slice(2)
 const exec = promisify(execFile)
 const previousVersion = '4.0.0'
-const releaseRoot = 'https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/download/v4.0.0/'
+const releaseRoot = 'https://github.com/themagiccard292-cmd/DZA-Vector/releases/download/v4.0.0/'
 const asset = win ? 'DZA-OS-Agent-Setup.exe' : 'DZA-OS-Agent-Linux.AppImage'
 const manifest = win ? 'latest.yml' : 'latest-linux.yml'
 const candidate = resolve('release', asset)
@@ -305,11 +305,11 @@ async function main() {
     const live = win ? join(installRoot, 'resources', 'app-update.yml') : null
     if (live) {
       const shipped = await readFile(live, 'utf8')
-      assert.match(shipped, /repo: ClaudeAtlas/)
+      assert.match(shipped, /repo: DZA-Vector/)
       running.socket.close()
       running.app.kill()
       await stopRelaunched(oldExe)
-      await writeFile(live, shipped.replace('repo: ClaudeAtlas', 'repo: ClaudeAtlas-no-such-repository'))
+      await writeFile(live, shipped.replace('repo: DZA-Vector', 'repo: DZA-Vector-no-such-repository'))
       running = await debug(oldExe, env)
     }
     const answer = await running.evaluate(`new Promise(resolve => {

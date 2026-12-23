@@ -305,7 +305,7 @@ function applyTitleBarTheme(): void {
   }
 }
 
-const DIRECT_FEED = 'https://github.com/themagiccard292-cmd/ClaudeAtlas/releases/latest/download'
+const DIRECT_FEED = 'https://github.com/themagiccard292-cmd/DZA-Vector/releases/latest/download'
 
 /** Auto-update from GitHub Releases (installed build only; the portable exe cannot self-update). */
 function setupUpdater(): void {

@@ -56,7 +56,7 @@ Installed copies check for updates and may install them automatically. You may t
 
 ## 8. Ownership and open source
 
-The app's source code is published in its GitHub repository (<https://github.com/themagiccard292-cmd/ClaudeAtlas>); any licence that applies to the code is stated there. Your chats, files and content remain yours.
+The app's source code is published in its GitHub repository (<https://github.com/themagiccard292-cmd/DZA-Vector>); any licence that applies to the code is stated there. Your chats, files and content remain yours.
 
 ## 9. No warranty
 
@@ -80,4 +80,4 @@ These terms are governed by the law that applies where you live, without affecti
 
 ## 14. Contact
 
-Questions: open an issue at <https://github.com/themagiccard292-cmd/ClaudeAtlas/issues>.
+Questions: open an issue at <https://github.com/themagiccard292-cmd/DZA-Vector/issues>.

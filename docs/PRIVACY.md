@@ -101,4 +101,4 @@ If this policy changes, the new version ships with an app update and its date ch
 
 ## 11. Contact
 
-Questions or concerns: open an issue at <https://github.com/themagiccard292-cmd/ClaudeAtlas/issues>.
+Questions or concerns: open an issue at <https://github.com/themagiccard292-cmd/DZA-Vector/issues>.
