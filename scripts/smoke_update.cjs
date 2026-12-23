@@ -212,7 +212,8 @@ async function safetyCopy(dataRoot, version) {
 async function stopRelaunched(exe) {
   if (win) return stopWindows(exe)
   await exec('pkill', ['-x', executables]).catch(() => undefined)
-  await delay(3000)
+  // Both copies unpack to the same temporary folder, and the closing one deletes it at the very end: wait until it is really gone.
+  await until('the relaunched app to close', () => exec('pgrep', ['-x', `${executables}|${asset.slice(0, 15)}`]).then(() => false, (e) => e.code === 1), 60_000)
 }
 
 async function main() {
@@ -295,6 +296,7 @@ async function main() {
     await stopRelaunched(oldExe)
     running.socket.close()
     running = await debug(win ? oldExe : stage, env)
+    await until('the preload', () => running.evaluate('Boolean(window.api)'))
     const info = await running.evaluate('window.api.appInfo()')
     assert.equal(info.version, version)
     assert.equal(info.backupFailed, false)
