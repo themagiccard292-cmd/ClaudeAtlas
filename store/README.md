@@ -4,7 +4,7 @@ The package is built and tested by the GitHub Actions workflow **Microsoft Store
 
 ## Once: the account and the name
 
-1. Create a free individual developer account at <https://developer.microsoft.com/microsoft-store/register>. It needs a personal Microsoft account and an identity check, so only the owner can do it.
+1. Create a free individual developer account at <https://developer.microsoft.com/en-us/store/register>. It needs a personal Microsoft account and an identity check, so only the owner can do it.
 2. In Partner Center choose **New product → MSIX or PWA app** and reserve the name **DZA Vector**.
 3. Open **Product management → Product identity**. Copy the three values into the repository: **Settings → Secrets and variables → Actions → Variables**:
 
