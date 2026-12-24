@@ -7,6 +7,15 @@ export interface Release {
 /** Newest first. The first entry is shown in the "What's new" popup after an update. */
 export const RELEASES: Release[] = [
   {
+    version: '5.2.0',
+    title: 'Claude and ChatGPT without an API key',
+    items: [
+      'AI Chat now has Claude and ChatGPT buttons. They open the official chats in your browser with your normal account: no API key, Claude Code or Codex needed.',
+      'With Chrome, Edge, Brave or Vivaldi you get a window with just the chat. Other browsers open a tab. DZA Vector can’t see these chats.',
+      'Fixed: the AI Chat start page was cut off in small windows.',
+    ],
+  },
+  {
     version: '5.1.2',
     title: 'New address, and ready for the Microsoft Store',
     items: [

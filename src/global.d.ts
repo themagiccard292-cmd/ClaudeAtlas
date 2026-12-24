@@ -25,6 +25,7 @@ declare global {
       restartBackend(): Promise<BackendInfo | null>
       onBackendStatus(cb: (info: BackendInfo) => void): Unsub
       openExternal(url: string): Promise<void>
+      openChatSite(name: 'claude' | 'chatgpt'): Promise<void>
       setTheme(theme: 'light' | 'dark' | 'system'): Promise<void>
       setRunUi(o: { active: boolean; hud: boolean; overlay: boolean; minimize: 'auto' | 'always' | 'never'; hudPosition: 'bottom' | 'top'; hudScale: number }): Promise<void>
       runAction?(): Promise<void>
