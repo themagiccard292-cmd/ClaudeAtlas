@@ -3,7 +3,7 @@
 # DZA Vector
 
 <p align="center">
-  <b>All your AI in one app: chat with any model, run models on your own computer, and let AI use your Windows or Linux PC.</b><br/>
+  <b>All your AI in one app: chat with any model, run models on your own computer, and let AI use your Windows or Linux PC.           BEGINNER'S GUIDE https://abiding-hide-a53.notion.site/DZA-Vector-5-1-2-Beginner-s-Guide-43f458e0f461816f9ff3d1226295ee1e </b><br/>
   <i>By DZA devs</i>
 </p>
 
@@ -12,12 +12,12 @@
 <p align="center">
   <a href="https://github.com/themagiccard292-cmd/DZA-Vector/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/themagiccard292-cmd/DZA-Vector?label=latest%20version&style=for-the-badge&color=191A1B&cacheSeconds=300"/></a>
 </p>
-
+ 
 ### 🪟 [**Download the Installer — DZA-OS-Agent-Setup.exe**](https://github.com/themagiccard292-cmd/DZA-Vector/releases/latest/download/DZA-OS-Agent-Setup.exe)
 Recommended. Installs normally, adds a shortcut, and **updates itself automatically** — you never download again.
 
 ### 💼 [**Download Portable — DZA-OS-Agent-Portable.exe**](https://github.com/themagiccard292-cmd/DZA-Vector/releases/latest/download/DZA-OS-Agent-Portable.exe)
-No install: double-click and run (USB stick, locked-down PC). Does **not** auto-update.
+No install: double-click and run (USB stick, locked-down PC). Does **not** auto-update.  
 
 ### 🐧 [**Download for Linux — DZA-OS-Agent-Linux.AppImage**](https://github.com/themagiccard292-cmd/DZA-Vector/releases/latest/download/DZA-OS-Agent-Linux.AppImage)
 Runs on most 64-bit distributions and **updates itself**: `chmod +x DZA-OS-Agent-Linux.AppImage && ./DZA-OS-Agent-Linux.AppImage`.
