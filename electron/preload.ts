@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('api', {
   restartBackend: () => ipcRenderer.invoke('backend:restart'),
   onBackendStatus: (cb: (info: unknown) => void) => on('backend:status', cb),
   openExternal: (url: string) => ipcRenderer.invoke('shell:openExternal', url),
+  openChatSite: (name: 'claude' | 'chatgpt') => ipcRenderer.invoke('chat:site', name),
   setTheme: (theme: 'light' | 'dark' | 'system') => ipcRenderer.invoke('theme:set', theme),
   setRunUi: (o: { active: boolean; hud: boolean; overlay: boolean; minimize: 'auto' | 'always' | 'never'; hudPosition: 'bottom' | 'top'; hudScale: number }) => ipcRenderer.invoke('run:ui', o),
   runAction: () => ipcRenderer.invoke('run:action'),

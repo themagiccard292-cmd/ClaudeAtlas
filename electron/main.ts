@@ -4,6 +4,7 @@ import * as path from 'path'
 import { autoUpdater } from 'electron-updater'
 import { AgentBrowsers } from './agentBrowser'
 import { BackendManager } from './backend'
+import { openChatSite } from './chatSites'
 import { registerVector, systemVault } from './vector/ipc'
 import { VectorWorkspace } from './vector/workspace'
 import { backupProfile } from './profileBackup'
@@ -400,6 +401,7 @@ function registerIpc(): void {
     if (typeof url === 'string' && (/^https:\/\//i.test(url) || url === 'ms-settings:privacy-microphone')) return shell.openExternal(url)
     return undefined
   })
+  ipcMain.handle('chat:site', (_e, name: string) => openChatSite(String(name), (url) => shell.openExternal(url)))
   ipcMain.handle('theme:set', (_e, theme: 'light' | 'dark' | 'system') => {
     if (theme !== 'light' && theme !== 'dark' && theme !== 'system') return
     nativeTheme.themeSource = theme

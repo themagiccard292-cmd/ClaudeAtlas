@@ -234,6 +234,9 @@ Claude Code binary with their own subscription.** So:
   silently bill the API instead of your plan), and runs are refused unless `auth status` shows a subscription login.
 * Intended for **personal use on your own PC with your own login**. Plan limits assume ordinary individual use.
 
+**AI Chat → Claude / ChatGPT** follows the same rule: it opens the official website in a window of your own default browser. The app
+cannot see that window, its chats or its sign-in, and stores nothing from it.
+
 **ChatGPT works the same way.** OpenAI's own **Codex** app supports "Sign in with ChatGPT" (your subscription, no API key),
 so the app never scripts chatgpt.com either:
 

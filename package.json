@@ -15,7 +15,7 @@
     "build:backend": "cd backend && pyinstaller --noconfirm --clean --distpath dist --workpath build backend.spec",
     "build:icons": "python scripts/make_icons.py",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
-    "test:vector": "node --test scripts/test_vector.cjs scripts/test_backup.cjs scripts/test_store.cjs",
+    "test:vector": "node --test scripts/test_vector.cjs scripts/test_backup.cjs scripts/test_store.cjs scripts/test_chat_sites.cjs",
     "test:backend": "cd backend && python -m pytest",
     "pack": "npm run build:renderer && npm run build:electron && electron-builder --win --dir --publish never",
     "dist": "npm run build:renderer && npm run build:electron && electron-builder --win nsis portable --x64 --publish never",

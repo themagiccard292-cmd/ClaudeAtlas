@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowUp, FileText, History, LoaderCircle, Paperclip, Pencil, RefreshCw, SlidersHorizontal, Square, X } from 'lucide-react'
+import { AlertTriangle, ArrowUp, ExternalLink, FileText, History, LoaderCircle, Paperclip, Pencil, RefreshCw, SlidersHorizontal, Square, X } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { ChatOptions, VectorMessage } from '../../electron/vector/types'
@@ -55,17 +55,27 @@ const Answer = memo(function Answer({ m, onAgain, busy }: { m: VectorMessage; on
   )
 })
 
+const SITES = [['claude', 'Claude', 'Anthropic'], ['chatgpt', 'ChatGPT', 'OpenAI']] as const
+
 function Empty() {
   const has = useVector((s) => s.profiles.some((p) => p.models.length))
   const loaded = useVector((s) => s.loaded)
   const setUi = useStore((s) => s.setUi)
   return (
-    <div className="mx-auto flex h-full max-w-[640px] flex-col items-center justify-center px-6 pb-16 text-center">
+    <div className="mx-auto flex min-h-full max-w-[640px] flex-col items-center justify-center px-6 pb-16 pt-4 text-center">
       <VectorMark size={44} />
       <h1 className="mt-5 font-serif text-[34px] font-medium leading-tight tracking-tight">What’s on your mind?</h1>
       <p className="mt-2 max-w-[460px] text-[14px] leading-relaxed text-muted">Chat with any model you’ve added. Nothing here can touch your computer; for that, use OS Agent.</p>
+      <div className="mt-8 grid w-full gap-3 sm:grid-cols-2">
+        {SITES.map(([id, name, by]) => (
+          <button key={id} onClick={() => void window.api?.openChatSite(id).catch(() => useStore.getState().toast(`${name} could not be opened. Is a browser installed?`, 'error'))} className="no-drag rounded-2xl border border-line bg-card p-4 text-left transition-colors hover:bg-hover">
+            <span className="flex items-center justify-between text-[14.5px] font-semibold">{name}<ExternalLink size={14} className="text-muted" /></span>
+            <span className="mt-0.5 block text-[12.5px] leading-snug text-muted">No API key. Opens {by}’s own chat in your browser, with your normal account.</span>
+          </button>
+        ))}
+      </div>
       {loaded && !has && (
-        <div className="mt-8 grid w-full gap-3 sm:grid-cols-2">
+        <div className="mt-3 grid w-full gap-3 sm:grid-cols-2">
           <button onClick={() => { setUi({ view: 'api' }); useVector.setState({ dialog: { kind: 'provider' } }) }} className="no-drag rounded-2xl border border-line bg-card p-4 text-left transition-colors hover:bg-hover"><span className="block text-[14.5px] font-semibold">Use an API key</span><span className="mt-0.5 block text-[13px] text-muted">OpenAI, Claude, Gemini, Grok, OpenRouter and others. You pay the provider for what you use.</span></button>
           <button onClick={() => { setUi({ view: 'local' }); useVector.setState({ localTab: 'find' }) }} className="no-drag rounded-2xl border border-line bg-card p-4 text-left transition-colors hover:bg-hover"><span className="block text-[14.5px] font-semibold">Run a model on this computer</span><span className="mt-0.5 block text-[13px] text-muted">Free and private. The app downloads and starts everything for you.</span></button>
         </div>

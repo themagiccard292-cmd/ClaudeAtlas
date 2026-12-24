@@ -47,6 +47,8 @@ We do not run any server of our own that receives data from the app, and the app
 
 You sign in through Anthropic's or OpenAI's own sign-in flow in your browser. **The app never sees or stores your passwords, cookies or access tokens**, and these two do not use an API key. Whether your accounts can be used this way is governed by Anthropic's and OpenAI's terms (see our Terms & Conditions). When you switch a chat from one AI to the other, the earlier messages of that chat are sent to the AI you switched to, so it can continue the conversation.
 
+The **Claude** and **ChatGPT** buttons in AI Chat only open claude.ai or chatgpt.com in your own browser. The app cannot see that window, what you write there or your sign-in; the website's own privacy policy applies.
+
 ## 4a. The optional DZA account (only if you sign in)
 
 You never have to sign in. If you do (**Sign in with Google** in the cloud-icon account menu), the app uses **Supabase** (a hosted database and sign-in service, acting on our behalf) and **Google** (for the sign-in itself). Google sees that you signed in to "DZA Vector via Supabase"; the app never receives your Google password.
